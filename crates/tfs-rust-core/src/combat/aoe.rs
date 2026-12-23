@@ -366,11 +366,12 @@ impl GameWorld {
             targets.retain(|(id, _)| *id == only);
         }
 
-        // The area shows its effects, but players do not hurt each other on a non-PvP world.
+        // The area shows its effects, but players do not hurt each other on a non-PvP world
+        // or below `protectionLevel`.
         if request.aggressive
             && let Some(caster) = caster_id
         {
-            targets.retain(|(id, _)| !self.peace_of_non_pvp_world(caster, *id));
+            targets.retain(|(id, _)| !self.harm_passes_by(caster, *id));
         }
 
         // TFS `Combat::canDoCombat` group flags — skip (or cancel single-target) PvP/PvE

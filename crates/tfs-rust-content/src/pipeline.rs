@@ -3,7 +3,6 @@ use crate::house_prices::{HousePrices, load_house_prices};
 use crate::houses_xml::{HouseXmlEntry, load_houses_xml};
 use crate::items::ItemDatabase;
 use crate::monsters::MonsterDatabase;
-use crate::mounts::MountDatabase;
 use crate::otbm::{MapData, OtbmFile, OtbmLoader};
 use crate::outfits::OutfitDatabase;
 use crate::quests::QuestCatalog;
@@ -21,7 +20,6 @@ pub struct Content {
     pub monsters: MonsterDatabase,
     pub vocations: VocationRegistry,
     pub outfits: OutfitDatabase,
-    pub mounts: MountDatabase,
     pub groups: GroupDatabase,
     pub map: MapData,
     /// Node tree + file bytes; tiles are streamed in `Map::from_otbm` (no HashMap stage).
@@ -61,7 +59,6 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
     let voc_path = data_paths.file(crate::vocations::VOCATIONS_FILE);
     let groups_path = data_paths.file("defs/groups.lua");
     let out_path = data_paths.file("XML/outfits.xml");
-    let mounts_path = data_paths.file("XML/mounts.xml");
     let map_path = data_paths.file(map_rel);
     let map_path_for_task = map_path.clone();
     let beside = map_path.parent().unwrap_or_else(|| Path::new("."));
@@ -76,17 +73,14 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
 
     let out_future = tokio::task::spawn_blocking(move || OutfitDatabase::load(&out_path));
 
-    let mounts_future = tokio::task::spawn_blocking(move || MountDatabase::load(&mounts_path));
-
     let groups_future = tokio::task::spawn_blocking(move || GroupDatabase::load(&groups_path));
 
     let map_future = tokio::task::spawn_blocking(move || OtbmLoader::open(&map_path_for_task));
 
-    let (items_res, vocs_res, out_res, mounts_res, groups_res, map_res) = tokio::join!(
+    let (items_res, vocs_res, out_res, groups_res, map_res) = tokio::join!(
         items_future,
         vocs_future,
         out_future,
-        mounts_future,
         groups_future,
         map_future
     );
@@ -175,7 +169,6 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
         monsters,
         vocations: vocs_res.unwrap()?,
         outfits: out_res.unwrap()?,
-        mounts: mounts_res.unwrap()?,
         groups: groups_res.unwrap()?,
         map,
         otbm,

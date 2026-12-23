@@ -622,6 +622,16 @@ impl GameWorld {
                 );
             }
 
+            // `protectionLevel` before the secure mode: turning that off would not help.
+            if self.protection_level_blocks(cid, target_id) {
+                return self.player_attack_abort_with_result(
+                    cid,
+                    conn_id,
+                    CombatResult::AttackNotAllowed,
+                    "player_attack_protection_level_blocked",
+                );
+            }
+
             // Secure-mode PVP gate — `crcombat.cc:563-568`.
             if self.player_secure_mode_blocks_attack(cid, target_id) {
                 return self.player_attack_abort_with_result(
@@ -934,6 +944,11 @@ impl GameWorld {
         };
 
         if !follow {
+            // `protectionLevel` before the secure mode: turning that off would not help.
+            if self.protection_level_blocks(cid, target_id) {
+                return CombatResult::AttackNotAllowed;
+            }
+
             // Secure-mode PVP gate — `crcombat.cc:374-381`.
             if target_is_player && self.player_secure_mode_blocks_attack(cid, target_id) {
                 return CombatResult::SecureMode;

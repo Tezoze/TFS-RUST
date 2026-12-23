@@ -4,7 +4,7 @@
 //! `PROFESSION_KNIGHT` 1, `PROFESSION_PALADIN` 2, `PROFESSION_SORCERER` 3,
 //! `PROFESSION_DRUID` 4, and `PROFESSION_PROMOTION` 10, which `TPlayer::SetProfession`
 //! (`crplayer.cc`) turns into the promoted form of the current profession. Rust keeps
-//! TFS vocation ids (`vocations.xml`: 1 sorcerer, 2 druid, 3 paladin, 4 knight, +4 promoted),
+//! TFS vocation ids (`vocations.lua`: 1 sorcerer, 2 druid, 3 paladin, 4 knight, +4 promoted),
 //! so the NPC action converts before it sets the vocation.
 
 use tfs_rust_content::vocations::VocationRegistry;

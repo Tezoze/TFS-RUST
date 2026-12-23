@@ -101,9 +101,13 @@ mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
 ```
 
-`clientVersion` selects the protocol: `772` (default) or `800`. `mechanicsVersion` selects the
-rules when they differ from the client (`740` on `772`). Every other key is
-documented in `config.lua.dist`.
+`clientVersion` selects the protocol: `772` (in the template), `800`, `860` or `1098`.
+`mechanicsVersion` selects the rules when they differ from the client (`740` on `772`). Every key
+is documented in `config.lua.dist`.
+
+The server does not start when a key has a value it cannot use, such as an unknown `worldType` or
+`serverSaveTime`, and says which one. It warns about a key that looks misspelled and about old keys
+that do nothing. `tfs-rust --check-data` shows the same without a start.
 
 To change scripts, monsters, items and rules, edit `data/`: [OWN_CONTENT.md](OWN_CONTENT.md).
 
@@ -147,7 +151,7 @@ per vocation.
 ### The daily save stops the server
 
 With `serverSaveShutdown = true` (the default, like the 7.72 daily reboot) the server
-saves and exits at `serverSaveTime`. Docker Compose restarts it. When you run the binary
+saves and exits at `serverSaveTime` (`"4:30"`, `"04:30"` or `"04:30:00"`). Docker Compose restarts it. When you run the binary
 yourself, run it under something that starts it again, for example a systemd unit:
 
 ```ini
@@ -210,5 +214,6 @@ cargo sqlx prepare --workspace -- --workspace
 | A script, monster or map does not load | `tfs-rust --check-data` reads all content without a database and prints what is wrong. |
 | `database connect` fails | Check MariaDB is running and the credentials, or set `DATABASE_URL`. |
 | LuaJIT fails to compile | Install a C compiler and `make` (MSVC tools on Windows). |
+| `config.lua: ... must be` or `is ...: write` | A key has a value the server cannot use. The message names the keys and what may stand there. |
 | Port 7171 or 7172 in use | Stop the other server: `ss -tlnp \| grep -E '7171\|7172'`. |
 | Client times out after login | Set `ip` in `config.lua` (or `TFS_PUBLIC_IP`) to an address the client can reach. Under WSL, Windows and Linux `127.0.0.1` differ. |

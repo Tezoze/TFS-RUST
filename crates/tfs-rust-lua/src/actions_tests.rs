@@ -79,30 +79,10 @@ fn required_data_globals_present_after_lib_load() {
     assert_required_data_globals(&runtime).expect("required data globals present after lib load");
 }
 
-/// Windows checkout of `data/global.lua` is CRLF. The slice must still
-/// install a working `table.contains`.
+/// `table.contains` is there without any file of the data pack.
 #[test]
-fn table_contains_injects_from_crlf_global_lua() {
-    let pack = TempDataPack::new();
-    pack.write(
-            "defs/tools.lua",
-            "return { actionIds = {}, Fields = {}, ropeSpots = {}, jungleGrass = {}, pickGrounds = {}, sandIds = {}, holeId = {}, holes = {}, corpseIds = {} }\n",
-        );
-    pack.write(
-        "global.lua",
-        "table.contains = function(array, value)\r\n\
-             \tfor _, targetColumn in pairs(array) do\r\n\
-             \t\tif targetColumn == value then\r\n\
-             \t\t\treturn true\r\n\
-             \t\tend\r\n\
-             \tend\r\n\
-             \treturn false\r\n\
-             end\r\n\
-             \r\n",
-    );
-
+fn a_new_runtime_has_table_contains() {
     let runtime = LuaRuntime::new().expect("runtime");
-    inject_door_tables_from_global(&runtime, &pack.0).expect("crlf global.lua");
     let hit: bool = runtime
         .lua
         .load("return table.contains({10, 20}, 20)")
@@ -284,8 +264,7 @@ fn tool_scripts_hold_the_pick_numbers() {
 /// (a function value)"; `Party`/`Teleport`/`Vocation` were `nil`).
 /// Gap 5a makes `load_data_lib` fatal for the whole lib stage (including
 /// `scripts/lib` and top-level `scripts/*.lua`); this test remains the
-/// per-file 7a guard for `data/lib/core` itself, including `core.lua`
-/// under a workspace-root CWD.
+/// per-file 7a guard for `data/lib/core` itself.
 #[test]
 fn lib_core_files_load_with_zero_errors() {
     let data_root = workspace_data_root();
@@ -294,12 +273,6 @@ fn lib_core_files_load_with_zero_errors() {
         eprintln!("data/lib/core not present — skipping");
         return;
     }
-
-    // `core.lua` calls `dofile("data/lib/core/storages.lua")` with a
-    // path relative to the process CWD — needs CWD = workspace root.
-    let workspace_root = data_root.parent().expect("data/ has a parent");
-    let prev_cwd = std::env::current_dir().ok();
-    std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
 
     let runtime = LuaRuntime::new().expect("runtime init");
     inject_door_tables_from_global(&runtime, &data_root).expect("door tables");
@@ -320,10 +293,7 @@ fn lib_core_files_load_with_zero_errors() {
         }
     }
 
-    if let Some(prev) = prev_cwd {
-        let _ = std::env::set_current_dir(prev);
-    }
-
+    assert!(!files.is_empty(), "no files in {}", core_dir.display());
     assert!(
         errors.is_empty(),
         "data/lib/core load failures (Gap 7a regression): {errors:?}"
@@ -332,9 +302,7 @@ fn lib_core_files_load_with_zero_errors() {
 
 /// Gap 7c regression guard: every `data/scripts/lib/**/*.lua` file must
 /// load without error once revscript ctor globals go through
-/// `register_class` and `createFunctions` is defined in `data/lib/core`.
-/// Before Gap 7c, 3 of 5 failed (`create_functions.lua`,
-/// `helper_constructors.lua`, `register_monster_type.lua`).
+/// `register_class`.
 #[test]
 fn scripts_lib_files_load_with_zero_failures() {
     let data_root = workspace_data_root();
@@ -344,14 +312,9 @@ fn scripts_lib_files_load_with_zero_failures() {
         return;
     }
 
-    let workspace_root = data_root.parent().expect("data/ has a parent");
-    let prev_cwd = std::env::current_dir().ok();
-    std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
-
     let runtime = LuaRuntime::new().expect("runtime init");
     inject_door_tables_from_global(&runtime, &data_root).expect("door tables");
 
-    // `createFunctions` lives in `data/lib/core` (Gap 7c port; not compat.lua).
     let core_dir = data_root.join("lib/core");
     if core_dir.exists() {
         let mut core_files: Vec<PathBuf> = Vec::new();
@@ -381,10 +344,6 @@ fn scripts_lib_files_load_with_zero_failures() {
         if let Err(e) = runtime.exec_chunk(name, &src) {
             errors.push((path.display().to_string(), e.to_string()));
         }
-    }
-
-    if let Some(prev) = prev_cwd {
-        let _ = std::env::set_current_dir(prev);
     }
 
     assert!(

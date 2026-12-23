@@ -11,18 +11,72 @@
 //!
 //! C++ reference: `src/groups.cpp` `Groups::load`, `src/const.h` `PlayerFlags`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use mlua::LuaSerdeExt;
 use serde::Deserialize;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::names::closest_name;
 use tracing::info;
 
 use crate::data_lua::{load_data_table, require_schema, sandboxed_data_lua};
+use crate::known_fields::{FieldCheck, field_names};
 
 /// Expected `schema` version for `data/defs/groups.lua`.
 pub const GROUPS_SCHEMA: u32 = 1;
+
+/// Flags that do something, in the lowercase of the file. `tfs-rust-core`
+/// `player::flags` gives each its bit.
+pub const GROUP_FLAGS: &[&str] = &[
+    "cannotusecombat",
+    "cannotattackplayer",
+    "cannotattackmonster",
+    "cannotbeattacked",
+    "cansummonall",
+    "canillusionall",
+    "ignoredbymonsters",
+    "notgaininfight",
+    "hasinfinitemana",
+    "hasinfinitesoul",
+    "hasnoexhaustion",
+    "cannotusespells",
+    "cannotpickupitem",
+    "canalwayslogin",
+    "canbroadcast",
+    "canedithouses",
+    "hasinfinitecapacity",
+    "canpushallcreatures",
+    "cantalkredprivate",
+    "cantalkredchannel",
+    "talkorangehelpchannel",
+    "setmaxspeed",
+    "ignoreprotectionzone",
+    "ignorespellcheck",
+    "cannotbemuted",
+    "isalwayspremium",
+    "keepinventory",
+    "logcommunication",
+];
+
+/// Flags of other TFS servers that this one does not have. They do nothing.
+pub const GROUP_FLAGS_WITHOUT_EFFECT: &[&str] = &[
+    "canconvinceall",
+    "cansenseinvisibility",
+    "cannotbebanned",
+    "cannotbepushed",
+    "notgainexperience",
+    "notgainmana",
+    "notgainhealth",
+    "notgainskill",
+    "specialvip",
+    "notgenerateloot",
+    "cantalkredchannelanonymous",
+    "ignoreweaponcheck",
+    "ignoreyellcheck",
+    "ignoresendprivatecheck",
+    "fulllight",
+];
 
 /// Player group — mirrors `data/defs/groups.lua` 1:1.
 ///
@@ -69,6 +123,10 @@ impl GroupDatabase {
             })?;
 
         validate_groups(&defs, path)?;
+        check_fields(&root).warn(&path.display().to_string());
+        for problem in flag_problems(&defs) {
+            tracing::warn!("{}: {problem}", path.display());
+        }
 
         let groups = defs
             .into_iter()
@@ -76,6 +134,41 @@ impl GroupDatabase {
             .collect::<HashMap<u16, Group>>();
         Ok(Self { groups })
     }
+}
+
+/// Fields the server does not know. The flags have their own check.
+fn check_fields(root: &mlua::Table) -> FieldCheck {
+    let mut check = FieldCheck::default();
+    check.record(root, "", &["schema", "groups"]);
+    check.rows(root, "", "groups", field_names::<Group>(), &[]);
+    check
+}
+
+/// Flags that do nothing, each with the groups that have it.
+fn flag_problems(defs: &[Group]) -> Vec<String> {
+    let mut groups_of: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for group in defs {
+        for flag in group.flags.keys() {
+            if !GROUP_FLAGS.contains(&flag.to_ascii_lowercase().as_str()) {
+                groups_of.entry(flag).or_default().push(&group.name);
+            }
+        }
+    }
+    groups_of
+        .into_iter()
+        .map(|(flag, groups)| {
+            let groups = groups.join(", ");
+            let without_effect = flag.to_ascii_lowercase();
+            if GROUP_FLAGS_WITHOUT_EFFECT.contains(&without_effect.as_str()) {
+                return format!(
+                    "the flag {flag} ({groups}) does nothing on this server; remove it"
+                );
+            }
+            let hint = closest_name(flag, GROUP_FLAGS.iter().copied())
+                .map_or_else(String::new, |name| format!(" (did you mean {name}?)"));
+            format!("{flag} ({groups}) is not a flag the server knows, so it does nothing{hint}")
+        })
+        .collect()
 }
 
 /// Semantic validation — unique ids, required name non-empty. Fails fast at

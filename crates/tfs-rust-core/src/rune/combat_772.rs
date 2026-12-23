@@ -144,8 +144,8 @@ impl GameWorld {
     }
 
     /// `TDamageImpact::handleCreature` (`magic.cc:136`) without defense: never the
-    /// actor, never two peaceful creatures in a non-PvP world. Physical damage meets
-    /// the victim's armor in `TCreature::Damage` (`crmain.cc:624`).
+    /// actor, never two peaceful creatures in a non-PvP world, never a player under
+    /// `protectionLevel`. Physical damage meets the victim's armor in `TCreature::Damage` (`crmain.cc:624`).
     fn rune_damage_impact(
         &mut self,
         cid: CreatureId,
@@ -157,7 +157,7 @@ impl GameWorld {
         if victim == cid || !self.creatures.contains_key(victim) {
             return;
         }
-        if self.peace_of_non_pvp_world(cid, victim) {
+        if self.harm_passes_by(cid, victim) {
             return;
         }
         let armor = if damage_type == CombatType::Physical {

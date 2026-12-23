@@ -25,6 +25,7 @@ impl GameWorld {
         if self.clock.round_nr.is_multiple_of(10) {
             self.net_load_check();
         }
+        self.tick_server_status();
         self.tick_other_minute_jobs();
         self.script_tick_think(1000);
         self.script_tick_timed_events();

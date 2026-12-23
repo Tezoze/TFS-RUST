@@ -206,7 +206,7 @@ impl GameWorld {
             | SpellImpact::Outfit { .. }
             | SpellImpact::Invisible { .. } => false,
         };
-        if harmful && self.peace_of_non_pvp_world(caster_id, target_id) {
+        if harmful && self.harm_passes_by(caster_id, target_id) {
             return;
         }
 

@@ -282,21 +282,14 @@ fn unknown_key<'a>(shown: &str, path: &str, known: impl Iterator<Item = &'a str>
         Some((parent, name)) => (Some(parent), name),
         None => (None, path),
     };
-    let mut best: Option<(usize, &str)> = None;
-    for candidate in known {
-        let rest = match parent {
-            Some(parent) if is_under(candidate, parent) => &candidate[parent.len() + 1..],
-            Some(_) => continue,
-            None => candidate,
-        };
-        let sibling = first_segment(rest);
-        let distance = edit_distance(&name.to_lowercase(), &sibling.to_lowercase());
-        if distance <= 2 && best.is_none_or(|(d, _)| distance < d) {
-            best = Some((distance, sibling));
+    let siblings = known.filter_map(|candidate| match parent {
+        Some(parent) => {
+            is_under(candidate, parent).then(|| first_segment(&candidate[parent.len() + 1..]))
         }
-    }
-    match best {
-        Some((_, sibling)) => {
+        None => Some(first_segment(candidate)),
+    });
+    match tfs_rust_common::names::closest_name(name, siblings) {
+        Some(sibling) => {
             format!("{shown} is not a known key (did you mean {sibling}?)")
         }
         None => format!("{shown} is not a known key"),
@@ -503,23 +496,6 @@ fn quoted(options: &[&str]) -> String {
         .map(|option| format!("\"{option}\""))
         .collect::<Vec<_>>()
         .join("|")
-}
-
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let above = row[j + 1];
-            row[j + 1] = (diagonal + usize::from(ca != *cb))
-                .min(above + 1)
-                .min(row[j] + 1);
-            diagonal = above;
-        }
-    }
-    row[b.len()]
 }
 
 #[cfg(test)]

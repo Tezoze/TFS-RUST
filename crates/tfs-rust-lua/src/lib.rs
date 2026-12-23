@@ -38,6 +38,7 @@ pub mod script_error;
 mod script_events;
 mod script_files;
 pub mod script_host;
+mod script_watch;
 mod scripts_interface;
 mod spell_combat_compile;
 mod stdlib_allowlist;

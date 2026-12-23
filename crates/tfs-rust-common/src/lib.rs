@@ -6,6 +6,7 @@ pub mod game_command;
 pub mod game_packet;
 pub mod item_type_id;
 pub mod mechanics_version;
+pub mod names;
 pub mod owned_player_load;
 pub mod player_guid;
 pub mod position;

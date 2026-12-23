@@ -423,7 +423,9 @@ impl GameWorld {
         let object_lost = monster_pos.z != target_pos.z || cheb > 8;
         let in_pz = self.monster_tile_in_protection_zone(monster_pos)
             || self.monster_tile_in_protection_zone(target_pos);
-        if object_lost || in_pz {
+        // A player's summon, that is.
+        let protected = self.protection_level_blocks(cid, target_id);
+        if object_lost || in_pz || protected {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().attack_target = None;
             }

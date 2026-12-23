@@ -16,6 +16,7 @@ use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::ScriptContext;
 use tfs_rust_common::remere_attr;
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_lua::{LuaMoveDestination, QuestRewardSpec, ToolUseKind, ToolUseRequest};
 
 use crate::game_world::GameWorld;
@@ -53,8 +54,8 @@ pub struct ToolIdTables {
     pub scarab_spawn_chance: u32,
     pub sand_hole_chance: u32,
     pub fishing: FishingTables,
-    /// `defs/foods.lua`: item id -> how long it feeds, in 12 second steps (7.72 `Nutrition`).
-    pub foods: HashMap<u16, u32>,
+    /// `defs/foods.lua`.
+    pub foods: crate::foods::Foods,
     /// TVP moveitem EventCallback policy — `moveItemPolicy` in `tools.lua`.
     pub move_item_policy: MoveItemPolicyTables,
 }
@@ -114,7 +115,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
     load_in(&base)
 }
 
-/// Load `data/defs/tools.lua` + `scarab_tiles.lua`. Missing/invalid → empty. The scarab tiles are positions on the Tibia
+/// Load `data/defs/tools.lua`, `foods.lua` and `scarab_tiles.lua`. Missing/invalid → empty. The scarab tiles are positions on the Tibia
 /// map, so a layer with another map may remove them.
 pub fn load_in(paths: &DataPaths) -> ToolIdTables {
     let path = paths.file("defs/tools.lua");
@@ -134,11 +135,7 @@ pub fn load_in(paths: &DataPaths) -> ToolIdTables {
             ToolIdTables::default()
         }
     };
-    let foods = paths.file("defs/foods.lua");
-    match load_foods_file(&foods) {
-        Ok(table) => tables.foods = table,
-        Err(e) => tracing::warn!(file = %foods.display(), error = %e, "foods not loaded"),
-    }
+    tables.foods = crate::foods::load_in(paths);
     let Some(scarab_path) = paths.optional_file("defs/scarab_tiles.lua") else {
         tracing::info!("no scarab tiles");
         return tables;
@@ -155,6 +152,66 @@ pub fn load_in(paths: &DataPaths) -> ToolIdTables {
     tables
 }
 
+/// Fields of `tools.lua` the server does not know. `actionIds` is free: scripts read it too.
+fn check_fields(root: &mlua::Table) -> FieldCheck {
+    let mut check = FieldCheck::default();
+    check.record(
+        root,
+        "",
+        &[
+            "schema",
+            "actionIds",
+            "jungleGrass",
+            "pickGrounds",
+            "pickHoleGrounds",
+            "sandIds",
+            "holes",
+            "holeId",
+            "ropeSpots",
+            "ids",
+            "scarab",
+            "chances",
+            "fishing",
+            "corpseIds",
+            "moveItemPolicy",
+            "Fields",
+        ],
+    );
+    let mut child = |name, known| check.child(root, "", name, known);
+    child(
+        "ids",
+        &[
+            "rushWood",
+            "pumpkin",
+            "pumpkinhead",
+            "pickHoleOpen",
+            "sandHoleOpen",
+            "wheatMature",
+            "wheatGrowing",
+            "wheatCut",
+            "wheatBunch",
+            "scarabCoin",
+        ],
+    );
+    child("scarab", &["monster", "timerSecs", "spawnChance"]);
+    child("chances", &["sandHole"]);
+    child(
+        "fishing",
+        &["skillRoll", "chance", "worm", "fish", "water", "emptyWater"],
+    );
+    child(
+        "moveItemPolicy",
+        &[
+            "questObjectAidMin",
+            "questObjectAidMax",
+            "preMoveTransforms",
+            "postMoveTransforms",
+            "postMoveEffectId",
+        ],
+    );
+    check
+}
+
 fn load_tools_file(path: &Path, version: MechanicsVersion) -> ScriptResult<ToolIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
@@ -169,6 +226,7 @@ fn load_tools_file(path: &Path, version: MechanicsVersion) -> ScriptResult<ToolI
     let Value::Table(root) = value else {
         return Err("tools.lua must return a table".into());
     };
+    check_fields(&root).warn(&path.display().to_string());
     let scarab: Value = root.get("scarab").unwrap_or(Value::Nil);
     let chances: Value = root.get("chances").unwrap_or(Value::Nil);
     let move_item_policy = parse_move_item_policy(&root)?;
@@ -190,7 +248,7 @@ fn load_tools_file(path: &Path, version: MechanicsVersion) -> ScriptResult<ToolI
         scarab_spawn_chance: table_u32(&scarab, "spawnChance").unwrap_or(0),
         sand_hole_chance: table_u32(&chances, "sandHole").unwrap_or(0),
         fishing: parse_fishing(&root)?,
-        foods: HashMap::new(),
+        foods: crate::foods::Foods::new(),
         move_item_policy,
     })
 }
@@ -223,21 +281,6 @@ fn parse_fishing(root: &mlua::Table) -> ScriptResult<FishingTables> {
         water: parse_u16_map_field(table, "water")?,
         empty_water: parse_id_set(table, "emptyWater")?,
     })
-}
-
-/// `defs/foods.lua`: `{ [item id] = nutrition }`.
-fn load_foods_file(path: &Path) -> ScriptResult<HashMap<u16, u32>> {
-    let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let lua = Lua::new();
-    let table: mlua::Table = lua
-        .load(&chunk)
-        .set_name(path.display().to_string())
-        .eval()
-        .map_err(|e| e.to_string())?;
-    table
-        .pairs::<u16, u32>()
-        .map(|pair| pair.map_err(|e| e.to_string().into()))
-        .collect()
 }
 
 fn table_optional_u16(table: &mlua::Table, key: &str) -> Option<u16> {
@@ -274,6 +317,10 @@ fn load_scarab_file(path: &Path) -> ScriptResult<HashSet<(u16, u16, u8)>> {
     let Value::Table(root) = value else {
         return Err("scarab_tiles.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", &["schema", "positions"]);
+    check.rows(&root, "", "positions", &["x", "y", "z"], &[]);
+    check.warn(&path.display().to_string());
     let list: Value = root.get("positions").map_err(|e| e.to_string())?;
     let Value::Table(table) = list else {
         return Ok(HashSet::new());

@@ -152,8 +152,6 @@ fn minimal_player(next_action_until: Option<u64>) -> Player {
         client_icons: 0,
         client_skills: None,
         talk_guard: Default::default(),
-        message_buffer_count: 0,
-        message_buffer_ticks: 0,
         blessings: 0,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,

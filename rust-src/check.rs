@@ -56,7 +56,8 @@ pub fn run() -> anyhow::Result<ExitCode> {
         }
         Err(e) => {
             eprintln!("The server would not start: {e:#}");
-            println!("{errors} errors, {warnings} warnings");
+            // What stops the start is an error too, and is not logged.
+            println!("{} errors, {warnings} warnings", errors + 1);
             Ok(ExitCode::from(2))
         }
     }

@@ -37,7 +37,7 @@ formulas = {
       offensiveDef = 0.60, defensiveDef = 1.80,
     },
 
-    -- true multiplies weapon hits by the vocation's meleeDamage or distDamage (vocations.xml).
+    -- true multiplies weapon hits by the vocation's meleeDamage or distDamage (defs/vocations.lua).
     vocationMultipliers = true,
 
     -- After blocking a hit, a creature cannot block again for this many milliseconds.

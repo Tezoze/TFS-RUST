@@ -9,7 +9,6 @@ use crate::condition::{ConditionData, dot_tick_for_condition};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::player::flags::PLAYER_FLAG_CANNOT_BE_MUTED;
 use crate::skill_timer::{TimerStep, uses_skill_timer_process};
 
 /// 772 `TSkillPoison::SetTimer` AdditionalValue (`crskill.cc:1001-1013`):
@@ -67,8 +66,6 @@ impl GameWorld {
             self.process_player_fed_regen(cid);
             self.process_creature_skills(cid);
             self.process_player_soul_regen(cid);
-            // CH-5: flood protection message buffer decrement (1500ms interval).
-            self.process_player_message_buffer(cid);
         }
     }
 
@@ -621,33 +618,6 @@ impl GameWorld {
     /// condition deltas into `base.speed` or they double-count.
     pub(crate) fn recompute_speed_from_conditions(base: &mut crate::creature::CreatureBase) {
         base.speed = base.base_speed;
-    }
-
-    /// C++ `Player::onThink` message buffer tick — `player.cpp:1314-1318`.
-    ///
-    /// Accumulates the `ProcessSkills` interval (1000ms) and calls `addMessageBuffer`
-    /// every 1500ms to decrement the flood protection buffer count.
-    fn process_player_message_buffer(&mut self, cid: CreatureId) {
-        let has_cannot_be_muted_flag = self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED);
-
-        // C++ `MessageBufferTicks += interval;` — `player.cpp:1314`.
-        // `ProcessSkills` fires every ~1000ms, so we add 1000ms per tick.
-        if let Some(p) = self.creatures.player_mut(cid) {
-            p.message_buffer_ticks += 1000;
-
-            // C++ `if (MessageBufferTicks >= 1500) { MessageBufferTicks = 0; addMessageBuffer(); }`
-            // — `player.cpp:1315-1318`.
-            if p.message_buffer_ticks >= 1500 {
-                p.message_buffer_ticks = 0;
-                let max_buffer = self.settings.chat.max_message_buffer as i32;
-
-                // C++ `if (MessageBufferCount > 0 && g_config.getNumber(ConfigManager::MAX_MESSAGEBUFFER) != 0 && !hasFlag(PlayerFlag_CannotBeMuted))`
-                // — `player.cpp:1352`.
-                if !has_cannot_be_muted_flag && max_buffer != 0 && p.message_buffer_count > 0 {
-                    p.message_buffer_count -= 1;
-                }
-            }
-        }
     }
 
     /// 772 `TSkillFed` (`crskill.cc:819-877`): decrement Cycle first; PZ skips Event

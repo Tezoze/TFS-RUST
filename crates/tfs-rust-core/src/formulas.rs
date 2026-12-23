@@ -1073,7 +1073,7 @@ impl MechanicsProfile {
                 },
                 path_cost: PathCostModel::TerrainWeighted,
                 path_search: PathSearchModel::Reverse,
-                // Use vocation/weapon attack speed from `vocations.xml` like 1098.
+                // Use vocation/weapon attack speed from `vocations.lua` like 1098.
                 attack_speed_ms: 0,
                 defense_gate_ms: 2000,
                 armor: ArmorReduction::Randomized,

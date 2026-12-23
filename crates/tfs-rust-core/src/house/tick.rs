@@ -151,10 +151,13 @@ impl GameWorld {
         self.house_deliver_letter(winner, town_id, text);
     }
 
+    /// `houseRentPeriod`, checked when `config.lua` is read. Left out, rent is monthly.
     pub fn house_rent_period_from_config(&self) -> HouseRentPeriod {
-        let raw = crate::config::get_string_or(&self.config, "houseRentPeriod", "monthly")
-            .unwrap_or_else(|_| "monthly".into());
-        super::registry::HouseRentPeriod::from_config(&raw)
+        self.config
+            .get_string("houseRentPeriod")
+            .ok()
+            .and_then(|raw| HouseRentPeriod::parse(&raw).ok())
+            .unwrap_or(HouseRentPeriod::Monthly)
     }
 
     pub fn house_grace_secs_from_config(&self) -> u32 {

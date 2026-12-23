@@ -228,8 +228,8 @@ impl GameWorld {
             .is_some_and(|t| t.is_corpse())
     }
 
-    /// The refusal for an aggressive spell or rune, or a heal of someone else, under the
-    /// 8.41 attack delay, the 8.5 black skull and the 8.53 stacking rules. `area` is a
+    /// The refusal for an aggressive spell or rune, or a heal of someone else, under
+    /// `protectionLevel`, the 8.41 attack delay, the 8.5 black skull and the 8.53 stacking rules. `area` is a
     /// spell or rune not aimed at a creature; `target` the creature it is aimed at.
     pub(crate) fn pvp_cast_refusal(
         &self,
@@ -244,6 +244,10 @@ impl GameWorld {
             !aggressive && (target.is_some_and(|t| t != cid) || name == "Heal Friend");
         if (aggressive || heals_other) && self.player_too_crowded(cid) {
             return Some(ReturnValue::TooCrowded);
+        }
+        // `protectionLevel`: an area spell goes off and passes the protected players by.
+        if aggressive && !area && target.is_some_and(|t| self.protection_level_blocks(cid, t)) {
+            return Some(ReturnValue::YouMayNotAttackThisPlayer);
         }
         if aggressive && self.move_attack_delay_active(cid) {
             return Some(ReturnValue::YouAreExhausted);

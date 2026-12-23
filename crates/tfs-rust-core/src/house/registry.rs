@@ -74,24 +74,20 @@ impl House {
     }
 }
 
-/// `houseRentPeriod` config — TFS key name; implemented cycle is monthly corpus.
+/// `houseRentPeriod` of `config.lua`: rent is taken every 30 days like in 7.72, or not at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HouseRentPeriod {
     Never,
-    Daily,
-    Weekly,
     Monthly,
-    Yearly,
 }
 
 impl HouseRentPeriod {
-    pub fn from_config(raw: &str) -> Self {
+    /// The error says which words work.
+    pub fn parse(raw: &str) -> Result<Self, String> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "daily" => Self::Daily,
-            "weekly" => Self::Weekly,
-            "yearly" => Self::Yearly,
-            "never" => Self::Never,
-            _ => Self::Monthly,
+            "monthly" => Ok(Self::Monthly),
+            "never" => Ok(Self::Never),
+            _ => Err("write \"monthly\" (every 30 days) or \"never\"".into()),
         }
     }
 }

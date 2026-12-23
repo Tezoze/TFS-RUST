@@ -85,7 +85,9 @@ EventCallback = {
 				table.sort(EventCallbackData[type], function (a, b) return a[2] < b[2] end)
 				return rawset(self, "type", nil) and rawset(self, "call", nil)
 			end
-			debugPrint("[Warning - EventCallback::register] is need to set up a callback before register.")
+			_event_callback_problem("EventCallback:register() has no function to register: set one first, for example EventCallback.onLook = function(...)")
+		else
+			_event_callback_not_used()
 		end
 	end,
 	clear = function (self)
@@ -103,12 +105,17 @@ setmetatable(EventCallback, {
 			local ecType = callbacks[k]
 			if ecType then
 				if type(v) == "function" then
+					if rawget(self, "call") then
+						_event_callback_problem(string.format("EventCallback.%s takes the place of one that was not registered: call :register() after each function", k))
+					end
 					return rawset(self, "type", ecType) and rawset(self, "call", v)
 				end
-				debugPrint(string.format("[Warning - EventCallback::%s] a function is expected.", k))
+				_event_callback_problem(string.format("EventCallback.%s must be a function", k))
 			else
-				debugPrint(string.format("[Warning - EventCallback::%s] is not a valid callback.", k))
+				_event_callback_problem(string.format("EventCallback.%s is not an event the server knows", k))
 			end
+		else
+			_event_callback_not_used()
 		end
 	end,
 	__call = function (self, type, ...)

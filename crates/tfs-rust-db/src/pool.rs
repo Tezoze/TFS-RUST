@@ -34,6 +34,8 @@ pub struct DbConnectParts<'a> {
     pub user: &'a str,
     pub password: &'a str,
     pub database: &'a str,
+    /// A socket file on this computer, in place of host and port.
+    pub socket: Option<&'a str>,
 }
 
 impl DbConnectParts<'_> {
@@ -45,6 +47,9 @@ impl DbConnectParts<'_> {
             .database(self.database);
         if !self.password.is_empty() {
             o = o.password(self.password);
+        }
+        if let Some(path) = self.socket {
+            o = o.socket(path);
         }
         o
     }
@@ -261,12 +266,20 @@ mod tests {
             user: "forgottenserver",
             password: "p@ss:w/rd#1%?",
             database: "forgottenserver",
+            socket: None,
         };
         let o = parts.to_connect_options();
         assert_eq!(o.get_host(), "db.example");
         assert_eq!(o.get_port(), 3307);
         assert_eq!(o.get_username(), "forgottenserver");
         assert_eq!(o.get_database(), Some("forgottenserver"));
+        assert_eq!(o.get_socket(), None);
+        let by_socket = DbConnectParts {
+            socket: Some("/run/a.sock"),
+            ..parts
+        };
+        let path = std::path::PathBuf::from("/run/a.sock");
+        assert_eq!(by_socket.to_connect_options().get_socket(), Some(&path));
         // The URL built by the old code does not even parse to the same host.
         let spliced = format!(
             "mysql://{}:{}@{}:{}/{}",
@@ -277,5 +290,28 @@ mod tests {
             parsed.map_or(true, |p| p.get_host() != "db.example"),
             "the spliced URL is broken by the password"
         );
+    }
+
+    /// Neither host nor port is there, only the socket file.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_socket_file_takes_the_place_of_host_and_port() {
+        let path = std::env::temp_dir().join(format!("tfs-rust-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = tokio::net::UnixListener::bind(&path).expect("bind");
+        let parts = DbConnectParts {
+            host: "no-such-host.invalid",
+            port: 1,
+            user: "u",
+            password: "",
+            database: "d",
+            socket: path.to_str(),
+        };
+        let options = DbPoolConnectOptions::default();
+        tokio::select! {
+            accepted = listener.accept() => assert!(accepted.is_ok()),
+            _ = DbPool::connect_parts(&parts, &options) => panic!("not over the socket"),
+        }
+        let _ = std::fs::remove_file(&path);
     }
 }

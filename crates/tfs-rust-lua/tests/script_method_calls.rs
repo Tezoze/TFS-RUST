@@ -4,7 +4,7 @@
 //! fails when the line runs in game (`attempt to call method 'x' (a nil
 //! value)`), which is how `/addtutor`, `/B` and `exura sio` broke unnoticed.
 //! Upper-case constants get the same check: an undefined one is a silent
-//! `nil` (`COMBAT_POISONDAMAGE` lives only in the unloaded compat lib).
+//! `nil` (`COMBAT_POISONDAMAGE` lives only in the compat lib of TFS, which is not shipped).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -36,19 +36,6 @@ const STRING_METHODS: &[&str] = &[
     "splitTrimmed",
     "trim",
 ];
-
-/// Calls that are known not to resolve, and why that is harmless.
-const ALLOWED_MISSING: &[(&str, &str)] = &[
-    // TFS revscript monster registration. Monsters load natively from
-    // data/monster XML; no script calls `MonsterType:register`.
-    ("scripts/lib/register_monster_type.lua", "*"),
-];
-
-fn allowed(file: &str, name: &str) -> bool {
-    ALLOWED_MISSING
-        .iter()
-        .any(|(f, n)| *f == file && (*n == "*" || *n == name))
-}
 
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -198,9 +185,6 @@ fn scripts_only_call_methods_that_exist() {
             let code = code_only(line);
             defined_names(&code, &mut known);
             for name in method_calls(&code) {
-                if allowed(&rel, &name) {
-                    continue;
-                }
                 calls
                     .entry(name)
                     .or_default()
@@ -304,9 +288,6 @@ fn scripts_only_use_constants_that_exist() {
             let code = code_only(line);
             assigned_names(&code, &mut known);
             for name in constant_uses(&code) {
-                if allowed(&rel, &name) {
-                    continue;
-                }
                 uses.entry(name)
                     .or_default()
                     .insert(format!("{rel}:{}", n + 1));
@@ -392,10 +373,7 @@ fn scripts_only_call_class_functions_that_exist() {
                 let Some(def) = snapshot.classes.get(&class) else {
                     continue;
                 };
-                if def.table_functions.contains(&name)
-                    || def.methods.contains(&name)
-                    || allowed(&rel, &name)
-                {
+                if def.table_functions.contains(&name) || def.methods.contains(&name) {
                     continue;
                 }
                 calls

@@ -22,6 +22,8 @@ use mlua::{Lua, RegistryKey, UserData, UserDataMethods, Value};
 use tfs_rust_common::enums::CombatType;
 use tfs_rust_content::weapons::parse_element_string;
 
+use crate::script_watch::{self, ScriptType};
+
 /// Weapon type constants — mirrors `const.h:143-150`.
 const WEAPON_NONE: i32 = 0;
 const WEAPON_SHIELD: i32 = 4;
@@ -76,13 +78,15 @@ pub fn register_weapon_metatable(lua: &Lua) -> Result<(), mlua::Error> {
 
     // `Weapon(type)` constructor — C++ `luaCreateWeapon` (`luascript.cpp:17474`).
     // Registered via `register_class` (class table + `__call` ctor). Gap 7a.
-    let weapon_new = lua.create_function(|_, weapon_type: i32| {
+    let weapon_new = lua.create_function(|lua, weapon_type: i32| {
         // C++ returns `nil` for unsupported types (NONE/SHIELD).
         if matches!(weapon_type, WEAPON_NONE | WEAPON_SHIELD) {
             return Ok(None::<WeaponBuilder>);
         }
+        let weapon = Rc::new(RefCell::new(PendingWeapon::new(weapon_type)));
+        script_watch::made(lua, ScriptType::Weapon, Rc::as_ptr(&weapon) as usize);
         Ok(Some(WeaponBuilder {
-            weapon: Rc::new(RefCell::new(PendingWeapon::new(weapon_type))),
+            weapon,
             on_use_fn: Rc::new(RefCell::new(None)),
         }))
     })?;
@@ -179,6 +183,7 @@ impl UserData for WeaponBuilder {
 
         // `weapon:register()` — `luascript.cpp:17556-17586`.
         methods.add_method("register", |lua, this, ()| {
+            script_watch::registered(lua, ScriptType::Weapon, Rc::as_ptr(&this.weapon) as usize);
             let globals = lua.globals();
             let pending: mlua::Table = globals.get("_pending_weapons")?;
             let len = pending.len()?;

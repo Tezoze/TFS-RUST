@@ -1,11 +1,13 @@
 //! Wall-clock daily save — 772 `RebootTime` minute arm (`main.cc:397-433`).
 //!
-//! Config keys (optional, TFS-shaped defaults):
+//! Config keys, all optional:
 //! - `serverSaveTime` `"04:30:00"`
-//! - `serverSaveNotifyDuration` minutes — unused; corpus broadcasts at 5/3/1.
-//! - `serverSaveClose` (default true) — `CloseGame` at the 5-minute warning.
+//! - `serverSaveNotifyDuration` (default 5) — minutes before the save of the first warning.
+//! - `serverSaveClose` (default true) — `CloseGame` 5 minutes before, or at a later first warning.
 //! - `serverSaveShutdown` (default true) — going-down wording + no `RefreshMap`.
 //!   `false` is reboot wording + `RefreshMap` (`main.cc:399-429`).
+//!
+//! After the first warning come those at 5, 3 and 1 minutes.
 //!
 //! Game thread only. [`GameWorld::tick_server_save`] applies the poll result.
 // C++ reference: `main.cc` `AdvanceGame` reboot block; pack `serversave.lua` is not the cadence.
@@ -16,17 +18,20 @@ use crate::config::{ConfigManager, get_bool_or, get_i64_or, get_string_or};
 use crate::game_state::GameState;
 use crate::game_world::GameWorld;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::saturate;
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
 /// `MESSAGE_STATUS_WARNING` (`const.h` / Lua `MESSAGE_STATUS_WARNING` = 0x12).
 const MESSAGE_STATUS_WARNING: u8 = 0x12;
 
+/// The first warning of 7.72, which also closes the game.
+const CLOSE_MINUTES: u32 = 5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerSaveConfig {
-    pub hour: u32,
-    pub minute: u32,
-    pub second: u32,
-    pub notify_minutes: u32,
+    pub time: NaiveTime,
+    /// The first warning, in minutes before the save. 0 = no warnings.
+    pub notify: u32,
     pub close: bool,
     pub shutdown: bool,
 }
@@ -34,48 +39,47 @@ pub struct ServerSaveConfig {
 impl ServerSaveConfig {
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         let raw = get_string_or(cfg, "serverSaveTime", "04:30:00")?;
-        let (hour, minute, second) = parse_hms(&raw)?;
-        let notify_minutes =
-            get_i64_or(cfg, "serverSaveNotifyDuration", 5)?.clamp(0, 24 * 60) as u32;
         Ok(Self {
-            hour,
-            minute,
-            second,
-            notify_minutes,
+            time: parse_clock(&raw)
+                .map_err(|e| TfsRustError::Config(format!("`serverSaveTime`: {e}")))?,
+            notify: saturate(get_i64_or(
+                cfg,
+                "serverSaveNotifyDuration",
+                i64::from(CLOSE_MINUTES),
+            )?),
             close: get_bool_or(cfg, "serverSaveClose", true)?,
             shutdown: get_bool_or(cfg, "serverSaveShutdown", true)?,
         })
     }
 }
 
-fn parse_hms(raw: &str) -> Result<(u32, u32, u32)> {
+/// `4:30`, `04:30`, `4:30:00` or `04:30:00`. The error says what to write.
+pub(crate) fn parse_clock(raw: &str) -> std::result::Result<NaiveTime, String> {
+    let number = |s: &str| -> Option<u32> {
+        let digits = (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+        digits.then(|| s.parse().ok()).flatten()
+    };
     let parts: Vec<&str> = raw.trim().split(':').collect();
-    if parts.len() != 3 {
-        return Err(TfsRustError::Config(format!(
-            "serverSaveTime must be HH:MM:SS, got `{raw}`"
-        )));
-    }
-    let hour: u32 = parts[0]
-        .parse()
-        .map_err(|_| TfsRustError::Config(format!("serverSaveTime hour in `{raw}`")))?;
-    let minute: u32 = parts[1]
-        .parse()
-        .map_err(|_| TfsRustError::Config(format!("serverSaveTime minute in `{raw}`")))?;
-    let second: u32 = parts[2]
-        .parse()
-        .map_err(|_| TfsRustError::Config(format!("serverSaveTime second in `{raw}`")))?;
-    if hour > 23 || minute > 59 || second > 59 {
-        return Err(TfsRustError::Config(format!(
-            "serverSaveTime out of range: `{raw}`"
-        )));
-    }
-    Ok((hour, minute, second))
+    let two = |s: &str| if s.len() == 2 { number(s) } else { None };
+    let time = match parts[..] {
+        [hour, minute] => number(hour).zip(two(minute)).map(|(h, m)| (h, m, 0)),
+        [hour, minute, second] => number(hour)
+            .zip(two(minute))
+            .zip(two(second))
+            .map(|((h, m), s)| (h, m, s)),
+        _ => None,
+    };
+    time.and_then(|(h, m, s)| NaiveTime::from_hms_opt(h, m, s))
+        .ok_or_else(|| {
+            "write a time from \"00:00\" to \"23:59\", like \"04:30\" or \"04:30:00\"".into()
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerSavePoll {
     Idle,
-    /// Corpus +5 / +3 / +1 broadcasts (`main.cc:399-422`). `close` only on the 5-minute arm.
+    /// Corpus +5 / +3 / +1 broadcasts (`main.cc:399-422`) and an earlier first one. `close` only
+    /// on the 5-minute arm, or on the first warning when that is later.
     Warning {
         minutes: u32,
         close: bool,
@@ -122,10 +126,8 @@ impl ServerSaveController {
     /// on the 5-minute warning and shuts down (`Reboot` false).
     pub(crate) fn for_lab(reboot_minute: u32, now_unix: i64) -> Self {
         let cfg = ServerSaveConfig {
-            hour: reboot_minute / 60,
-            minute: reboot_minute % 60,
-            second: 0,
-            notify_minutes: 5,
+            time: NaiveTime::MIN + chrono::TimeDelta::minutes(i64::from(reboot_minute)),
+            notify: CLOSE_MINUTES,
             close: true,
             shutdown: true,
         };
@@ -159,7 +161,8 @@ impl ServerSaveController {
     }
 
     /// The reboot compares of the minute arm (`main.c:132-154`): each warning goes out
-    /// only in the minute that is exactly 5, 3 or 1 minutes before `RebootTime`, so a
+    /// only in the minute that is exactly 5, 3 or 1 minutes before `RebootTime` (or
+    /// `serverSaveNotifyDuration`, and none before that), so a
     /// server started inside the window skips the warnings (and the 5-minute
     /// `CloseGame`) it has already passed.
     pub fn poll(&mut self, now_unix: i64) -> ServerSavePoll {
@@ -167,19 +170,15 @@ impl ServerSaveController {
             return self.take_fire(now_unix);
         }
         let minutes_left = (self.next_save_unix - now_unix + 59) / 60;
-        let reboot = !self.cfg.shutdown;
-        match minutes_left {
-            5 => ServerSavePoll::Warning {
-                minutes: 5,
-                close: self.cfg.close,
-                reboot,
-            },
-            3 | 1 => ServerSavePoll::Warning {
-                minutes: minutes_left as u32,
-                close: false,
-                reboot,
-            },
-            _ => ServerSavePoll::Idle,
+        let minutes: u32 = saturate(minutes_left);
+        let first = self.cfg.notify;
+        if minutes != first && !(minutes < first && matches!(minutes, 5 | 3 | 1)) {
+            return ServerSavePoll::Idle;
+        }
+        ServerSavePoll::Warning {
+            minutes,
+            close: self.cfg.close && minutes == first.min(CLOSE_MINUTES),
+            reboot: !self.cfg.shutdown,
         }
     }
 
@@ -188,6 +187,7 @@ impl ServerSaveController {
     pub fn schedule_in(&mut self, minutes: u32, now_unix: i64) {
         let minute_start = now_unix - now_unix.rem_euclid(60);
         self.next_save_unix = minute_start.saturating_add(i64::from(minutes) * 60);
+        self.cfg.notify = CLOSE_MINUTES;
         self.cfg.close = true;
         self.cfg.shutdown = true;
     }
@@ -281,10 +281,8 @@ pub fn next_save_unix(cfg: ServerSaveConfig, now_unix: i64) -> i64 {
         .timestamp_opt(now_unix, 0)
         .single()
         .unwrap_or_else(Local::now);
-    let t = NaiveTime::from_hms_opt(cfg.hour, cfg.minute, cfg.second)
-        .unwrap_or_else(|| NaiveTime::from_hms_opt(4, 30, 0).expect("valid"));
     let today = now.date_naive();
-    let candidate = today.and_time(t);
+    let candidate = today.and_time(cfg.time);
     let candidate_dt = candidate
         .and_local_timezone(tz)
         .earliest()
@@ -294,7 +292,7 @@ pub fn next_save_unix(cfg: ServerSaveConfig, now_unix: i64) -> i64 {
         candidate_dt.timestamp()
     } else {
         let tomorrow = today.succ_opt().unwrap_or(today);
-        let next = tomorrow.and_time(t);
+        let next = tomorrow.and_time(cfg.time);
         next.and_local_timezone(tz)
             .earliest()
             .or_else(|| next.and_local_timezone(tz).latest())
@@ -334,7 +332,7 @@ mod tests {
     fn only_the_exact_warning_minutes_broadcast() {
         let save_at = 2_000_000_000;
         let mut ctl = ServerSaveController {
-            cfg: cfg_at(4, 30, 5),
+            cfg: cfg_at(4, 30),
             next_save_unix: save_at,
             pending: ServerSaveTick::None,
         };
@@ -356,32 +354,86 @@ mod tests {
         }
     }
 
-    fn cfg_at(hour: u32, minute: u32, notify: u32) -> ServerSaveConfig {
+    /// `serverSaveNotifyDuration`: when the first warning comes, and when logins stop.
+    #[test]
+    fn the_first_warning_comes_when_the_config_says() {
+        for (notify, warned, closes) in [
+            (30, &[30, 5, 3, 1][..], Some(5)),
+            (5, &[5, 3, 1], Some(5)),
+            (4, &[4, 3, 1], Some(4)),
+            (1, &[1], Some(1)),
+            (0, &[], None),
+        ] {
+            let source = format!("serverSaveNotifyDuration = {notify}");
+            let config = ConfigManager::from_source(&source, "test").expect("config");
+            let mut ctl = ServerSaveController::from_world_config(&config).expect("clock");
+            let save_at = ctl.next_save_unix;
+            let mut got = Vec::new();
+            let mut closed = None;
+            for left in (1..=60).rev() {
+                if let ServerSavePoll::Warning { minutes, close, .. } =
+                    ctl.poll(save_at - left * 60 + 30)
+                {
+                    assert_eq!(i64::from(minutes), left);
+                    got.push(minutes);
+                    if close {
+                        assert_eq!(closed.replace(minutes), None, "{notify}: closed twice");
+                    }
+                }
+            }
+            assert_eq!((&got[..], closed), (warned, closes), "{notify}");
+        }
+    }
+
+    fn cfg_at(hour: u32, minute: u32) -> ServerSaveConfig {
         ServerSaveConfig {
-            hour,
-            minute,
-            second: 0,
-            notify_minutes: notify,
+            time: clock(hour, minute, 0),
+            notify: CLOSE_MINUTES,
             close: true,
             shutdown: true,
         }
     }
 
-    #[test]
-    fn parse_hms_ok() {
-        assert_eq!(parse_hms("04:30:00").unwrap(), (4, 30, 0));
-        assert_eq!(parse_hms("23:59:59").unwrap(), (23, 59, 59));
+    fn clock(hour: u32, minute: u32, second: u32) -> NaiveTime {
+        NaiveTime::from_hms_opt(hour, minute, second).expect("time")
     }
 
     #[test]
-    fn parse_hms_rejects_garbage() {
-        assert!(parse_hms("4:30").is_err());
-        assert!(parse_hms("25:00:00").is_err());
+    fn save_times_are_read_or_refused() {
+        for (raw, want) in [
+            ("4:30", clock(4, 30, 0)),
+            ("04:30", clock(4, 30, 0)),
+            ("0:00", clock(0, 0, 0)),
+            ("04:30:00", clock(4, 30, 0)),
+            ("4:30:00", clock(4, 30, 0)),
+            ("23:59:59", clock(23, 59, 59)),
+        ] {
+            assert_eq!(parse_clock(raw), Ok(want), "{raw}");
+        }
+        for raw in [
+            "", "4", "430", "4.30", "4:3", "24:00", "4:60", "04:30:60", "004:30", "+4:30", "-4:30",
+            "4:30 pm", "04:30:", ":30", "1:2:3:4",
+        ] {
+            assert!(parse_clock(raw).is_err(), "{raw}");
+        }
+    }
+
+    /// `serverSaveTime = "4:30"` once saved and stopped the server right after each start.
+    #[test]
+    fn a_world_with_a_short_save_time_does_not_save_at_once() {
+        let config = ConfigManager::from_source("serverSaveTime = \"4:30\"", "test").expect("time");
+        let mut world = crate::test_support::minimal_world_with(config);
+        let now = Local::now().timestamp();
+        assert!(!matches!(
+            world.server_save.poll(now),
+            ServerSavePoll::Fire { .. }
+        ));
+        assert_eq!(world.server_save.cfg.time, clock(4, 30, 0));
     }
 
     #[test]
     fn next_save_is_in_the_future() {
-        let cfg = cfg_at(4, 30, 5);
+        let cfg = cfg_at(4, 30);
         let now = 1_777_000_000;
         let next = next_save_unix(cfg, now);
         let delta = next - now;
@@ -391,7 +443,7 @@ mod tests {
 
     #[test]
     fn warnings_at_5_3_1_with_reboot_wording() {
-        let mut cfg = cfg_at(4, 30, 5);
+        let mut cfg = cfg_at(4, 30);
         cfg.shutdown = false;
         let save_at = 2_000_000_000;
         let mut ctl = ServerSaveController {
@@ -437,7 +489,7 @@ mod tests {
 
     #[test]
     fn poll_fires_at_save_instant() {
-        let cfg = cfg_at(4, 30, 5);
+        let cfg = cfg_at(4, 30);
         let save_at = 2_000_000_000;
         let mut ctl = ServerSaveController {
             cfg,
@@ -451,7 +503,7 @@ mod tests {
 
     #[test]
     fn sigterm_schedules_close_in_6_minutes() {
-        let cfg = cfg_at(4, 30, 5);
+        let cfg = cfg_at(4, 30);
         let now = 2_000_000_000;
         let mut ctl = ServerSaveController {
             cfg,

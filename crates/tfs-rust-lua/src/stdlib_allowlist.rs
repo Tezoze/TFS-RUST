@@ -8,9 +8,8 @@
 //! script write path, rooted at `data/logs/`.
 //!
 //! LuaJIT has no `StdLib::COROUTINE` flag — `coroutine` is in the base library.
-//! `dofile` stays for the TFS `global.lua` load chain; `load` / `loadstring` /
+//! `dofile` stays for the scripts of an operator; `load` / `loadstring` /
 //! `loadfile` / `require` / `package` drop (unused in the data pack).
-//! `data/migrations/*.lua` are C++ leftover tooling and are not loaded here.
 
 use mlua::{Function, Lua, LuaOptions, StdLib, Table, Value};
 use std::cell::RefCell;

@@ -28,6 +28,7 @@ use crate::context::{CreatureRef, ItemRef};
 use crate::event_callback::EventCallbackRegistry;
 use crate::npc_dialogue::register_npc_dialogue;
 use crate::npc_type::register_npc_type;
+use crate::script_watch::{ScriptType, add_register};
 use crate::timer_events::{TimerEvents, execute_timer_event, register_add_event_stop_event};
 use crate::userdata::PositionRef;
 use crate::userdata::{
@@ -209,6 +210,7 @@ impl LuaRuntime {
         // is registered here, before any data-pack load.
         let lua =
             crate::stdlib_allowlist::create_allowlisted_lua().map_err(LuaError::Registration)?;
+        crate::script_watch::install(&lua);
 
         // VM hardening pillar 4 — `set_memory_limit`
         // (tasks/tools-actions/vm-hardening.md). Applied before any data-pack allocation so a runaway script
@@ -314,8 +316,17 @@ impl LuaRuntime {
         lua.globals().set("_pending_npcs", lua.create_table()?)?;
         lua.globals()
             .set("_pending_npc_action_callbacks", lua.create_table()?)?;
-        lua.globals()
-            .set("_pending_npc_predicate_callbacks", lua.create_table()?)?;
+        // A script in the wrong folder may register any type, so every table exists from the start.
+        for pending in [
+            "_pending_npc_predicate_callbacks",
+            "_pending_npc_lifecycle_callbacks",
+            "_pending_spells",
+            "_pending_spell_callbacks",
+            "_pending_weapons",
+            "_pending_weapon_callbacks",
+        ] {
+            lua.globals().set(pending, lua.create_table()?)?;
+        }
 
         // `addEvent` / `stopEvent` globals (C++ `luascript.cpp:1126-1130`).
         // The `TimerScheduler` thread-local is set later from `run_server.rs`;
@@ -641,7 +652,7 @@ impl LuaRuntime {
             .set("_pending_channels", self.lua.create_table()?)?;
 
         // Execute the script
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::Channel])?;
 
         // Drain pending channels into our buffer
         let pending: mlua::Table = self.lua.globals().get("_pending_channels")?;
@@ -717,7 +728,7 @@ impl LuaRuntime {
             .set("_pending_talkactions", self.lua.create_table()?)?;
 
         // Execute the script
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::TalkAction])?;
 
         // Drain pending talkactions into our buffer
         let pending: mlua::Table = self.lua.globals().get("_pending_talkactions")?;
@@ -770,7 +781,7 @@ impl LuaRuntime {
             .globals()
             .set("_pending_actions", self.lua.create_table()?)?;
 
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::Action])?;
 
         let pending: mlua::Table = self.lua.globals().get("_pending_actions")?;
         for i in 1..=pending.len()? {
@@ -840,7 +851,7 @@ impl LuaRuntime {
             .globals()
             .set("_pending_move_events", self.lua.create_table()?)?;
 
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::MoveEvent])?;
 
         let pending: mlua::Table = self.lua.globals().get("_pending_move_events")?;
         for i in 1..=pending.len()? {
@@ -1682,15 +1693,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         )?;
         // `channel:register()` — push the channel table into the loader's pending buffer;
         // `load_channel_script` drains it and reads id/name/_public + hook fields.
-        ch.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_channels")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ch, ScriptType::Channel, "_pending_channels")?;
         Ok(ch)
     })?;
     crate::class_registry::register_class(lua, "Channel", Some(channel_constructor))?;
@@ -1718,11 +1721,8 @@ pub(crate) fn register_event_script_bootstrap_with(
     // C++ reference: `luascript.cpp` `luaItemTypeCreate` — `items.h`.
     register_item_type_constructor(lua)?;
 
-    // `string.splitTrimmed(sep)` and `string.trim()` — TFS Lua extensions
-    // normally defined in `data/global.lua`. Defined here in the bootstrap so
-    // talkaction scripts can use them without loading `global.lua` (which has
-    // `dofile`/`os.time` dependencies not yet wired).
-    // C++ reference: `data/global.lua:111-129` (TFS data pack).
+    // `string.split`, `string.splitTrimmed`, `string.trim` and `table.contains`: the helpers TFS
+    // packs define in their `data/global.lua`.
     lua.load(
         r#"
         string.trim = function(str)
@@ -1742,9 +1742,17 @@ pub(crate) fn register_event_script_bootstrap_with(
             end
             return res
         end
+        table.contains = function(array, value)
+            for _, targetColumn in pairs(array) do
+                if targetColumn == value then
+                    return true
+                end
+            end
+            return false
+        end
         "#,
     )
-    .set_name("string_extensions")
+    .set_name("string_and_table_extensions")
     .exec()?;
 
     // `TalkAction(words)` — self-registering talkaction constructor (CH-6).
@@ -1795,15 +1803,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         // `talkaction:register()` — push the talkaction table into the loader's
         // pending buffer; `load_talkaction_script` drains it and reads
         // words/_separator + onSay.
-        ta.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_talkactions")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ta, ScriptType::TalkAction, "_pending_talkactions")?;
         Ok(ta)
     })?;
     crate::class_registry::register_class(lua, "TalkAction", Some(talkaction_constructor))?;
@@ -1879,15 +1879,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(true)
             })?,
         )?;
-        action.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_actions")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &action, ScriptType::Action, "_pending_actions")?;
         Ok(action)
     })?;
     crate::class_registry::register_class(lua, "Action", Some(action_constructor))?;
@@ -1997,15 +1989,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        me.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_move_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &me, ScriptType::MoveEvent, "_pending_move_events")?;
         Ok(me)
     })?;
     crate::class_registry::register_class(lua, "MoveEvent", Some(moveevent_constructor))?;
@@ -2027,14 +2011,11 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        ev.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_creature_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
+        add_register(
+            lua,
+            &ev,
+            ScriptType::CreatureEvent,
+            "_pending_creature_events",
         )?;
         Ok(ev)
     })?;
@@ -2070,15 +2051,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        ev.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_global_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ev, ScriptType::GlobalEvent, "_pending_global_events")?;
         Ok(ev)
     })?;
     crate::class_registry::register_class(lua, "GlobalEvent", Some(globalevent_constructor))?;
@@ -2231,10 +2204,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         "hasEventCallback",
         lua.create_function(|_, _: i32| Ok(false))?,
     )?;
-    globals.set(
-        "EventCallback",
-        lua.create_function(|_, _: mlua::MultiValue| Ok(false))?,
-    )?;
+    crate::script_watch::register_event_callback_stub(lua)?;
     // TFS `LuaScriptInterface::isScriptsInterface` — true only while the
     // scripts-interface pass is running. `data/scripts/lib/event_callbacks.lua`
     // gates `EventCallback:register` / `__newindex` on it; outside the pass a
@@ -3034,55 +3004,6 @@ mod tests {
         let trade = channels.iter().find(|c| c.id == 5).expect("trade");
         assert_eq!(trade.name, "Trade");
         assert!(trade.on_speak.is_some());
-    }
-
-    /// Gap 7 probe: does `data/global.lua` load via the native LuaJIT `dofile`
-    /// chain when CWD is the repo root? `global.lua` calls
-    /// `dofile('data/lib/lib.lua')` → `core.lua` → all `data/lib/core/*.lua`.
-    ///
-    /// **Current status (2026-08-10):** `dofile` and `os.time` both work (the
-    /// stale comment at line 1294 was wrong). The dofile chain resolves
-    /// correctly but fails at `data/lib/core/combat.lua:1` because `Combat` is
-    /// registered as a bare function, not a class table — `function
-    /// Combat:getPositions(...)` can't index a function value. See
-    /// `tasks/tools-actions/gap7-class-globals.md`.
-    ///
-    /// Once `Combat`/`Spell`/`Weapon`/`Condition` are converted to tables with
-    /// `__call` (TVP `registerClass` pattern), this test should pass and we can
-    /// replace `inject_door_tables_from_global` + the `data/lib/core/` recursive
-    /// scan with a single `exec_chunk("global.lua", src)` call.
-    #[test]
-    fn global_lua_loads_via_dofile_chain() {
-        let data_root = workspace_data_root();
-        let global_path = data_root.join("global.lua");
-        if !global_path.exists() {
-            eprintln!("data/global.lua not found — skipping");
-            return;
-        }
-
-        // `dofile` resolves relative to process CWD. `global.lua` calls
-        // `dofile('data/lib/lib.lua')` — needs CWD = workspace root.
-        let workspace_root = data_root.parent().expect("data/ has a parent");
-        let prev_cwd = std::env::current_dir().ok();
-        std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
-
-        let runtime = LuaRuntime::new().expect("runtime init");
-        let src = std::fs::read_to_string(&global_path).expect("read global.lua");
-        let result = runtime.exec_chunk("global.lua", &src);
-
-        // Restore CWD regardless of outcome.
-        if let Some(prev) = prev_cwd {
-            let _ = std::env::set_current_dir(prev);
-        }
-
-        match &result {
-            Ok(()) => println!("global.lua loaded via dofile chain — OK"),
-            Err(e) => println!("global.lua dofile chain failed: {e}"),
-        }
-        // Don't hard-fail yet — this is a Gap 7 probe. The error output tells
-        // us what's still missing. Once Gap 7 is fixed, flip to
-        // `assert!(result.is_ok())`.
-        let _ = result;
     }
 
     /// VM hardening pillar 4 — `set_memory_limit`

@@ -96,8 +96,7 @@ pub fn register_monster_type_constructor(lua: &mlua::Lua) -> Result<(), mlua::Er
         let ud = lua.create_userdata(MonsterTypeRef { name })?;
         Ok(Value::UserData(ud))
     })?;
-    // Class table + `__call` so `data/scripts/lib/register_monster_type.lua`
-    // can assign `MonsterType.register = function(self, mask)`.
+    // Class table + `__call`, so a script can add functions to `MonsterType`.
     // C++ `registerClass("MonsterType")` — `luascript.cpp`. Gap 7c.
     crate::class_registry::register_class(lua, "MonsterType", Some(ctor))?;
     Ok(())

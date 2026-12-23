@@ -1,9 +1,9 @@
 -- TFS Rust `config.lua` template. Copy to `config.lua` (gitignored).
--- Keys here are ones the Rust server actually reads. C++ TFS leftovers
--- (houses/market/status protocol, Windows process priority, script converter,
--- TFS-only skull ladders, unused item-use knobs) are omitted — they were no-ops.
+-- These are all the keys the server reads. A value it cannot use stops the start; a
+-- misspelled key gives a warning. `tfs-rust --check-data` shows both without a start.
 
--- Protocol (772 = 7.72 default, 1098 = 10.98). Override: TFS_PROTOCOL_VERSION.
+-- The client: 772 (7.72), 800 (8.0), 860 (8.60) or 1098 (10.98).
+-- Override: TFS_PROTOCOL_VERSION.
 clientVersion = 772
 -- Rules and data, when they differ from the client: 740 plays 7.4 rules on the 7.72 client.
 -- Left out, the client's own version is used. Override: TFS_MECHANICS_VERSION.
@@ -11,16 +11,21 @@ clientVersion = 772
 -- mechanicsVersion = 740
 
 -- docs/OWN_CONTENT.md explains how to change scripts, monsters, items, spells and rules in data/.
--- `tfs-rust --check-data` checks them without a start.
+-- `tfs-rust --check-data` checks that too.
 
 -- Network. TFS_LOGIN_ADDR / TFS_GAME_ADDR override binds; TFS_PUBLIC_IP /
 -- TFS_GAME_PORT override what the character list advertises.
-worldType = "pvp" -- "pvp" | "no-pvp" | "pvp-enforced"
+worldType = "pvp" -- "pvp" | "no-pvp" | "pvp-enforced", or "open-pvp" | "optional-pvp" | "hardcore-pvp"
 ip = "127.0.0.1"
 bindOnlyGlobalAddress = false
 loginProtocolPort = 7171
 gameProtocolPort = 7172
+-- Where server lists ask for the player count and the rates. The login port will do; 0 = no
+-- answers. A port of its own must be open in the firewall as well.
 statusProtocolPort = 7171
+-- Players online at the same time. More wait in a queue; a 10.98 client is disconnected.
+-- 0 = no limit.
+maxPlayers = 0
 -- Login MOTD / world name. TFS_MOTD / TFS_SERVER_NAME override when set.
 serverName = "Forgotten"
 motd = "Welcome to The Forgotten Server!"
@@ -33,7 +38,7 @@ mysqlUser = "forgottenserver"
 mysqlPass = ""
 mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
-mysqlSock = ""
+mysqlSock = "" -- a socket file such as "/run/mysqld/mysqld.sock", in place of host and port
 mysqlConnectionPoolSize = 1
 mysqlConnectionMaxPoolSize = 16
 -- Extra connections used only by player and house saves, so a login rush cannot
@@ -44,10 +49,12 @@ mysqlConnectionAcquireTimeout = 10
 
 -- Auth. 40-hex SHA1 hashes upgrade to bcrypt on successful login.
 legacySha1Enabled = true
+upgradeSha1OnLogin = true -- false keeps SHA1 hashes as they are. Override: TFS_UPGRADE_SHA1_ON_LOGIN
 passwordHashCost = 12
 
 -- PvP / logout lock. 772 CheckPlayerkilling uses the day/week/month windows
 -- below, not TFS killsToRedSkull / killsToBlackSkull / timeToDecreaseFrags.
+-- protectionLevel: above 1, players cannot attack each other when either is below that level.
 protectionLevel = 1
 pzLocked = 60000 -- ms; 60000 ≡ 772 BlockLogout(60)
 whiteSkullTime = 15 * 60 -- seconds; ≡ 772 BlockLogout(900)
@@ -55,6 +62,7 @@ redSkullDuration = 30 * 24 * 60 * 60
 unjustDaySeconds = 86400 -- 772 day window: 24*60*60 (TPlayer::CheckPlayerkilling)
 unjustWeekSeconds = 7 * 24 * 60 * 60
 unjustMonthSeconds = 30 * 24 * 60 * 60
+-- Unjustified kills in each window, 1 or more. A number nobody reaches turns a rule off.
 killsDayRedSkull = 3
 killsWeekRedSkull = 5
 killsMonthRedSkull = 10
@@ -88,6 +96,7 @@ deathLosePercent = -1
 -- World
 allowChangeOutfit = true
 freePremium = false -- true = every account is premium
+premiumPromotion = true -- false = promotions also work without premium
 -- 772: only one character of an account may be online at a time
 -- ("You may only login with one character of your account at the same time.").
 -- Gamemaster accounts (account type 4 and up) are exempt. false allows several.
@@ -96,18 +105,14 @@ onePlayerOnlinePerAccount = true
 -- false = vocation-only (TFS default). House al* / GM om* never need the book.
 learnSpells = true
 kickIdlePlayerAfterMinutes = 15
-maxMessageBuffer = 4
 yellMinimumLevel = 2
 yellAlwaysAllowPremium = false
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
 defaultWorldLight = true -- false lets Lua setWorldLight win
 
--- Monster despawn / walk-back
+-- How many floors a monster may leave the floor of its spawn. 0 = no limit.
 deSpawnRange = 2
-deSpawnRadius = 50
-removeOnDespawn = true
-walkToSpawnRadius = 15
 
 -- Lua VM (tasks/tools-actions/vm-hardening.md pillar 4).
 -- luaMemoryLimit: MB. Runaway allocation errors the script instead of OOM.
@@ -117,13 +122,15 @@ luaMemoryLimit = 512
 -- Abort does not roll back mutations already applied in that callback.
 luaInstructionBudget = 10000000
 
--- Daily save clock (replaces XML GlobalEvent time="04:30:00" / serversave.lua).
--- Warn online players `serverSaveNotifyDuration` minutes before the wall-clock
--- time, optionally close new logins, then flush. Shutdown exits the process;
--- false saves and stays in GAME_STATE_NORMAL.
+-- Daily save at this time of the server's clock: "4:30", "04:30" or "04:30:00".
 serverSaveTime = "04:30:00"
+-- Minutes before the save of the first warning to the players, 0 to 60; 0 = no warnings. More
+-- follow at 5, 3 and 1 minutes.
 serverSaveNotifyDuration = 5
+-- true = nobody can log in from 5 minutes before (or from the first warning, when that is later).
 serverSaveClose = true
+-- true = the server saves and exits, and does not start itself again (docs/COMPILING.md).
+-- false = it logs everyone out, saves, puts the map back and goes on.
 serverSaveShutdown = true
 
 -- Optional save of every online character every N minutes (1-60), taken in one
@@ -148,6 +155,7 @@ analyticsHistoryRetentionDays = 365
 -- Seconds Ctrl+C (SIGINT) waits for the shutdown save (live map, houses, every
 -- online character) before the process is forced to exit. A forced exit rolls
 -- everyone online back to their last save, so keep this well above your save time.
+-- Never less than 10.
 shutdownSaveTimeout = 120
 
 -- Load testing only. true loads data/scripts load-test scripts such as
@@ -161,7 +169,8 @@ loadTestScripts = false
 -- (forgotten-houses.xml / map-houses.xml). TFS_MAP_OTBM overrides mapName.
 -- {mapName}-travel.ron, if there is one, moves NPC boat destinations for that map.
 mapName = "forgotten"
-mapAuthor = ""
+-- true = things players leave on the ground outside houses are still there after a restart.
+persistMapItems = false
 -- Sector columns put back to their original map state each minute (7.72 map.dat
 -- RefreshedCylinders = 8: the whole map in 4.8 hours). 0 turns the minute refresh off.
 refreshedCylinders = 8
@@ -177,3 +186,5 @@ housesOnlyPremium = false
 guildHallsOnlyForLeaders = false
 useHouseAreaPrices = true
 housePriceEachSQM = 50
+houseRentPeriod = "monthly" -- "monthly" = rent every 30 days | "never" = no rent
+houseRentGraceDays = 7 -- days a house can owe rent before it is lost

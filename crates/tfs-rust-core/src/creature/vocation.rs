@@ -70,7 +70,7 @@ pub struct VocationProfile {
     pub formula: VocationFormulaProfile,
     /// `SKILL_FIST..SKILL_FISHING` multipliers (indices 0..6).
     pub skill_multipliers: [f32; 7],
-    /// `allowPvp` — vocation may initiate PvP (`vocations.xml`; 772 `PROFESSION_NONE` ⇒ false).
+    /// `allowPvp` — vocation may initiate PvP (`vocations.lua`; 772 `PROFESSION_NONE` ⇒ false).
     pub allow_pvp: bool,
 }
 

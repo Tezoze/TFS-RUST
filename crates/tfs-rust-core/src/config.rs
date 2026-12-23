@@ -8,13 +8,16 @@ use tfs_rust_common::saturate;
 use tfs_rust_common::{MechanicsVersion, ProtocolVersion, WorldType, protocol_version_from_i64};
 use tracing::info;
 
+mod keys;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetConfig {
     pub ip: String,
     pub bind_only_global_address: bool,
     pub login_port: u16,
     pub game_port: u16,
-    pub status_port: u16,
+    /// Where server lists ask; `None` = nowhere.
+    pub status_port: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +27,8 @@ pub struct DbConfig {
     pub pass: String,
     pub database: String,
     pub port: u16,
-    pub sock: String,
+    /// Path of a socket file to use in place of host and port.
+    pub socket: Option<String>,
 }
 
 fn is_missing_config_key(err: &TfsRustError) -> bool {
@@ -35,6 +39,7 @@ fn is_missing_config_key(err: &TfsRustError) -> bool {
 }
 
 pub(crate) fn get_string_or(cfg: &ConfigManager, key: &str, default: &str) -> Result<String> {
+    debug_assert!(keys::is_known(key), "`{key}` is not in config/keys.rs");
     match cfg.get_string(key) {
         Ok(v) => Ok(v),
         Err(e) if is_missing_config_key(&e) => Ok(default.to_string()),
@@ -69,6 +74,8 @@ fn checked_port(value: i64, key: &str) -> Result<u16> {
 
 pub struct ConfigManager {
     lua: Lua,
+    /// Keys the file leaves at nil, by `= nil` or by a word Lua does not know.
+    nothing: Vec<String>,
 }
 
 impl ConfigManager {
@@ -80,23 +87,77 @@ impl ConfigManager {
         Ok(config)
     }
 
-    /// A config from Lua source; `name` stands for the file in error messages.
+    /// A config from Lua source; `name` stands for the file in error messages. Every known key
+    /// that is there has a value the server can use: anything else is an error here, so readers
+    /// only meet keys that are left out.
     pub fn from_source(source: &str, name: &str) -> Result<Self> {
-        let lua = Lua::new();
-        lua.load(source)
-            .set_name(name)
-            .exec()
+        let mut config = Self {
+            lua: Lua::new(),
+            nothing: Vec::new(),
+        };
+        let mut wrong = config
+            .run(source, name)
+            .and_then(|()| config.wrong_values())
             .map_err(|e| TfsRustError::Lua(format!("execute {name}: {e}")))?;
-        Ok(Self { lua })
+        wrong.extend(config.wrong_rates());
+        if wrong.is_empty() {
+            return Ok(config);
+        }
+        Err(TfsRustError::Config(format!(
+            "{name}: {}",
+            wrong.join("\n  ")
+        )))
     }
 
-    pub fn get_string(&self, key: &str) -> Result<String> {
-        let v: Value = self
-            .lua
+    /// Run the file and note the keys it leaves at nil, which Lua itself does not keep.
+    fn run(&mut self, source: &str, name: &str) -> mlua::Result<()> {
+        let globals = self.lua.globals();
+        // Lua asks the hooks only about globals that are not there. So the keys stay in a table
+        // of their own until the file is done, and a second assignment is seen as well.
+        let keys = self.lua.create_table()?;
+        let nothing = self.lua.create_table()?;
+        let hooks = self.lua.create_table()?;
+        hooks.raw_set("__index", keys.clone())?;
+        let (to, empty) = (keys.clone(), nothing.clone());
+        hooks.raw_set(
+            "__newindex",
+            self.lua
+                .create_function(move |_, (_, key, value): (mlua::Table, Value, Value)| {
+                    empty.raw_set(key.clone(), value.is_nil().then_some(true))?;
+                    to.raw_set(key, value)
+                })?,
+        )?;
+        globals.set_metatable(Some(hooks))?;
+        self.lua.load(source).set_name(name).exec()?;
+        globals.set_metatable(None)?;
+        for pair in keys.pairs::<Value, Value>() {
+            let (key, value) = pair?;
+            globals.raw_set(key, value)?;
+        }
+        for pair in nothing.pairs::<Value, Value>() {
+            if let Value::String(key) = pair?.0 {
+                self.nothing.push(key.to_string_lossy());
+            }
+        }
+        Ok(())
+    }
+
+    fn value(&self, key: &str) -> Result<Value> {
+        self.lua
             .globals()
             .get(key)
-            .map_err(|e| TfsRustError::Config(format!("lua get {key}: {e}")))?;
-        match v {
+            .map_err(|e| TfsRustError::Config(format!("lua get {key}: {e}")))
+    }
+
+    /// [`Self::value`] of a key the server reads, so it must be in the list of known keys.
+    fn known_value(&self, key: &str) -> Result<Value> {
+        debug_assert!(keys::is_known(key), "`{key}` is not in config/keys.rs");
+        self.value(key)
+    }
+
+    /// Scripts may ask for any key of the file.
+    pub fn get_string(&self, key: &str) -> Result<String> {
+        match self.value(key)? {
             Value::String(s) => Ok(s.to_string_lossy()),
             Value::Integer(i) => Ok(i.to_string()),
             Value::Number(n) => Ok(n.to_string()),
@@ -109,12 +170,7 @@ impl ConfigManager {
     }
 
     pub fn get_f64(&self, key: &str) -> Result<f64> {
-        let v: Value = self
-            .lua
-            .globals()
-            .get(key)
-            .map_err(|e| TfsRustError::Config(format!("lua get {key}: {e}")))?;
-        match v {
+        match self.known_value(key)? {
             Value::Number(n) => Ok(n),
             Value::Integer(i) => Ok(i as f64),
             Value::Nil => Err(TfsRustError::Config(format!("missing number key `{key}`"))),
@@ -123,12 +179,7 @@ impl ConfigManager {
     }
 
     pub fn get_i64(&self, key: &str) -> Result<i64> {
-        let v: Value = self
-            .lua
-            .globals()
-            .get(key)
-            .map_err(|e| TfsRustError::Config(format!("lua get {key}: {e}")))?;
-        match v {
+        match self.known_value(key)? {
             Value::Integer(i) => Ok(i),
             Value::Number(n) => Ok(n as i64),
             Value::Nil => Err(TfsRustError::Config(format!("missing integer key `{key}`"))),
@@ -139,12 +190,7 @@ impl ConfigManager {
     }
 
     pub fn get_bool(&self, key: &str) -> Result<bool> {
-        let v: Value = self
-            .lua
-            .globals()
-            .get(key)
-            .map_err(|e| TfsRustError::Config(format!("lua get {key}: {e}")))?;
-        match v {
+        match self.known_value(key)? {
             Value::Boolean(b) => Ok(b),
             Value::Nil => Err(TfsRustError::Config(format!("missing bool key `{key}`"))),
             _ => Err(TfsRustError::Config(format!(
@@ -234,28 +280,33 @@ impl ConfigManager {
         }
     }
 
-    /// Refuse a rate that is no number, negative or absurdly high, so a typing mistake stops
-    /// the start instead of the server running on 1.
-    pub fn check_rates(&self) -> Result<()> {
-        self.check_experience_stages()?;
-        for key in ["rateExp", "rateSkill", "rateMagic", "rateLoot", "rateSpawn"] {
-            let rate = match self.get_f64(key) {
-                Ok(v) => v,
-                Err(e) if is_missing_config_key(&e) => continue,
-                Err(e) => return Err(e),
-            };
-            if !(0.0..=HIGHEST_RATE).contains(&rate) {
-                return Err(TfsRustError::Config(format!(
-                    "`{key}` is {rate}: it must be from 0 to {HIGHEST_RATE}"
-                )));
-            }
-            if key == "rateSpawn" && rate == 0.0 {
-                return Err(TfsRustError::Config(
-                    "`rateSpawn` is 0: it must be above 0 (0.5 is half as fast)".into(),
-                ));
+    /// Every rate that is negative or absurdly high, so a typing mistake stops the start instead
+    /// of the server running on 1. A wrong type is [`Self::wrong_values`]' to tell.
+    fn wrong_rates(&self) -> Vec<String> {
+        let mut wrong = Vec::new();
+        let stages = self.lua.globals().raw_get::<Value>("experienceStages");
+        if self.exp_stages_enabled().unwrap_or(false)
+            && matches!(stages, Ok(Value::Table(_) | Value::Nil))
+        {
+            match self.check_experience_stages() {
+                Ok(()) => {}
+                Err(TfsRustError::Config(e)) => wrong.push(e),
+                Err(e) => wrong.push(e.to_string()),
             }
         }
-        Ok(())
+        for key in ["rateExp", "rateSkill", "rateMagic", "rateLoot", "rateSpawn"] {
+            let Ok(rate) = self.get_f64(key) else {
+                continue;
+            };
+            if !(0.0..=HIGHEST_RATE).contains(&rate) {
+                wrong.push(format!(
+                    "`{key}` is {rate}: it must be from 0 to {HIGHEST_RATE}"
+                ));
+            } else if key == "rateSpawn" && rate == 0.0 {
+                wrong.push("`rateSpawn` is 0: it must be above 0 (0.5 is half as fast)".into());
+            }
+        }
+        wrong
     }
 
     /// C++ `ConfigManager::DEFAULT_WORLD_LIGHT` (`defaultWorldLight`, default true).
@@ -267,11 +318,6 @@ impl ConfigManager {
     pub fn map_name(&self) -> Result<String> {
         let raw = get_string_or(self, "mapName", "forgotten")?;
         Ok(normalize_map_name(&raw))
-    }
-
-    /// TVP/TFS `mapAuthor` (informational; unused by mechanics).
-    pub fn map_author(&self) -> Result<String> {
-        get_string_or(self, "mapAuthor", "")
     }
 
     /// OTBM path under the data dir: `world/{mapName}.otbm`.
@@ -339,9 +385,6 @@ impl ConfigManager {
 
     /// With `expStages = true`, every stage must be readable.
     fn check_experience_stages(&self) -> Result<()> {
-        if !self.exp_stages_enabled()? {
-            return Ok(());
-        }
         let stages = self.parse_experience_stages()?;
         let wrong = |what: String| Err(TfsRustError::Config(format!("experienceStages: {what}")));
         if stages.is_empty() {
@@ -467,13 +510,6 @@ pub struct ConnectionConfig {
 }
 
 impl ConnectionConfig {
-    /// C++ `configmanager.cpp` `KICK_AFTER_MINUTES` default (`kickIdlePlayerAfterMinutes`, 15).
-    pub fn defaults() -> Self {
-        Self {
-            kick_idle_after_minutes: 15,
-        }
-    }
-
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
             kick_idle_after_minutes: saturate(
@@ -505,26 +541,13 @@ pub struct ChatConfig {
     /// C++ `yellAlwaysAllowPremium` (default false) — `configmanager.cpp:196`.
     /// When true, premium players may yell below `yell_minimum_level`.
     pub yell_allow_premium: bool,
-    /// C++ `maxMessageBuffer` (default 4) — `configmanager.cpp:255`.
-    /// Flood protection: number of messages allowed before mute escalation.
-    pub max_message_buffer: u32,
 }
 
 impl ChatConfig {
-    /// C++ `configmanager.cpp` defaults when keys are absent.
-    pub fn defaults() -> Self {
-        Self {
-            yell_minimum_level: 2,
-            yell_allow_premium: false,
-            max_message_buffer: 4,
-        }
-    }
-
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
             yell_minimum_level: saturate(get_i64_or(cfg, "yellMinimumLevel", 2)?.max(0)),
             yell_allow_premium: get_bool_or(cfg, "yellAlwaysAllowPremium", false)?,
-            max_message_buffer: saturate(get_i64_or(cfg, "maxMessageBuffer", 4)?.max(0)),
         })
     }
 }
@@ -580,6 +603,21 @@ pub struct PvpConfig {
     pub ban_days_length: u32,
 }
 
+/// The error lists the names that work.
+fn parse_world_type(name: &str) -> std::result::Result<WorldType, String> {
+    match name.to_ascii_lowercase().as_str() {
+        // 8.53 names (TibiaWiki `Updates/8.53` rev 267056): Optional, Open and Hardcore PvP.
+        "pvp" | "open-pvp" => Ok(WorldType::Pvp),
+        "no-pvp" | "nopvp" | "optional-pvp" => Ok(WorldType::NoPvp),
+        "pvp-enforced" | "pvpenforced" | "hardcore-pvp" => Ok(WorldType::PvpEnforced),
+        _ => Err(
+            "write \"pvp\", \"no-pvp\" or \"pvp-enforced\" (or their 8.60 names \"open-pvp\", \
+             \"optional-pvp\" and \"hardcore-pvp\")"
+                .into(),
+        ),
+    }
+}
+
 impl PvpConfig {
     /// C++ `configmanager.cpp` / 772 `CheckPlayerkilling` defaults when keys are absent.
     pub fn defaults() -> Self {
@@ -616,20 +654,8 @@ impl PvpConfig {
     }
 
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
-        let world_type = match get_string_or(cfg, "worldType", "pvp")?
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            // 8.53 names (TibiaWiki `Updates/8.53` rev 267056): Optional, Open and Hardcore PvP.
-            "pvp" | "open-pvp" => WorldType::Pvp,
-            "no-pvp" | "nopvp" | "optional-pvp" => WorldType::NoPvp,
-            "pvp-enforced" | "pvpenforced" | "hardcore-pvp" => WorldType::PvpEnforced,
-            other => {
-                return Err(TfsRustError::Config(format!(
-                    "config.lua `worldType` has invalid value `{other}` (expected pvp|no-pvp|pvp-enforced, or open-pvp|optional-pvp|hardcore-pvp)"
-                )));
-            }
-        };
+        let world_type = parse_world_type(&get_string_or(cfg, "worldType", "pvp")?)
+            .map_err(|e| TfsRustError::Config(format!("`worldType`: {e}")))?;
         let d = Self::defaults();
         Ok(Self {
             world_type,
@@ -678,36 +704,17 @@ impl PvpConfig {
     }
 }
 
-/// Monster despawn / walk-back settings — C++ `configmanager.cpp` ~232–251.
+/// `config.lua` `deSpawnRange`: how many floors a monster may leave its spawn's floor
+/// (default 2; 0 is no limit).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonsterWorldConfig {
-    /// C++ `deSpawnRadius` / `Monster::despawnRadius` (default 50).
-    pub despawn_radius: i32,
-    /// C++ `deSpawnRange` / `Monster::despawnRange` Z delta (default 2).
     pub despawn_z_range: i32,
-    /// C++ `walkToSpawnRadius` / `DEFAULT_WALKTOSPAWNRADIUS` (default 15; 0 disables).
-    pub walk_to_spawn_radius: i32,
-    /// C++ `removeOnDespawn` — remove creature vs teleport to spawn (default true).
-    pub remove_on_despawn: bool,
 }
 
 impl MonsterWorldConfig {
-    /// C++ `configmanager.cpp` defaults when keys are absent.
-    pub fn defaults() -> Self {
-        Self {
-            despawn_radius: 50,
-            despawn_z_range: 2,
-            walk_to_spawn_radius: 15,
-            remove_on_despawn: true,
-        }
-    }
-
     pub fn from_config(cfg: &ConfigManager) -> Result<Self> {
         Ok(Self {
-            despawn_radius: saturate(get_i64_or(cfg, "deSpawnRadius", 50)?),
             despawn_z_range: saturate(get_i64_or(cfg, "deSpawnRange", 2)?),
-            walk_to_spawn_radius: saturate(get_i64_or(cfg, "walkToSpawnRadius", 15)?),
-            remove_on_despawn: get_bool_or(cfg, "removeOnDespawn", true)?,
         })
     }
 }
@@ -725,10 +732,17 @@ impl NetConfig {
             get_i64_or(cfg, "gameProtocolPort", 7172)?,
             "gameProtocolPort",
         )?;
-        let status_port = checked_port(
-            get_i64_or(cfg, "statusProtocolPort", 7171)?,
-            "statusProtocolPort",
-        )?;
+        let status_port = match get_i64_or(cfg, "statusProtocolPort", i64::from(login_port))? {
+            0 => None,
+            port => Some(checked_port(port, "statusProtocolPort")?),
+        };
+        if status_port == Some(game_port) {
+            return Err(TfsRustError::Config(
+                "`statusProtocolPort` cannot be the same as `gameProtocolPort`. Use the login \
+                 port, a port of its own, or 0 for none"
+                    .into(),
+            ));
+        }
 
         Ok(Self {
             ip,
@@ -748,7 +762,7 @@ impl DbConfig {
         let pass = get_string_or(cfg, "mysqlPass", "")?;
         let database = get_string_or(cfg, "mysqlDatabase", "forgottenserver")?;
         let port = checked_port(get_i64_or(cfg, "mysqlPort", 3306)?, "mysqlPort")?;
-        let sock = get_string_or(cfg, "mysqlSock", "")?;
+        let socket = get_string_or(cfg, "mysqlSock", "")?;
 
         Ok(Self {
             host,
@@ -756,7 +770,7 @@ impl DbConfig {
             pass,
             database,
             port,
-            sock,
+            socket: (!socket.is_empty()).then_some(socket),
         })
     }
 }

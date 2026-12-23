@@ -447,6 +447,10 @@ impl GameWorld {
             if !self.creatures.player(cid).is_some() {
                 continue;
             }
+            // The spell passes them by (`protectionLevel`), so they are not affected.
+            if self.protection_level_blocks(caster, cid) {
+                continue;
+            }
             if !self.player_is_attack_justified(caster, cid) {
                 return false;
             }

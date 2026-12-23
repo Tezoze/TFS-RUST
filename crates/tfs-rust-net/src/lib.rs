@@ -28,6 +28,7 @@ pub mod protocol_game;
 pub mod protocol_login_out;
 pub mod rsa;
 pub mod server;
+pub mod status;
 pub mod talk_modes;
 pub mod xtea;
 pub mod xtea_tfs;

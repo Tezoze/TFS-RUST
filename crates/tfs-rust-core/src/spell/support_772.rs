@@ -244,7 +244,7 @@ impl GameWorld {
     /// `Get()` is then 0, so `Outfit = OrgOutfit` is announced and nearby creatures are
     /// notified. A tile shows `EFFECT_MAGIC_BLUE` unless its creature kept an illusion,
     /// which `Get() == 0` rules out.
-    fn cancel_invisibility_772(&mut self, center: Position, radius: usize) {
+    fn cancel_invisibility_772(&mut self, actor: CreatureId, center: Position, radius: usize) {
         let no_pvp = self.settings.pvp.world_type == tfs_rust_common::WorldType::NoPvp;
         for ring in crate::combat::circles::DISC_RINGS
             .iter()
@@ -274,7 +274,10 @@ impl GameWorld {
                             .iter()
                             .any(|c| c.ctype == tfs_rust_common::enums::ConditionType::Invisible)
                     });
-                    if !invisible || (no_pvp && self.creature_is_peaceful_772(cid)) {
+                    if !invisible
+                        || (no_pvp && self.creature_is_peaceful_772(cid))
+                        || self.protection_level_blocks(actor, cid)
+                    {
                         continue;
                     }
                     if let Some(k) = self.creatures.get_mut(cid) {
@@ -446,7 +449,7 @@ impl GameWorld {
                 true
             }
             SpellRule::CancelInvisibility { radius } => {
-                self.cancel_invisibility_772(from, *radius);
+                self.cancel_invisibility_772(actor, from, *radius);
                 true
             }
             SpellRule::RaiseDead { monster, radius } => {

@@ -348,7 +348,7 @@ fn none_vocation_db() -> Arc<VocationRegistry> {
 }
 
 /// Build a `VocationRegistry` with a single knight vocation (id=4) matching
-/// `data/XML/vocations.xml`: `gainhpticks=6 gainhpamount=1 gainmanaticks=6 gainmanaamount=2`.
+/// `data/defs/vocations.lua`: `gainhpticks=6 gainhpamount=1 gainmanaticks=6 gainmanaamount=2`.
 fn knight_vocation_db() -> Arc<VocationRegistry> {
     let mut vocations = HashMap::new();
     vocations.insert(

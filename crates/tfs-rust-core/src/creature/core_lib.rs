@@ -180,10 +180,15 @@ impl GameWorld {
         if self.creature_is_condition_immune(target, rust_ctype) {
             return Ok(false);
         }
+        if self
+            .resolve_creature_u64(attacker_u64)
+            .is_some_and(|attacker| self.protection_level_blocks(attacker, target))
+        {
+            return Ok(false);
+        }
         let cond = build_damage_list_condition(rust_ctype, list, damage, period, rounds, self);
         apply_condition(&mut self.creatures, target, cond);
         self.on_condition_started(target, rust_ctype);
-        let _ = attacker_u64;
         Ok(true)
     }
 

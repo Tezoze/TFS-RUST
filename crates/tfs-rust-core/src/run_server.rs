@@ -94,15 +94,11 @@ pub(crate) struct StartConfig {
     pub(crate) mechanics_version: tfs_rust_common::MechanicsVersion,
 }
 
-/// Read `config.lua` (or the file `TFS_CONFIG` names).
+/// Read `config.lua` (or the file `TFS_CONFIG` names). A value the server cannot use is an error.
 pub(crate) fn load_config() -> anyhow::Result<StartConfig> {
     let config_path = std::env::var("TFS_CONFIG").unwrap_or_else(|_| "config.lua".to_string());
-    let config = Rc::new(
-        ConfigManager::load(Path::new(&config_path)).map_err(|e| anyhow::anyhow!("config: {e}"))?,
-    );
-    config
-        .check_rates()
-        .map_err(|e| anyhow::anyhow!("config rates: {e}"))?;
+    let config = Rc::new(ConfigManager::load(Path::new(&config_path))?);
+    warn_about_unknown_keys(config.as_ref(), &config_path)?;
     let net_cfg = NetConfig::from_config(config.as_ref())
         .map_err(|e| anyhow::anyhow!("config network settings: {e}"))?;
     let password_hash = password_hash_config_from(config.as_ref())
@@ -118,6 +114,23 @@ pub(crate) fn load_config() -> anyhow::Result<StartConfig> {
         protocol_version,
         mechanics_version,
     })
+}
+
+/// Keys of `config.lua` that change nothing: misspelled, left over from older files, or a script's.
+fn warn_about_unknown_keys(config: &ConfigManager, file: &str) -> anyhow::Result<()> {
+    let notes = config
+        .key_notes()
+        .map_err(|e| anyhow::anyhow!("read the keys of {file}: {e}"))?;
+    for warning in &notes.warnings {
+        tracing::warn!("{file}: {warning}");
+    }
+    if !notes.others.is_empty() {
+        info!(
+            "{file}: the server does not know these keys, a script may: {}",
+            notes.others.join(", ")
+        );
+    }
+    Ok(())
 }
 
 /// The id tables of `defs/`: stepping tiles, doors, tools.
@@ -391,20 +404,21 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         .and_then(|s| s.parse().ok())
         .unwrap_or(net_cfg.game_port);
 
-    if net_cfg.status_port != net_cfg.login_port {
-        tracing::warn!(
-            login_port = net_cfg.login_port,
-            status_port = net_cfg.status_port,
-            "statusProtocolPort differs from loginProtocolPort; separate status listener is not yet wired"
-        );
-    }
-
     let login_listener = TcpListener::bind(&login_addr)
         .await
         .with_context(|| format!("bind login server {login_addr}"))?;
     let game_listener = TcpListener::bind(&game_addr)
         .await
         .with_context(|| format!("bind game server {game_addr}"))?;
+    // Server lists ask on the login port, or on a port of their own.
+    let status_listener = match net_cfg.status_port {
+        Some(port) if port != net_cfg.login_port => {
+            let addr = format!("{bind_host}:{port}");
+            let bound = TcpListener::bind(&addr).await;
+            Some(bound.with_context(|| format!("bind status port {addr} (statusProtocolPort)"))?)
+        }
+        _ => None,
+    };
 
     let server_name = std::env::var("TFS_SERVER_NAME").unwrap_or_else(|_| {
         config
@@ -420,6 +434,18 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
 
+    if net_cfg.status_port.is_some() {
+        world.server_status = Some(crate::server_status::service(
+            &config,
+            &world,
+            protocol_version,
+            net_cfg.login_port,
+            [&server_name, &public_ip, &motd],
+        )?);
+        world.tick_server_status();
+    }
+    let status = world.server_status.clone();
+
     let login_cfg = LoginWireConfig {
         rsa_private_key: rsa_private_key.clone(),
         db: db.clone(),
@@ -432,6 +458,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         free_premium,
         protocol_version,
         protocol_caps,
+        status: status.clone().filter(|_| status_listener.is_none()),
     };
 
     let game_cfg = GameWireConfig {
@@ -518,6 +545,13 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let login_jh = io_handle.spawn(async move {
         login_server.accept_loop_with_login(login_cfg).await;
     });
+    let status_jh = status_listener.zip(status).map(|(listener, status)| {
+        io_handle.spawn(async move {
+            Server::from_listener(listener)
+                .accept_loop_with_status(status)
+                .await;
+        })
+    });
     let mut game_server = Server::from_listener(game_listener);
     let game_accept_jh = io_handle.spawn(async move {
         game_server.accept_loop_with_game(game_cfg).await;
@@ -537,6 +571,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     force_exit.abort();
     login_jh.abort();
     game_accept_jh.abort();
+    if let Some(jh) = status_jh {
+        jh.abort();
+    }
 
     Ok(())
 }
@@ -603,6 +640,7 @@ async fn connect_database(
             info!(
                 host = %db_cfg.host,
                 port = db_cfg.port,
+                socket = db_cfg.socket.as_deref().unwrap_or("none"),
                 user = %db_cfg.user,
                 database = %db_cfg.database,
                 "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
@@ -621,13 +659,20 @@ async fn connect_database(
                 user: &db_cfg.user,
                 password: &db_cfg.pass,
                 database: &db_cfg.database,
+                socket: db_cfg.socket.as_deref(),
             };
             tfs_rust_db::DbPool::connect_parts(&parts, options).await
         }
     };
+    let through = match &target {
+        Target::Keys(DbConfig {
+            socket: Some(path), ..
+        }) => format!(" through mysqlSock {path}"),
+        _ => String::new(),
+    };
     let db = connect(&pool_options)
         .await
-        .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("database connect{through}: {e}"))?;
     let to_lock = db.clone();
     let lock = io_handle
         .spawn(
@@ -753,9 +798,6 @@ pub(crate) fn resolve_map_relative_path(
     let map_name = config
         .map_name()
         .map_err(|e| anyhow::anyhow!("config mapName: {e}"))?;
-    let map_author = config
-        .map_author()
-        .map_err(|e| anyhow::anyhow!("config mapAuthor: {e}"))?;
     let map_rel = match std::env::var("TFS_MAP_OTBM") {
         Ok(p) if !p.is_empty() => {
             info!(otbm = %p, "map: TFS_MAP_OTBM overrides config.lua mapName");
@@ -780,7 +822,6 @@ pub(crate) fn resolve_map_relative_path(
     info!(
         file = %map_file.display(),
         map_name = %map_name,
-        map_author = %map_author,
         otbm = %map_rel,
         "loading content (OTBM, items, …)"
     );
@@ -916,11 +957,11 @@ pub(crate) fn boot_lua(
             };
             let talkactions = crate::talkactions::TalkActionRegistry::from_defs(talkaction_defs);
 
-            // Phase 1 doors/actions: inject tool ID tables (`defs/tools.lua`) plus
-            // `table.contains` from global.lua, load `data/lib/core/*.lua` +
-            // remaining `functions.lua` helpers, then load `data/scripts/actions/**`.
+            // Phase 1 doors/actions: inject tool ID tables (`defs/tools.lua`), load
+            // `data/lib/core/*.lua` + remaining `functions.lua` helpers, then load
+            // `data/scripts/actions/**`.
             if let Err(e) = inject_door_tables_from_global(&lua_runtime, data_path) {
-                tracing::warn!("Door table inject from global.lua failed: {}", e);
+                tracing::warn!("defs/tools.lua not loaded for scripts: {}", e);
             }
             // Gap 5a: lib-stage failures are boot-blocking (aggregated list of
             // every broken file). Content-stage loaders below stay warn-and-continue.
@@ -939,7 +980,7 @@ pub(crate) fn boot_lua(
             }
             // Gap 5: hard-fail at boot if the data-pack load contract regressed —
             // a missing global here would otherwise surface as a `nil` inside a
-            // rope/shovel click hours later. `table.contains` comes from
+            // rope/shovel click hours later. `actionIds` comes from
             // `inject_door_tables_from_global` above; the rest from `load_data_lib`.
             if let Err(e) = assert_required_data_globals(&lua_runtime) {
                 tracing::error!(

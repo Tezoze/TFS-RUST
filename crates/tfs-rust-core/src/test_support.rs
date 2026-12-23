@@ -219,8 +219,6 @@ fn test_player_base(name: &str, pos: Position) -> Player {
         client_icons: 0,
         client_skills: None,
         talk_guard: Default::default(),
-        message_buffer_count: 0,
-        message_buffer_ticks: 0,
         blessings: 0,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
@@ -419,6 +417,11 @@ pub(crate) fn test_runtime() -> &'static tokio::runtime::Runtime {
 
 #[cfg(test)]
 pub fn minimal_world() -> GameWorld {
+    minimal_world_with(test_config())
+}
+
+#[cfg(test)]
+pub fn minimal_world_with(config: ConfigManager) -> GameWorld {
     let _guard = test_runtime().enter();
     let mut items_map = HashMap::new();
     items_map.insert(1987u16, bag_item_type(ItemTypeId(1987)));
@@ -454,7 +457,7 @@ pub fn minimal_world() -> GameWorld {
         map,
         SlotMap::default(),
         Box::new(NullEventDispatcher),
-        Rc::new(test_config()),
+        Rc::new(config),
         DbPool::lazy_for_tests().expect("lazy db pool"),
         SpawnManager::from_zones(Vec::new()),
         items_db,

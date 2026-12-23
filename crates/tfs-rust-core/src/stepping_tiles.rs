@@ -16,6 +16,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use mlua::{Lua, Value};
 use tfs_rust_common::Position;
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_lua::ScriptResult;
 
 /// `MESSAGE_STATUS_DEFAULT` / `MESSAGE_INFO_DESCR` text classes.
@@ -72,6 +73,9 @@ fn load_from_file(path: &Path) -> ScriptResult<SteppingTileMaps> {
     let Value::Table(root) = value else {
         return Err("tiles.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", &["schema", "stepIn", "stepOut"]);
+    check.warn(&path.display().to_string());
     Ok(SteppingTileMaps {
         step_in: parse_id_map(&root, "stepIn")?,
         step_out: parse_id_map(&root, "stepOut")?,

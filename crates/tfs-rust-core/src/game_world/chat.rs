@@ -1416,6 +1416,16 @@ impl GameWorld {
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
         let ctype = condition_type_from_lua(spec.ctype);
+        // `CONDITION_PARAM_OWNERGUID` names the player who harms `cid` (`poison_arrow.lua`).
+        if spec.owner_guid > 0
+            && crate::protection_level::condition_is_harmful(ctype)
+            && self
+                .player_by_guid
+                .get(&PlayerGuid::new(spec.owner_guid as u32))
+                .is_some_and(|&owner| self.protection_level_blocks(owner, cid))
+        {
+            return Ok(());
+        }
         if ctype == ConditionType::Drunk {
             // E8: beer/wine stack — ignore Lua ticks / drunkenness (`moveuse.cc:1776-1782`).
             // `SetTimer` first `DelTimer`s, so a running drunk timer sends the icons

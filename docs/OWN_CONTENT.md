@@ -32,7 +32,7 @@ To take a file away, delete it. If another folder further down has it too, add i
 | Spells and runes | `scripts/spells/`: [SPELLS.md](SPELLS.md) |
 | Damage, armor, speed, experience, death, PvP, who heals whom | `formulas/<version>.lua`; every value has a comment |
 | Vocations | `defs/vocations.lua` |
-| Food, and how long it feeds | `defs/foods.lua` |
+| Food, and how long it feeds | `defs/foods.lua`; a version's file adds to the one in `data/`, and `[id] = false` takes a food away |
 | Fishing, digging, ropes, scarabs | `defs/tools.lua` |
 | Doors, special tiles | `defs/doors.lua`, `defs/tiles.lua` |
 | Monsters and their loot | `monster/`, one file each |
@@ -40,7 +40,7 @@ To take a file away, delete it. If another folder further down has it too, add i
 | Weapons, wands | `scripts/weapons/` |
 | Items | `items/items.ron`; for another version than 7.72 its `item_changes.ron`, see [Items](860/DATA_OVERLAYS.md#items) |
 | Raids | `raids/raids.xml` and the files it names |
-| Quest log, outfits, mounts | `XML/` |
+| Quest log, outfits | `XML/` |
 | Commands | `scripts/talkactions/` |
 | Everything about the server itself | `config.lua` |
 
@@ -197,9 +197,13 @@ cargo run --release -- --check-data
 ```
 
 reads the config and all content like a start does. It touches no database and opens no port, so you can
-use it while your server runs. It prints mistakes: scripts that do not load, misspelled settings,
-monsters that spawns, raids or spells name but nobody made, items the client cannot show. It does not run
-your scripts, so an error inside `onUse` shows only in the game.
+use it while your server runs. It prints mistakes: scripts that do not load, scripts in a folder that is
+not read for their type or without `:register()`, misspelled settings and misspelled fields of monsters,
+NPCs and `data/defs/`, monsters that spawns, raids or spells name but nobody made, items the client cannot
+show. It does not run your scripts, so an error inside `onUse` shows only in the game.
+
+In `config.lua` it finds values the server cannot use, misspelled keys and old keys that do nothing. A key
+of your own is no mistake: a script reads it as text with `configManager.getString("myKey")`.
 
 It also lists which spells and runes run natively and which run in Lua ([Spells](SPELLS.md)).
 

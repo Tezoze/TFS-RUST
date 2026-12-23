@@ -167,6 +167,17 @@ impl DataPaths {
             .unwrap_or_else(|| self.root.join(rel))
     }
 
+    /// Every copy of one file, least specific first: for a table that the layers build up
+    /// together, where a version lists only what it changes.
+    pub fn layers(&self, rel: impl AsRef<Path>) -> Vec<PathBuf> {
+        let rel = rel.as_ref();
+        std::iter::once(&self.root)
+            .chain(&self.overlays)
+            .map(|layer| layer.join(rel))
+            .filter(|p| p.is_file())
+            .collect()
+    }
+
     /// As [`Self::file`], for a file the server can do without: `None` when there is none, or
     /// when an overlay removes it and none above brings it back.
     pub fn optional_file(&self, rel: impl AsRef<Path>) -> Option<PathBuf> {
@@ -427,6 +438,18 @@ mod tests {
         assert_eq!(read(ProtocolVersion::V772, wands), "base");
         let missing = DataPaths::for_version(dir.path(), ProtocolVersion::V860).file("no.lua");
         assert_eq!(missing, dir.path().join("no.lua"));
+    }
+
+    #[test]
+    fn layers_are_every_copy_of_a_file_the_base_first() {
+        let dir = tree();
+        let wands = "scripts/weapons/wands.lua";
+        let layers = |v| DataPaths::for_version(dir.path(), v).layers(wands);
+        assert_eq!(read(&layers(ProtocolVersion::V860)), ["base", "860"]);
+        assert_eq!(read(&layers(ProtocolVersion::V800)), ["base"]);
+        write(dir.path(), "versions/800/scripts/weapons/wands.lua", "800");
+        assert_eq!(read(&layers(ProtocolVersion::V860)), ["base", "800", "860"]);
+        assert_eq!(read(&layers(ProtocolVersion::V772)), ["base"]);
     }
 
     #[test]

@@ -77,38 +77,47 @@ pub const PLAYER_FLAG_KEEP_INVENTORY: u64 = 1 << 37;
 /// 772 `LOG_COMMUNICATION` (`operate.cc` `LogListener`). No pack group sets this today.
 pub const PLAYER_FLAG_LOG_COMMUNICATION: u64 = 1 << 38;
 
-/// Map `groups.xml` / `groups.lua` flag keys to `PlayerFlags` bits (subset used by core).
+/// Flag names of `data/defs/groups.lua` and their `PlayerFlags` bits. The names are also in
+/// `tfs_rust_content::groups::GROUP_FLAGS`, which finds typos in the file.
+const FLAG_BITS: &[(&str, u64)] = &[
+    ("cannotusecombat", PLAYER_FLAG_CANNOT_USE_COMBAT),
+    ("cannotattackplayer", PLAYER_FLAG_CANNOT_ATTACK_PLAYER),
+    ("cannotattackmonster", PLAYER_FLAG_CANNOT_ATTACK_MONSTER),
+    ("cansummonall", PLAYER_FLAG_CAN_SUMMON_ALL),
+    ("canillusionall", PLAYER_FLAG_CAN_ILLUSION_ALL),
+    ("cannotbeattacked", PLAYER_FLAG_CANNOT_BE_ATTACKED),
+    ("cannotpickupitem", PLAYER_FLAG_CANNOT_PICKUP_ITEM),
+    ("canalwayslogin", PLAYER_FLAG_CAN_ALWAYS_LOGIN),
+    ("hasinfinitecapacity", PLAYER_FLAG_HAS_INFINITE_CAPACITY),
+    ("hasinfinitemana", PLAYER_FLAG_HAS_INFINITE_MANA),
+    ("hasinfinitesoul", PLAYER_FLAG_HAS_INFINITE_SOUL),
+    ("hasnoexhaustion", PLAYER_FLAG_HAS_NO_EXHAUSTION),
+    ("cannotusespells", PLAYER_FLAG_CANNOT_USE_SPELLS),
+    ("ignoredbymonsters", PLAYER_FLAG_IGNORED_BY_MONSTERS),
+    ("notgaininfight", PLAYER_FLAG_NOT_GAIN_IN_FIGHT),
+    ("canbroadcast", PLAYER_FLAG_CAN_BROADCAST),
+    ("canedithouses", PLAYER_FLAG_CAN_EDIT_HOUSES),
+    ("canpushallcreatures", PLAYER_FLAG_CAN_PUSH_ALL_CREATURES),
+    ("cantalkredprivate", PLAYER_FLAG_CAN_TALK_RED_PRIVATE),
+    ("cantalkredchannel", PLAYER_FLAG_CAN_TALK_RED_CHANNEL),
+    (
+        "talkorangehelpchannel",
+        PLAYER_FLAG_TALK_ORANGE_HELP_CHANNEL,
+    ),
+    ("cannotbemuted", PLAYER_FLAG_CANNOT_BE_MUTED),
+    ("setmaxspeed", PLAYER_FLAG_SET_MAX_SPEED),
+    ("ignoreprotectionzone", PLAYER_FLAG_IGNORE_PROTECTION_ZONE),
+    ("ignorespellcheck", PLAYER_FLAG_IGNORE_SPELL_CHECK),
+    ("isalwayspremium", PLAYER_FLAG_IS_ALWAYS_PREMIUM),
+    ("keepinventory", PLAYER_FLAG_KEEP_INVENTORY),
+    ("logcommunication", PLAYER_FLAG_LOG_COMMUNICATION),
+];
+
 fn flag_name_to_bit(name: &str) -> Option<u64> {
-    match name.to_ascii_lowercase().as_str() {
-        "cannotusecombat" => Some(PLAYER_FLAG_CANNOT_USE_COMBAT),
-        "cannotattackplayer" => Some(PLAYER_FLAG_CANNOT_ATTACK_PLAYER),
-        "cannotattackmonster" => Some(PLAYER_FLAG_CANNOT_ATTACK_MONSTER),
-        "canillusionall" => Some(PLAYER_FLAG_CAN_ILLUSION_ALL),
-        "cannotbeattacked" => Some(PLAYER_FLAG_CANNOT_BE_ATTACKED),
-        "cannotpickupitem" => Some(PLAYER_FLAG_CANNOT_PICKUP_ITEM),
-        "canalwayslogin" => Some(PLAYER_FLAG_CAN_ALWAYS_LOGIN),
-        "hasinfinitecapacity" => Some(PLAYER_FLAG_HAS_INFINITE_CAPACITY),
-        "hasinfinitemana" => Some(PLAYER_FLAG_HAS_INFINITE_MANA),
-        "hasinfinitesoul" => Some(PLAYER_FLAG_HAS_INFINITE_SOUL),
-        "hasnoexhaustion" => Some(PLAYER_FLAG_HAS_NO_EXHAUSTION),
-        "cannotusespells" => Some(PLAYER_FLAG_CANNOT_USE_SPELLS),
-        "ignoredbymonsters" => Some(PLAYER_FLAG_IGNORED_BY_MONSTERS),
-        "notgaininfight" => Some(PLAYER_FLAG_NOT_GAIN_IN_FIGHT),
-        "canbroadcast" => Some(PLAYER_FLAG_CAN_BROADCAST),
-        "canedithouses" => Some(PLAYER_FLAG_CAN_EDIT_HOUSES),
-        "canpushallcreatures" => Some(PLAYER_FLAG_CAN_PUSH_ALL_CREATURES),
-        "cantalkredprivate" => Some(PLAYER_FLAG_CAN_TALK_RED_PRIVATE),
-        "cantalkredchannel" => Some(PLAYER_FLAG_CAN_TALK_RED_CHANNEL),
-        "talkorangehelpchannel" => Some(PLAYER_FLAG_TALK_ORANGE_HELP_CHANNEL),
-        "cannotbemuted" => Some(PLAYER_FLAG_CANNOT_BE_MUTED),
-        "setmaxspeed" => Some(PLAYER_FLAG_SET_MAX_SPEED),
-        "ignoreprotectionzone" => Some(PLAYER_FLAG_IGNORE_PROTECTION_ZONE),
-        "ignorespellcheck" => Some(PLAYER_FLAG_IGNORE_SPELL_CHECK),
-        "isalwayspremium" => Some(PLAYER_FLAG_IS_ALWAYS_PREMIUM),
-        "keepinventory" => Some(PLAYER_FLAG_KEEP_INVENTORY),
-        "logcommunication" => Some(PLAYER_FLAG_LOG_COMMUNICATION),
-        _ => None,
-    }
+    let known = FLAG_BITS
+        .iter()
+        .find(|(flag, _)| flag.eq_ignore_ascii_case(name));
+    known.map(|(_, bit)| *bit)
 }
 
 /// Resolve enabled flags for a group id from loaded `groups.xml`.
@@ -154,6 +163,19 @@ mod tests {
             },
         );
         GroupDatabase { groups: map }
+    }
+
+    #[test]
+    fn the_check_of_the_file_knows_the_same_flags() {
+        use tfs_rust_content::groups::{GROUP_FLAGS, GROUP_FLAGS_WITHOUT_EFFECT};
+        let mut bits: Vec<&str> = FLAG_BITS.iter().map(|(name, _)| *name).collect();
+        let mut names = GROUP_FLAGS.to_vec();
+        bits.sort_unstable();
+        names.sort_unstable();
+        assert_eq!(bits, names);
+        for name in GROUP_FLAGS_WITHOUT_EFFECT {
+            assert_eq!(flag_name_to_bit(name), None, "{name}");
+        }
     }
 
     #[test]

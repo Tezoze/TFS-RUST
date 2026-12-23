@@ -15,7 +15,7 @@ use crate::test_support::{
 };
 
 #[path = "../../tfs-rust-lua/tests/support/edited_pack.rs"]
-mod edited_pack;
+pub mod edited_pack;
 use edited_pack::EditedPack;
 
 const HERE: Position = Position {

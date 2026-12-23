@@ -16,6 +16,8 @@ use std::rc::Rc;
 use mlua::{Lua, RegistryKey, UserData, UserDataMethods, Value};
 use tfs_rust_content::spell_rule::{RuleValue, SpellRule};
 
+use crate::script_watch::{self, ScriptType};
+
 /// Spell type constants — mirrors `enums.h:75-76`.
 const SPELL_INSTANT: i32 = 1;
 const SPELL_RUNE: i32 = 2;
@@ -144,10 +146,12 @@ pub fn register_spell_metatable(lua: &Lua) -> Result<(), mlua::Error> {
 
     // `Spell(type)` constructor — C++ `luaSpellCreate` (`luascript.cpp:15775`).
     // Registered via `register_class` (class table + `__call` ctor). Gap 7a.
-    let spell_new = lua.create_function(|_, spell_type: i32| {
+    let spell_new = lua.create_function(|lua, spell_type: i32| {
         if matches!(spell_type, SPELL_INSTANT | SPELL_RUNE) {
+            let spell = Rc::new(RefCell::new(PendingSpell::new(spell_type)));
+            script_watch::made(lua, ScriptType::Spell, Rc::as_ptr(&spell) as usize);
             Ok(Some(SpellBuilder {
-                spell: Rc::new(RefCell::new(PendingSpell::new(spell_type))),
+                spell,
                 on_cast_fn: Rc::new(RefCell::new(None)),
             }))
         } else {
@@ -494,6 +498,7 @@ impl UserData for SpellBuilder {
         // callback function was captured via `__newindex`, stores it in
         // `_pending_spell_callbacks` at the same index.
         methods.add_method("register", |lua, this, ()| {
+            script_watch::registered(lua, ScriptType::Spell, Rc::as_ptr(&this.spell) as usize);
             let globals = lua.globals();
             let pending: mlua::Table = globals.get("_pending_spells")?;
             let len = pending.len()?;

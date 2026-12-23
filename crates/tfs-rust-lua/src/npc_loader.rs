@@ -24,6 +24,7 @@ use crate::context::CreatureRef;
 pub type XyzPos = (u16, u16, u8);
 use crate::npc_type::PendingNpc;
 use crate::runtime::{LuaError, LuaRuntime};
+use crate::script_watch::ScriptType;
 
 impl LuaRuntime {
     /// Load NPC definition scripts from `data_dir/npc/scripts/**/*.lua`.
@@ -68,7 +69,7 @@ impl LuaRuntime {
             let path_str = path.display().to_string();
             let source = std::fs::read_to_string(&path)
                 .map_err(|e| format!("failed to read NPC lib {path_str}: {e}"))?;
-            self.exec_chunk(&path_str, &source)
+            self.exec_script_file(&path_str, &path_str, &source, &[])
                 .map_err(|e| format!("failed to load NPC lib {path_str}: {e}"))?;
         }
         Ok(())
@@ -170,7 +171,7 @@ impl LuaRuntime {
             let path_str = path.display().to_string();
             let source = std::fs::read_to_string(path)
                 .map_err(|e| format!("failed to read NPC definition {path_str}: {e}"))?;
-            self.exec_chunk(&path_str, &source)
+            self.exec_script_file(&path_str, &path_str, &source, &[ScriptType::NpcType])
                 .map_err(|e| format!("failed to load NPC definition {path_str}: {e}"))?;
         }
 

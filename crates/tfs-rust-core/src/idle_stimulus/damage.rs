@@ -61,6 +61,19 @@ impl GameWorld {
         // The callers pass `GetCreature(origin)`: poison, fire or a field whose maker has left
         // the game has no attacker, so it wakes no monster (`DamageStimulus`).
         let attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+        // `protectionLevel`, for every hit: no damage, no skull and no logout block. A poison,
+        // fire or energy tick puffs (TFS `ConditionDamage::doDamage`).
+        if let Some(attacker_id) = attacker
+            && crate::protection_level::hit_is_harmful(damage, params)
+            && self.protection_level_blocks(attacker_id, target)
+        {
+            if params.origin == crate::combat::HitOrigin::Condition
+                && let Some(pos) = self.creatures.get(target).map(|k| k.position())
+            {
+                self.broadcast_magic_effect(pos, 3u8); // CONST_ME_POFF
+            }
+            return 0;
+        }
         let healing = damage.primary.1 > 0 || damage.secondary.1 > 0;
         if params.apply_condition.is_none() {
             self.note_party_activity(attacker, target, healing);

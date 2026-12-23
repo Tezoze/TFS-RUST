@@ -200,7 +200,7 @@ fn register_keeps_first_aid_and_item_event() {
     assert_eq!(fired_marker(&runtime), "first_id");
 }
 
-/// Load the pack: 130 files, non-zero `by_aid`, rookgaard bridge aids, live aid-over-id lookup.
+/// Load the pack: 129 files, non-zero `by_aid`, rookgaard bridge aids, live aid-over-id lookup.
 #[test]
 fn load_movements_registers_aid_and_prefers_bridge_over_trap() {
     let data_root = workspace_data_root();
@@ -214,8 +214,8 @@ fn load_movements_registers_aid_and_prefers_bridge_over_trap() {
     collect_lua_files(&dir, &mut files);
     assert_eq!(
         files.len(),
-        130,
-        "expected 130 movement scripts; got {}",
+        129,
+        "expected 129 movement scripts; got {}",
         files.len()
     );
 

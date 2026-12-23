@@ -47,6 +47,8 @@ mod damage_notify;
 mod data_pack_lua_tests;
 mod death;
 mod decay;
+#[cfg(test)]
+mod def_fields_tests;
 mod delete_at_creature;
 mod depot_append;
 mod doors;
@@ -55,6 +57,7 @@ mod edited_pack_tests;
 pub mod event_dispatcher;
 mod exhaust;
 mod food_772;
+mod foods;
 pub mod formulas;
 pub mod game_loop;
 mod game_map_helpers;
@@ -112,6 +115,7 @@ mod player_reach_after_move;
 #[cfg(test)]
 mod potions_860_tests;
 mod process_skills;
+mod protection_level;
 pub mod protocol_hooks;
 mod pvp_rules;
 #[cfg(test)]
@@ -131,6 +135,7 @@ pub mod scheduler;
 pub mod script_env;
 mod script_events;
 mod sector_refresh;
+mod server_status;
 pub mod sessions;
 mod shop;
 #[cfg(test)]

@@ -112,6 +112,7 @@ fn parse_monster_lua_with(
 ) -> Result<(String, MonsterType)> {
     let root = load_data_table_str(lua, src, file)?;
     require_schema(&root, MONSTERS_SCHEMA)?;
+    crate::monster_fields::check(&root).warn(file);
 
     let def: MonsterDef =
         lua.from_value(Value::Table(root.clone()))
@@ -266,7 +267,7 @@ fn collect_monster_lua_files_rec(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(
 // --- serde defs (Lua keys) -------------------------------------------------
 
 #[derive(Debug, Deserialize)]
-struct MonsterDef {
+pub(crate) struct MonsterDef {
     name: String,
     #[serde(default)]
     title: Option<String>,
@@ -314,7 +315,7 @@ struct MonsterDef {
 }
 
 #[derive(Debug, Deserialize)]
-struct OutfitDef {
+pub(crate) struct OutfitDef {
     #[serde(default)]
     look_type: Option<i32>,
     #[serde(default)]
@@ -336,7 +337,7 @@ struct OutfitDef {
 }
 
 #[derive(Debug, Deserialize)]
-struct ChangeTargetDef {
+pub(crate) struct ChangeTargetDef {
     #[serde(default)]
     chance: Option<i32>,
     #[serde(default)]
@@ -344,7 +345,7 @@ struct ChangeTargetDef {
 }
 
 #[derive(Debug, Deserialize)]
-struct TargetStrategyDef {
+pub(crate) struct TargetStrategyDef {
     #[serde(default)]
     nearest: Option<u8>,
     #[serde(default)]
@@ -356,13 +357,13 @@ struct TargetStrategyDef {
 }
 
 #[derive(Debug, Deserialize)]
-struct LoseTargetDef {
+pub(crate) struct LoseTargetDef {
     #[serde(default)]
     chance: Option<u8>,
 }
 
 #[derive(Debug, Deserialize)]
-struct FlagsDef {
+pub(crate) struct FlagsDef {
     #[serde(default)]
     hostile: Option<bool>,
     #[serde(default)]
@@ -388,7 +389,7 @@ struct FlagsDef {
 }
 
 #[derive(Debug, Deserialize)]
-struct DefensesDef {
+pub(crate) struct DefensesDef {
     #[serde(default)]
     armor: Option<i32>,
     #[serde(default)]
@@ -398,7 +399,7 @@ struct DefensesDef {
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct ImmunitiesDef {
+pub(crate) struct ImmunitiesDef {
     #[serde(default)]
     fire: Option<bool>,
     #[serde(default)]
@@ -426,7 +427,7 @@ struct ImmunitiesDef {
 /// `elements = { fire = 110, ice = 80 }`: damage taken per element in percent (8.1).
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ElementsDef {
+pub(crate) struct ElementsDef {
     #[serde(default)]
     physical: Option<u16>,
     #[serde(default)]
@@ -470,14 +471,14 @@ fn elements_from_def(def: Option<ElementsDef>) -> ElementModifiers {
 }
 
 #[derive(Debug, Deserialize)]
-struct VoiceDef {
+pub(crate) struct VoiceDef {
     text: String,
     #[serde(default)]
     yell: bool,
 }
 
 #[derive(Debug, Deserialize)]
-struct LootDef {
+pub(crate) struct LootDef {
     id: u32,
     chance: i32,
     #[serde(default)]
@@ -1062,7 +1063,7 @@ fn emit_flags(out: &mut String, flags: &MonsterTypeFlags) {
     out.push_str("  },\n");
 }
 
-const SPELL_XML_NUM: &[(&str, &str)] = &[
+pub(crate) const SPELL_XML_NUM: &[(&str, &str)] = &[
     ("delay", "delay"),
     ("min", "min"),
     ("max", "max"),
@@ -1086,7 +1087,7 @@ const SPELL_XML_NUM: &[(&str, &str)] = &[
     ("drunkness", "drunkness"),
 ];
 
-fn known_spell_xml_keys() -> &'static [&'static str] {
+pub(crate) fn known_spell_xml_keys() -> &'static [&'static str] {
     &[
         "name",
         "delay",

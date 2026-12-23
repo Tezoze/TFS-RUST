@@ -13,6 +13,7 @@ use mlua::{Lua, Value};
 use tfs_rust_common::Position;
 use tfs_rust_common::remere_attr;
 use tfs_rust_common::{ScriptContext, ScriptThing};
+use tfs_rust_content::known_fields::FieldCheck;
 
 use crate::creature::CreatureKind;
 use crate::event_dispatcher::TileMoveEventItem;
@@ -25,6 +26,24 @@ use tfs_rust_lua::ScriptResult;
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
 const MESSAGE_EVENT_ADVANCE: u8 = 0x13;
+
+/// Every field of `data/defs/doors.lua`.
+const FIELDS: &[&str] = &[
+    "schema",
+    "keys",
+    "open",
+    "closed",
+    "locked",
+    "openExtra",
+    "closedExtra",
+    "nameDoor",
+    "openQuest",
+    "closedQuest",
+    "openLevel",
+    "closedLevel",
+    "changeTarget",
+    "keyTarget",
+];
 
 /// Boot-time door/key sprite sets from `data/defs/doors.lua`.
 #[derive(Clone, Debug, Default)]
@@ -101,6 +120,9 @@ fn load_from_file(path: &Path) -> ScriptResult<DoorIdTables> {
     let Value::Table(root) = value else {
         return Err("doors.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", FIELDS);
+    check.warn(&path.display().to_string());
     Ok(DoorIdTables {
         keys: parse_id_set(&root, "keys")?,
         open: parse_id_set(&root, "open")?,

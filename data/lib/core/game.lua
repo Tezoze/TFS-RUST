@@ -1,2 +1,0 @@
--- Map helpers and global storage are implemented natively (register_data_lib_native).
--- Constants-only file kept so lib-stage load order stays stable.

@@ -44,6 +44,8 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 - Formulas (`data/formulas/<version>.lua`) are per-version files, but one can build on another:
   `860.lua` sets `formulas.base = 800` and lists only what changed after 8.0.
 - Items are merged by field, not by file. See below.
+- `defs/foods.lua` is merged by row: an overlay's file lists only the foods the version adds or
+  changes, and `[id] = false` takes one away.
 
 ## Items
 
@@ -99,7 +101,7 @@ a value of the layer below or is not laid out as the tool writes it.
 | Lua libraries | `lib/core`, `scripts/lib`, `scripts/*.lua` |
 | Raids | `raids/raids.xml` (a version's own list replaces the whole list) and the raid files |
 | Map | the file and what lies beside it: spawns, houses, travel, prices |
-| Single files (`DataPaths::file`) | `defs/{vocations,groups,doors,tools,foods,tiles,scarab_tiles}.lua`, `XML/{outfits,mounts,quests}.xml` |
+| Single files (`DataPaths::file`) | `defs/{vocations,groups,doors,tools,tiles,scarab_tiles}.lua`, `XML/{outfits,quests}.xml` |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at

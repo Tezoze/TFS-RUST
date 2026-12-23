@@ -121,10 +121,7 @@ impl GameWorld {
     fn field_owner_attacker(&self, field_item_id: Option<ItemId>) -> Option<CreatureId> {
         let iid = field_item_id?;
         let item = self.items.get(iid)?;
-        let owner_wire = item.attributes.as_ref()?.get_owner();
-        if owner_wire == 0 {
-            return None;
-        }
+        let owner = self.field_owner(iid)?;
         let total_s = self
             .items_db
             .items
@@ -140,7 +137,15 @@ impl GameWorld {
         if total_s - cur_s >= 5 {
             return None;
         }
-        self.creature_by_wire_id(owner_wire)
+        Some(owner)
+    }
+
+    /// Who laid the field, while still in the game, however old the field is.
+    pub(crate) fn field_owner(&self, field: ItemId) -> Option<CreatureId> {
+        let owner_wire = self.items.get(field)?.attributes.as_ref()?.get_owner();
+        (owner_wire != 0)
+            .then(|| self.creature_by_wire_id(owner_wire))
+            .flatten()
     }
 
     /// TFS `MagicField::onStepInField` — `combat.cpp:1443`.
@@ -159,7 +164,9 @@ impl GameWorld {
         // Meaning-harmless Trap Damage: `!IsPeaceful` else Effect poff (`moveuse.dat`;
         // `crmain.cc:900`, `crnonpl.cc:2295`). `field.skippeaceful` — not hardcoded IDs.
         // Check before race immunity so players/NPCs/summons get poff, not a silent skip.
+        // A field of a player who may not harm `target` puffs the same way.
         if self.field_is_harmless(ItemTypeId(field_server_id)) && self.creature_is_peaceful(target)
+            || self.field_blocked_by_protection_level(target, field_item_id)
         {
             if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
                 self.broadcast_magic_effect(pos, 3); // CONST_ME_POFF

@@ -72,10 +72,7 @@ impl GameWorld {
         {
             return Err(ReturnValue::NotPossible);
         }
-        if self.settings.pvp.world_type == WorldType::NoPvp
-            && self.is_peaceful_772(cid)
-            && self.is_peaceful_772(target)
-        {
+        if self.harm_passes_by(cid, target) {
             return Err(ReturnValue::YouMayNotAttackThisPlayer);
         }
         self.rune_check_mana_cost(cid, rune.mana as i32, rule.soul, 1000)?;

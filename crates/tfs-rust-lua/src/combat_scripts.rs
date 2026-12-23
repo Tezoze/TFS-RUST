@@ -15,6 +15,7 @@ use tfs_rust_content::weapons::{DistanceWeaponDef, WandDef, WeaponRegistry};
 
 use crate::LuaRuntime;
 use crate::script_files::{plain_words, rune_key};
+use crate::script_watch::ScriptType;
 use crate::spell_combat_compile::{CompiledNativeSpellCombat, compile_native_spell_combats_in};
 use crate::userdata::{PendingSpell, PendingWeapon};
 
@@ -67,7 +68,7 @@ impl LuaRuntime {
             let path_str = path.display().to_string();
             let result = match std::fs::read_to_string(path) {
                 Ok(source) => self
-                    .exec_chunk(&path_str, &source)
+                    .exec_script_file(&path_str, &path_str, &source, &[ScriptType::Weapon])
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
@@ -287,7 +288,7 @@ impl LuaRuntime {
             // One unreadable file (another encoding, a dead link) must not cost every spell.
             let result = match std::fs::read_to_string(path) {
                 Ok(source) => self
-                    .exec_chunk(&path_str, &source)
+                    .exec_script_file(&path_str, &path_str, &source, &[ScriptType::Spell])
                     .map_err(|e| e.to_string()),
                 Err(e) => Err(e.to_string()),
             };

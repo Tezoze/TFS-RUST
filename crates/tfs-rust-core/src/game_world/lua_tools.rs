@@ -162,7 +162,8 @@ impl GameWorld {
         // single-target back door around `Combat:execute`. Healing still applies.
         if combat_type != CombatType::Healing
             && let Some(attacker) = attacker_id
-            && self.player_group_blocks_attack_on(attacker, target_id)
+            && (self.player_group_blocks_attack_on(attacker, target_id)
+                || self.protection_level_blocks(attacker, target_id))
         {
             if let Some(conn) = self.conn_for_creature(attacker) {
                 let rv = match self.creatures.get(target_id) {

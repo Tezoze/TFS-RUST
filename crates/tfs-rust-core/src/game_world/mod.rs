@@ -223,6 +223,8 @@ pub struct GameWorld {
     pub(crate) world_time_override: Option<i16>,
     /// Corpus recv-bandwidth lag (`communication.cc:141-229`) — not beat-stall.
     pub(crate) net_load: crate::net_load::NetLoad,
+    /// What server lists are told; `None` when they are not answered.
+    pub(crate) server_status: Option<Arc<tfs_rust_net::status::StatusService>>,
     /// `addEvent` / `stopEvent` scheduler — `None` in tests / when Lua is unavailable.
     /// Game-thread only (`Rc` → `!Send`); used by the game loop to `forget` fired timers.
     pub(crate) scheduler: Option<std::rc::Rc<crate::scheduler::Scheduler>>,
@@ -372,14 +374,11 @@ impl GameWorld {
         codec: Codec,
         mechanics: crate::formulas::Mechanics,
     ) -> Self {
-        let monster_world_config = crate::config::MonsterWorldConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::MonsterWorldConfig::defaults());
-        let connection_config = crate::config::ConnectionConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::ConnectionConfig::defaults());
-        let chat_config = crate::config::ChatConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::ChatConfig::defaults());
-        let pvp_config = crate::config::PvpConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::PvpConfig::defaults());
+        // `ConfigManager` refuses a file with a wrong value, so there is no default to fall back
+        // on: a mistake must never open PvP or move the daily save.
+        let checked = "ConfigManager checked every value of config.lua";
+        let settings =
+            crate::world::settings::WorldSettings::from_config(config.as_ref()).expect(checked);
         let mut world = Self {
             creatures: crate::creature::store::CreatureStore::new(),
             items,
@@ -400,20 +399,7 @@ impl GameWorld {
             server_save: crate::persistence::server_save::ServerSaveController::from_world_config(
                 config.as_ref(),
             )
-            .unwrap_or_else(|e| {
-                tracing::warn!(error = %e, "server save config; using 04:30 defaults");
-                crate::persistence::server_save::ServerSaveController::new(
-                    crate::persistence::server_save::ServerSaveConfig {
-                        hour: 4,
-                        minute: 30,
-                        second: 0,
-                        notify_minutes: 5,
-                        close: true,
-                        shutdown: true,
-                    },
-                    0,
-                )
-            }),
+            .expect(checked),
             guilds: GuildRegistry::default(),
             parties: HashMap::new(),
             next_party_id: 1,
@@ -469,6 +455,7 @@ impl GameWorld {
             world_light_override: None,
             world_time_override: None,
             net_load: crate::net_load::NetLoad::default(),
+            server_status: None,
             scheduler: None,
             obs: crate::obs::GameObs::new(),
             analytics: crate::analytics::Analytics::disabled(),
@@ -476,12 +463,7 @@ impl GameWorld {
             sessions: crate::sessions::Sessions::default(),
             mail: crate::mail::state::MailState::default(),
             bank: crate::bank::BankState::default(),
-            settings: crate::world::settings::WorldSettings {
-                monster_world: monster_world_config,
-                connection: connection_config,
-                chat: chat_config,
-                pvp: pvp_config,
-            },
+            settings,
             clock: crate::world::clock::WorldClock::default(),
             scratch: crate::world::scratch::WorldScratch::default(),
             player_saves: Default::default(),

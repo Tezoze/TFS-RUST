@@ -5,7 +5,10 @@ fn config_from_lua(lua_source: &str) -> ConfigManager {
     lua.load(lua_source)
         .exec()
         .expect("config chunk should load");
-    ConfigManager { lua }
+    ConfigManager {
+        lua,
+        nothing: Vec::new(),
+    }
 }
 
 #[test]
@@ -17,7 +20,6 @@ fn net_config_defaults_when_keys_missing() {
     assert!(!net.bind_only_global_address);
     assert_eq!(net.login_port, 7171);
     assert_eq!(net.game_port, 7172);
-    assert_eq!(net.status_port, 7171);
 }
 
 #[test]
@@ -28,7 +30,6 @@ fn net_config_reads_all_keys() {
             bindOnlyGlobalAddress = true
             loginProtocolPort = 9001
             gameProtocolPort = 9002
-            statusProtocolPort = 9003
             "#,
     );
     let net = NetConfig::from_config(&cfg).expect("net config should parse");
@@ -37,7 +38,6 @@ fn net_config_reads_all_keys() {
     assert!(net.bind_only_global_address);
     assert_eq!(net.login_port, 9001);
     assert_eq!(net.game_port, 9002);
-    assert_eq!(net.status_port, 9003);
 }
 
 #[test]
@@ -61,7 +61,6 @@ fn db_config_defaults_when_keys_missing() {
     assert_eq!(db.pass, "");
     assert_eq!(db.database, "forgottenserver");
     assert_eq!(db.port, 3306);
-    assert_eq!(db.sock, "");
 }
 
 #[test]
@@ -73,7 +72,6 @@ fn db_config_reads_all_keys() {
             mysqlPass = "secret"
             mysqlDatabase = "otdb"
             mysqlPort = 43306
-            mysqlSock = "/tmp/mysql.sock"
             "#,
     );
     let db = DbConfig::from_config(&cfg).expect("db config should parse");
@@ -83,7 +81,6 @@ fn db_config_reads_all_keys() {
     assert_eq!(db.pass, "secret");
     assert_eq!(db.database, "otdb");
     assert_eq!(db.port, 43306);
-    assert_eq!(db.sock, "/tmp/mysql.sock");
 }
 
 #[test]
@@ -223,10 +220,14 @@ fn rate_skill_and_magic_defaults_and_values() {
     assert_eq!(cfg.rate_magic().expect("rateMagic"), 3.0);
 }
 
+fn check(source: &str) -> Result<()> {
+    ConfigManager::from_source(source, "config.lua").map(drop)
+}
+
 #[test]
-fn check_rates_names_the_wrong_key() {
+fn a_wrong_rate_stops_the_load_and_every_one_is_named() {
     for good in ["", "rateSkill = 0\nrateLoot = 1.5\nrateSpawn = 0.5"] {
-        config_from_lua(good).check_rates().expect(good);
+        check(good).expect(good);
     }
     for (bad, key) in [
         ("rateSkill = -1", "rateSkill"),
@@ -235,21 +236,26 @@ fn check_rates_names_the_wrong_key() {
         ("rateExp = 1/0", "rateExp"),
         ("rateSpawn = 0", "rateSpawn"),
     ] {
-        let err = config_from_lua(bad).check_rates().expect_err(bad);
+        let err = check(bad).expect_err(bad);
         assert!(err.to_string().contains(key), "{bad}: {err}");
+    }
+    let all =
+        "rateExp = \"5\"\nrateSkill = -1\nrateSpawn = 0\nexpStages = true\nexperienceStages = {}";
+    let err = check(all).expect_err("all wrong").to_string();
+    for key in ["rateExp", "rateSkill", "rateSpawn", "experienceStages"] {
+        assert!(err.contains(key), "{key}: {err}");
     }
 }
 
 #[test]
-fn check_rates_refuses_a_wrong_stage() {
-    let check = |stages: &str| {
-        config_from_lua(&format!("expStages = true\nexperienceStages = {stages}")).check_rates()
-    };
-    check("{ { minlevel = 1, maxlevel = 8, multiplier = 7 }, { minlevel = 9, multiplier = 0.5 } }")
-        .expect("good stages");
-    config_from_lua("expStages = false\nexperienceStages = 5")
-        .check_rates()
-        .expect("stages that are off");
+fn a_wrong_experience_stage_stops_the_load() {
+    let check_stages =
+        |stages: &str| check(&format!("expStages = true\nexperienceStages = {stages}"));
+    check_stages(
+        "{ { minlevel = 1, maxlevel = 8, multiplier = 7 }, { minlevel = 9, multiplier = 0.5 } }",
+    )
+    .expect("good stages");
+    check("expStages = false\nexperienceStages = { 7 }").expect("stages that are off");
     for (bad, says) in [
         ("nil", "no stage"),
         ("{}", "no stage"),
@@ -267,13 +273,13 @@ fn check_rates_refuses_a_wrong_stage() {
             "maxlevel",
         ),
     ] {
-        let err = check(bad).expect_err(bad).to_string();
+        let err = check_stages(bad).expect_err(bad).to_string();
         assert!(
             err.contains("experienceStages") && err.contains(says),
             "{bad}: {err}"
         );
     }
-    let err = config_from_lua("expStages = \"yes\"").check_rates();
+    let err = check("expStages = \"yes\"");
     assert!(
         err.expect_err("no boolean")
             .to_string()
@@ -445,5 +451,32 @@ fn the_live_map_is_named_after_the_map_file() {
     assert_eq!(
         live_map_relative_for_map_file("/maps/other.otbm"),
         "world/other-live.bin"
+    );
+}
+
+#[test]
+fn the_status_port_is_the_login_port_unless_set() {
+    let port =
+        |source: &str| NetConfig::from_config(&config_from_lua(source)).map(|n| n.status_port);
+    assert_eq!(port("").expect("default"), Some(7171));
+    assert_eq!(port("loginProtocolPort = 7000").expect("login"), Some(7000));
+    assert_eq!(port("statusProtocolPort = 7300").expect("own"), Some(7300));
+    assert_eq!(port("statusProtocolPort = 0").expect("off"), None);
+    let err = port("statusProtocolPort = 7172").expect_err("game port");
+    assert!(err.to_string().contains("gameProtocolPort"), "{err}");
+}
+
+#[test]
+fn a_mysql_socket_is_used_only_when_named() {
+    let socket = |source: &str| {
+        DbConfig::from_config(&config_from_lua(source))
+            .expect("db")
+            .socket
+    };
+    assert_eq!(socket(""), None);
+    assert_eq!(socket("mysqlSock = \"\""), None);
+    assert_eq!(
+        socket("mysqlSock = \"/run/a.sock\"").as_deref(),
+        Some("/run/a.sock")
     );
 }

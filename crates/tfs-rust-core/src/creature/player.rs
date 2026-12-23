@@ -336,14 +336,6 @@ pub struct Player {
     pub murder_timestamps: [i64; 20],
     /// 772 `RecordTalk` / `RecordMessage` / trade-channel gate (`crplayer.cc`).
     pub talk_guard: crate::chat::talk::PlayerTalkGuard,
-    /// C++ `MessageBufferCount` — leftover TFS buffer (inert; RecordTalk is live).
-    /// Incremented by `removeMessageBuffer` per say, decremented by `addMessageBuffer`
-    /// every 1500ms. Triggers mute escalation when exceeding `maxMessageBuffer`.
-    pub message_buffer_count: i32,
-    /// C++ `MessageBufferTicks` — accumulator for 1500ms tick interval (`player.cpp:1051`).
-    /// Accumulates `onThink` interval; when >= 1500ms, `addMessageBuffer` decrements
-    /// `message_buffer_count` and ticks are reset to 0.
-    pub message_buffer_ticks: u32,
     /// Last server `sendPing` (`0x1D`) — `Player::lastPing` (`player.cpp`).
     pub last_ping_sent: Instant,
     /// Last client pong — `Player::lastPong` / `receivePing` (`player.cpp`).

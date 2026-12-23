@@ -65,7 +65,7 @@ impl FightMode {
 
 /// Milliseconds between attacks.
 ///
-/// `attack_speed_ms == 0` ⇒ use the vocation/weapon `vocation_attack_speed_ms` (`vocations.xml`
+/// `attack_speed_ms == 0` ⇒ use the vocation/weapon `vocation_attack_speed_ms` (`vocations.lua`
 /// / TFS `getAttackSpeed`) for both eras.
 /// A registered Tier-2 `getAttackSpeed(attacker_speed)` overrides both.
 pub fn attack_speed_ms(

@@ -2,7 +2,7 @@
 //! the `SKILL_FED` timer, or throws `FEDUP` ("You are full.") when that would pass the
 //! maximum, which the use's `RESULT` catch answers with a yield.
 //!
-//! What feeds and for how long is in `data/defs/foods.lua`.
+//! What feeds and for how long is in `defs/foods.lua` ([`crate::foods`]).
 
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;

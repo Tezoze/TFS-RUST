@@ -10,6 +10,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::runtime::{LuaError, LuaRuntime};
+use crate::script_watch::ScriptType;
+
+/// The types these folders are read for, whichever of them the file is in.
+const OWN_TYPES: &[ScriptType] = &[
+    ScriptType::CreatureEvent,
+    ScriptType::GlobalEvent,
+    ScriptType::EventCallback,
+];
 
 /// Load-test scripts, loaded only when `loadTestScripts = true` in config.lua.
 /// `hunt_pressure` kills random wild monsters every second to simulate hunting load;
@@ -64,8 +72,9 @@ pub fn load_scripts_interface(runtime: &LuaRuntime, data_dir: &Path) -> Result<(
             .unwrap_or("scripts_interface");
         match std::fs::read_to_string(path) {
             Ok(src) => {
-                if let Err(e) = runtime.exec_chunk(name, &src) {
-                    failures.push((path.display().to_string(), e.to_string()));
+                let file = path.display().to_string();
+                if let Err(e) = runtime.exec_script_file(&file, name, &src, OWN_TYPES) {
+                    failures.push((file, e.to_string()));
                 }
             }
             Err(e) => {
