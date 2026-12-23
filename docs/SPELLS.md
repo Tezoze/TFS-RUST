@@ -22,8 +22,19 @@ spell:register()
 **A script**: `onCastSpell` does what you write. Take the `rule` line out when you write one: with
 both, only the rule runs and the server warns, except for the [three rules that only check](#rules-that-only-check).
 
-Change a number, start the server again, and it counts. A misspelled setting, a missing one or a number
-out of range is reported with the file's name; `tfs-rust --check-data` finds it without a start.
+Change a number, say `/reload spells`, and it counts. New and removed files count too. A misspelled
+setting, a missing one or a number out of range is reported in the log with the file's name, and as long
+as one file is wrong the old spells stay, all of them. `tfs-rust --check-data` finds mistakes without a
+start.
+
+## What runs natively
+
+`--check-data` also lists every spell and rune by what runs when it is cast:
+
+- **By its rule.** No Lua.
+- **As a simple combat script.** `onCastSpell` only calls `combat:execute`, and the file has nothing beside
+  the `Combat`. The server reads such a file once and runs it without Lua. This needs no setting.
+- **In Lua.** Everything else. That is no mistake: a script of your own can do what it wants.
 
 ## Rules for runes
 

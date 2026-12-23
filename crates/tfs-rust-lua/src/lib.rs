@@ -58,6 +58,7 @@ pub use aid_move_compile::{
     RelocFrom, RelocTo, compile_aid_move_handlers, compile_aid_move_handlers_in,
 };
 pub use chat_channels::{ChatChannelDef, load_chat_channel_scripts};
+pub use combat_scripts::ReloadedSpells;
 pub use constants::register_constants;
 pub use context::{
     CreatureData, CreatureId, ItemData, ItemId, ItemRef, LuaContext, with_lua_context,

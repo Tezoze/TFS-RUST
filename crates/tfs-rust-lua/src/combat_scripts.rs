@@ -15,7 +15,16 @@ use tfs_rust_content::weapons::{DistanceWeaponDef, WandDef, WeaponRegistry};
 
 use crate::LuaRuntime;
 use crate::script_files::{plain_words, rune_key};
+use crate::spell_combat_compile::{CompiledNativeSpellCombat, compile_native_spell_combats_in};
 use crate::userdata::{PendingSpell, PendingWeapon};
+
+/// All spells and runes, loaded again.
+#[derive(Debug)]
+pub struct ReloadedSpells {
+    pub registry: SpellRegistry,
+    /// The native versions of the simple scripts among them.
+    pub combats: Vec<CompiledNativeSpellCombat>,
+}
 
 impl LuaRuntime {
     /// Load all weapon scripts from `data/scripts/weapons/*.lua`.
@@ -175,12 +184,59 @@ impl LuaRuntime {
 
     /// Load all spell scripts from `data/scripts/spells/**/*.lua` (recursive).
     /// Also loads `data/scripts/spells/areas.lua` first (plain Lua table definitions).
-    /// Drains `_pending_spells` into a `SpellRegistry`.
+    /// Drains `_pending_spells` into a `SpellRegistry`. A bad file costs only its own spells.
     pub fn load_spell_scripts(&mut self, data_dir: &Path) -> Result<SpellRegistry, String> {
+        let (registry, failures) = self.load_spell_files(data_dir)?;
+        for failure in failures {
+            tracing::warn!("Failed to load spell script {failure}");
+        }
+        Ok(registry)
+    }
+
+    /// `/reload spells`: load every spell and rune again, with their native versions. When a
+    /// file is bad nothing changes: the running spells and their `onCastSpell` stay.
+    pub fn reload_spell_scripts(&mut self, data_dir: &Path) -> Result<ReloadedSpells, String> {
+        if !data_dir.join("scripts/spells").is_dir() {
+            return Err("there is no folder scripts/spells".into());
+        }
+        let globals = self.copy_globals().map_err(|e| e.to_string())?;
+        let areas = self.forget_spell_areas().map_err(|e| e.to_string())?;
+        let callbacks = self.take_spell_callbacks();
+        let files = self.script_files();
+        let loaded = self.load_spell_files(data_dir).and_then(|(spells, bad)| {
+            if bad.is_empty() {
+                Ok(spells)
+            } else {
+                Err(bad.join("; "))
+            }
+        });
+        match loaded {
+            Ok(registry) => {
+                let combats = compile_native_spell_combats_in(
+                    &self.paths_for(data_dir),
+                    &self.script_files(),
+                );
+                Ok(ReloadedSpells { registry, combats })
+            }
+            Err(e) => {
+                self.restore_spell_callbacks(callbacks);
+                *self.script_files.get_mut() = files;
+                self.restore_spell_areas(areas);
+                self.restore_globals(&globals).map_err(|e| e.to_string())?;
+                Err(e)
+            }
+        }
+    }
+
+    /// The spells of the files that load, and what is wrong with each of the others.
+    fn load_spell_files(
+        &mut self,
+        data_dir: &Path,
+    ) -> Result<(SpellRegistry, Vec<String>), String> {
         let spells_dir = data_dir.join("scripts/spells");
         if !spells_dir.exists() {
             tracing::warn!("Spells scripts dir not found: {}", spells_dir.display());
-            return Ok(SpellRegistry::default());
+            return Ok((SpellRegistry::default(), Vec::new()));
         }
 
         // Initialize the pending buffer.
@@ -202,8 +258,9 @@ impl LuaRuntime {
             )
             .map_err(|e| e.to_string())?;
 
+        let mut failures = Vec::new();
         if let Err(e) = self.load_spell_areas(data_dir) {
-            tracing::warn!("Failed to load areas.lua: {}", e);
+            failures.push(format!("areas.lua: {e}"));
         }
 
         // PC-3a Phase 1: Load `data/lib/core/*.lua` + `data/scripts/functions.lua`
@@ -235,7 +292,7 @@ impl LuaRuntime {
                 Err(e) => Err(e.to_string()),
             };
             if let Err(e) = result {
-                tracing::warn!("Failed to load spell script {path_str}: {e}");
+                failures.push(format!("{path_str}: {e}"));
             }
             let pending: mlua::Table = self
                 .lua
@@ -281,6 +338,11 @@ impl LuaRuntime {
                 ),
                 (Some(rule), false) if rule.only_checks() => tracing::warn!(
                     "{}: the rule of \"{}\" only checks; onCastSpell is missing",
+                    source.display(),
+                    ps.name
+                ),
+                (None, false) => tracing::warn!(
+                    "{}: \"{}\" does nothing: it has no rule and no onCastSpell",
                     source.display(),
                     ps.name
                 ),
@@ -400,7 +462,7 @@ impl LuaRuntime {
             .globals()
             .set("_pending_spell_callbacks", self.lua.create_table().unwrap());
 
-        Ok(registry)
+        Ok((registry, failures))
     }
 }
 

@@ -292,19 +292,18 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.spells = Arc::new(spell_registry);
     {
         let compiled = tfs_rust_lua::compile_native_spell_combats_in(&data_paths, &script_files);
-        let native_spell_count = compiled.len();
         world.native_spell_combats =
             crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(compiled);
-        let lua_spell_fallback = world
-            .spells
-            .instant_by_words
-            .len()
-            .saturating_add(world.spells.runes_by_id.len())
-            .saturating_sub(native_spell_count);
+        let runs = crate::native_spell_combat::SpellRuns::of(
+            &world.spells,
+            &world.native_spell_combats,
+            &script_files,
+        );
         tracing::info!(
-            native_spell_combats = native_spell_count,
-            lua_spell_fallback,
-            "native spell combat registry"
+            rule = runs.rule.len(),
+            simple_combat = runs.combat.len(),
+            lua = runs.lua.len(),
+            "what runs the spells and runes"
         );
     }
     world.raids = crate::raid_waves::RaidScheduler::from_catalog(raid_catalog);

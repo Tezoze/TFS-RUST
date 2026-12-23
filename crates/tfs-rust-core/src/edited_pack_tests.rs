@@ -30,9 +30,12 @@ const RAN: u32 = 50_000;
 
 /// A 7.72 world with the shipped scripts, `files` (path in `data/`, text) changed, and a player.
 fn world(files: &[(&str, &str)]) -> (GameWorld, CreatureId) {
-    let pack = EditedPack::new(files);
+    world_of(&EditedPack::new(files), ProtocolVersion::V772)
+}
+
+fn world_of(pack: &EditedPack, version: ProtocolVersion) -> (GameWorld, CreatureId) {
     let mut world = beat_driven_test_world();
-    crate::test_pack::load_scripts(&mut world, pack.root(), ProtocolVersion::V772.into());
+    crate::test_pack::load_scripts(&mut world, pack.root(), version.into());
     ensure_walkable_tile(&mut world.map, HERE, TEST_SYNTHETIC_GROUND_WP);
     let mut player = test_player("Caster", HERE);
     player.level = 100;
@@ -302,4 +305,170 @@ fn an_empty_vial_on_the_ground_cannot_be_used_by_hotkey() {
             assert_eq!(used, expected, "{version:?} {pos:?}");
         }
     }
+}
+
+/// Cast `say` with full mana and no waiting time, and return the mana it took.
+fn cost(world: &mut GameWorld, cid: CreatureId, say: &str) -> i32 {
+    let player = world.creatures.player_mut(cid).expect("player");
+    player.mana = 1000;
+    player.base.earliest_spell_server_ms = 0;
+    player.spell_group_cooldown_end.clear();
+    world.player_say_spell(cid, 1, say);
+    1000 - mana(world, cid)
+}
+
+/// What a script that calls `Game.reload(RELOAD_TYPE_SPELLS)` does.
+fn reload_spells(world: &mut GameWorld) {
+    reload(world, crate::spell::reload::RELOAD_TYPE_SPELLS);
+}
+
+const TALKACTIONS: i32 = 15;
+
+fn reload(world: &mut GameWorld, what: i32) {
+    crate::lua::lend::with_script_world(world, |_| {
+        tfs_rust_lua::call_game_reload(what).expect("reload");
+    });
+}
+
+/// A changed rule, a compiled spell that becomes a script, a new spell, a removed one and a rune.
+#[test]
+fn reload_spells_takes_every_change() {
+    let pack = EditedPack::new(&[]);
+    let (mut world, cid) = world_of(&pack, ProtocolVersion::V772);
+    assert_eq!(cost(&mut world, cid, "utani hur"), 60);
+    assert_eq!(cost(&mut world, cid, "exura"), 25);
+    assert_eq!(cost(&mut world, cid, "utmine"), 0);
+    assert_eq!(cost(&mut world, cid, "exevo vis lux"), 100);
+    let rune = |world: &GameWorld| {
+        let item = &world.items_db.items[&SUDDEN_DEATH];
+        (item.name.clone(), item.rune_mag_level, item.charges)
+    };
+    let shipped = rune(&world);
+    assert!(shipped.1 > 0);
+
+    let haste = "scripts/spells/support/haste.lua";
+    pack.write(haste, changed(haste, "spell:mana(60)", "spell:mana(61)"));
+    let healing = "scripts/spells/healing/light_healing.lua";
+    pack.write(healing, marking_spell("ex,ura"));
+    pack.write("scripts/spells/mine.lua", marking_spell("ut,mine"));
+    pack.remove("scripts/spells/attack/energy_beam.lua");
+    let sudden_death = "scripts/spells/runes/sudden_death_rune.lua";
+    let own_rune = format!(
+        "local r = Spell(SPELL_RUNE)\nfunction r.onCastSpell() return true end\n\
+         r:name(\"Mine\")\nr:runeId({SUDDEN_DEATH})\nr:runeMagicLevel(3)\nr:charges(9)\nr:register()"
+    );
+    pack.write(sudden_death, &own_rune);
+    reload_spells(&mut world);
+
+    assert_eq!(cost(&mut world, cid, "utani hur"), 61);
+    assert_eq!(world.player_get_storage(cid, RAN), -1);
+    assert_eq!(cost(&mut world, cid, "exura"), 7);
+    assert_eq!(world.player_get_storage(cid, RAN), 1);
+    assert_eq!(cost(&mut world, cid, "utmine"), 7);
+    assert_eq!(cost(&mut world, cid, "exevo vis lux"), 0);
+    assert_eq!(rune(&world), ("Mine".to_string(), 3, 9));
+
+    // The rune is gone: the item is what `data/items` says.
+    pack.remove(sudden_death);
+    reload_spells(&mut world);
+    assert!(world.spells.get_rune(SUDDEN_DEATH.get()).is_none());
+    let plain = tfs_rust_content::items::ItemDatabase::load_paths(
+        &tfs_rust_common::DataPaths::for_version(pack.root(), ProtocolVersion::V772),
+    )
+    .expect("items");
+    let plain = &plain.items[&SUDDEN_DEATH];
+    let plain = (plain.name.clone(), plain.rune_mag_level, plain.charges);
+    assert_eq!(rune(&world), plain);
+}
+
+/// One bad file, also a bad `areas.lua`: every old spell runs as before.
+#[test]
+fn reload_spells_keeps_the_old_ones_after_a_mistake() {
+    let mine = "scripts/spells/a_mine.lua";
+    let areas = "scripts/spells/areas.lua";
+    let shipped_areas = changed(areas, "AREA_SQUARE1X1 =", "AREA_SQUARE1X1 =");
+    let half_areas = format!("{shipped_areas}\nAREA_SQUARE1X1 = {{}}\nlocal x = nil + 1");
+    let no_square = shipped_areas.replace("AREA_SQUARE1X1 =", "AREA_RENAMED =");
+    // The helper and the area are looked up when the spell is cast.
+    let mark = marking_spell("ut,mine").replace(", 1)", ", c:three())")
+        + "\nfunction Player.three() return #AREA_SQUARE1X1 end";
+    let changed_mark = mark
+        .replace("s:mana(7)", "s:mana(8)")
+        .replace("c:three())", "c:three() + 1)");
+    let pack = EditedPack::new(&[(mine, mark.as_str())]);
+    let (mut world, cid) = world_of(&pack, ProtocolVersion::V772);
+    let spells = world.spells.len();
+    let combats = world.native_spell_combats.len();
+    for (file, text, good) in [
+        ("scripts/spells/zz_bad.lua", "this is not lua", ""),
+        (
+            "scripts/spells/zz_bad.lua",
+            "AREA_SQUARE1X1 = nil\nfunction Player.three() return 0 end\nlocal s = Spell(SPELL_INSTANT)\ns:rule('haste', { sped = 1 })",
+            "",
+        ),
+        (areas, "AREA_SQUARE1X1 = {", shipped_areas.as_str()),
+        (areas, half_areas.as_str(), shipped_areas.as_str()),
+        // Shipped spells still name the area that is gone.
+        (areas, no_square.as_str(), shipped_areas.as_str()),
+    ] {
+        pack.write(mine, changed_mark.as_str());
+        pack.write(file, text);
+        reload_spells(&mut world);
+        // Commands use the areas too, and must not run the bad file again.
+        reload(&mut world, TALKACTIONS);
+        assert!(world.player_set_storage(cid, RAN, 0).is_ok());
+        assert_eq!(cost(&mut world, cid, "utmine"), 7, "{text}");
+        assert_eq!(world.spells.len(), spells);
+        assert_eq!(world.native_spell_combats.len(), combats);
+        // The running script still finds the area.
+        assert_eq!(world.player_get_storage(cid, RAN), 3, "{text}");
+
+        // The mistake is out: now the new number counts.
+        pack.write(file, good);
+        reload_spells(&mut world);
+        assert_eq!(cost(&mut world, cid, "utmine"), 8, "{text}");
+        assert_eq!(world.player_get_storage(cid, RAN), 4, "{text}");
+        assert_eq!(world.native_spell_combats.len(), combats);
+        pack.write(mine, mark.as_str());
+        reload_spells(&mut world);
+    }
+}
+
+/// A file of the version folder stands before the one with the same path in `data/`.
+#[test]
+fn reload_spells_reads_the_version_folder() {
+    let pack = EditedPack::new(&[]);
+    let (mut world, cid) = world_of(&pack, ProtocolVersion::V860);
+    pack.write("scripts/spells/mine.lua", marking_spell("ut,mine"));
+    reload_spells(&mut world);
+    assert_eq!(cost(&mut world, cid, "utmine"), 7);
+    let version = marking_spell("ut,mine").replace("s:mana(7)", "s:mana(9)");
+    pack.write("versions/860/scripts/spells/mine.lua", version);
+    reload_spells(&mut world);
+    assert_eq!(cost(&mut world, cid, "utmine"), 9);
+}
+
+#[test]
+fn spells_are_sorted_by_what_runs_them() {
+    let mine = marking_spell("ut,mine");
+    let pack = EditedPack::new(&[("scripts/spells/mine.lua", mine.as_str())]);
+    let paths = tfs_rust_common::DataPaths::for_version(pack.root(), ProtocolVersion::V772);
+    let mut lua = tfs_rust_lua::LuaRuntime::new().expect("lua");
+    lua.set_data_paths(paths.clone()).expect("paths");
+    let spells = lua.load_spell_scripts(pack.root()).expect("spells");
+    let files = lua.script_files();
+    let combats = crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
+        tfs_rust_lua::compile_native_spell_combats_in(&paths, &files),
+    );
+    let runs = crate::native_spell_combat::SpellRuns::of(&spells, &combats, &files);
+    let has = |list: &[String], name: &str| list.iter().any(|n| n == name);
+    assert!(has(&runs.rule, "Haste"));
+    assert!(has(&runs.combat, "Berserk"));
+    assert!(has(&runs.combat, "ultimate_healing_rune [3160]"));
+    // `findPerson` only checks; the script does the rest.
+    assert!(has(&runs.lua, "Find Person") && has(&runs.lua, "Mine"));
+    assert_eq!(
+        runs.rule.len() + runs.combat.len() + runs.lua.len(),
+        spells.len()
+    );
 }

@@ -20,6 +20,7 @@ use tfs_rust_content::spell_rule::SpellRule;
 use tfs_rust_content::spells::SpellRegistry;
 
 use crate::config::{DbConfig, MysqlPoolConfig};
+use crate::native_spell_combat::{NativeSpellCombatRegistry, SpellRuns};
 use crate::run_server;
 
 /// Returns the report to print. An error is what would stop a start.
@@ -71,11 +72,40 @@ pub async fn check_data() -> anyhow::Result<String> {
         content.raids.by_name.len(),
         content.map.spawn_zones.len(),
     );
+    let combats = NativeSpellCombatRegistry::from_compiled(
+        tfs_rust_lua::compile_native_spell_combats_in(&paths, &boot.script_files),
+    );
+    let runs = SpellRuns::of(&boot.spell_registry, &combats, &boot.script_files);
+    out.push_str(&list_spells(&runs));
 
     let mut items = slotmap::SlotMap::with_key();
     crate::map::Map::from_otbm(content.otbm, Arc::as_ref(&content.items), &mut items)
         .map_err(|e| anyhow::anyhow!("OTBM tile load: {e}"))?;
     Ok(out)
+}
+
+/// Which spells and runes run natively, and which run their Lua script.
+fn list_spells(runs: &SpellRuns) -> String {
+    let mut out = String::new();
+    for (names, what) in [
+        (&runs.rule, "run natively, by their rule"),
+        (&runs.combat, "run natively, as a simple combat script"),
+        (&runs.lua, "run in Lua"),
+    ] {
+        let _ = write!(out, "{} spells and runes {what}", names.len());
+        let mut width = usize::MAX;
+        for (i, name) in names.iter().enumerate() {
+            out.push_str(if i == 0 { ":" } else { "," });
+            if width.saturating_add(name.len()) > 96 {
+                out.push_str("\n   ");
+                width = 3;
+            }
+            let _ = write!(out, " {name}");
+            width += name.len() + 2;
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// Spawns and raids that name a creature the content does not have.

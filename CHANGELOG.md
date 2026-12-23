@@ -108,6 +108,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-24 — `rateSkill`, `rateLoot` and `rateSpawn` in `config.lua` work, and fractions count. **Check your `config.lua`:** the old template had `rateSkill = 3` and `rateLoot = 2`, which did nothing until now; the new one has 1 for both. A rate that is not a number, negative or above 10000 stops the start.
 - 2026-12-24 — About 130 more Lua functions for creatures, players, monsters, items, tiles, item and monster types, vocations, parties, guilds, houses and `Game`; `lua-defs/` lists them. `/attr` sets the attribute it names.
 - 2026-12-24 — Items no longer pass between two teleports that lead to each other until the server crashes; they stay on the first.
+- 2026-12-24 — `/reload spells` loads the spells and runes again while the server runs. After a mistake in any file the old ones stay. `--check-data` lists which spells and runes run natively and which run in Lua. A spell file with neither a rule nor `onCastSpell` is reported.
 - 2026-12-23 — Houses: with `houseRentPeriod = "never"` owners who are offline are not charged or evicted at a start, and with `freePremium = true` free accounts keep their houses.
 - 2026-12-23 — NPCs can teach every spell whose file has `spell:id(...)`, also one that is new or renamed since 7.72.
 - 2026-12-23 — The live map file (`persistMapItems`) is named after the map that is loaded. Only a server that picks another map than `mapName` with `TFS_MAP_OTBM` has to rename its file; the log says so.

@@ -102,7 +102,8 @@ pub struct LuaRuntime {
     /// `EventCallback:clear()` and would wipe scripts-interface registrations.
     data_lib_loaded: Cell<bool>,
     /// `data/scripts/spells/areas.lua` already exec'd (`AREA_*` matrices).
-    spell_areas_loaded: Cell<bool>,
+    /// The names it gave, or `None` before that.
+    spell_areas_loaded: RefCell<Option<Vec<String>>>,
     /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
     /// `None`: the data folder alone.
     data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
@@ -191,6 +192,9 @@ pub struct PendingMoveEvent {
     pub req_level: u32,
     pub callback: Option<mlua::RegistryKey>,
 }
+
+/// [`LuaRuntime::copy_globals`]: tables and what was in them.
+pub(crate) struct GlobalsCopy(Vec<(mlua::Table, mlua::Table)>);
 
 impl LuaRuntime {
     /// Create a new Lua runtime with minimal global functions registered.
@@ -339,7 +343,7 @@ impl LuaRuntime {
             scripts_interface,
             load_test_scripts: Cell::new(false),
             data_lib_loaded: Cell::new(false),
-            spell_areas_loaded: Cell::new(false),
+            spell_areas_loaded: RefCell::new(None),
             data_paths: RefCell::new(None),
             script_files: RefCell::default(),
             npc_travel: RefCell::default(),
@@ -460,9 +464,11 @@ impl LuaRuntime {
     /// with the spell lib; we share it so talkaction boot does not depend on
     /// spell-scan order.
     pub fn load_spell_areas(&self, data_dir: &Path) -> Result<(), String> {
-        if self.spell_areas_loaded.get() {
+        if self.spell_areas_loaded.borrow().is_some() {
             return Ok(());
         }
+        let globals = self.lua.globals();
+        let before = self.copy_table(&globals).map_err(|e| e.to_string())?;
         let areas_path = self.data_file(data_dir, "scripts/spells/areas.lua");
         if areas_path.exists() {
             let path_str = areas_path.display().to_string();
@@ -470,8 +476,84 @@ impl LuaRuntime {
             self.exec_chunk(&path_str, &src)
                 .map_err(|e| e.to_string())?;
         }
-        self.spell_areas_loaded.set(true);
+        let mut names = Vec::new();
+        for pair in globals.pairs::<mlua::Value, mlua::Value>() {
+            let (key, value) = pair.map_err(|e| e.to_string())?;
+            let old: mlua::Value = before.raw_get(&key).map_err(|e| e.to_string())?;
+            if let mlua::Value::String(name) = &key
+                && value != old
+            {
+                names.push(name.to_string_lossy());
+            }
+        }
+        self.spell_areas_loaded.replace(Some(names));
         Ok(())
+    }
+
+    /// Take the areas out, as before the first [`Self::load_spell_areas`], which then reads the
+    /// file again. Returns what [`Self::restore_spell_areas`] needs.
+    pub(crate) fn forget_spell_areas(&self) -> mlua::Result<Option<Vec<String>>> {
+        let names = self.spell_areas_loaded.take();
+        for name in names.iter().flatten() {
+            self.lua
+                .globals()
+                .raw_set(name.as_str(), mlua::Value::Nil)?;
+        }
+        Ok(names)
+    }
+
+    /// The areas themselves come back with [`Self::restore_globals`].
+    pub(crate) fn restore_spell_areas(&self, names: Option<Vec<String>>) {
+        self.spell_areas_loaded.replace(names);
+    }
+
+    /// The data folder with its version overlays.
+    pub(crate) fn paths_for(&self, data_dir: &Path) -> tfs_rust_common::DataPaths {
+        match self.data_paths.borrow().as_ref() {
+            Some(paths) if paths.root() == data_dir => paths.clone(),
+            _ => tfs_rust_common::DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772),
+        }
+    }
+
+    /// Every global and, for a global table such as `Player`, every entry in it.
+    pub(crate) fn copy_globals(&self) -> mlua::Result<GlobalsCopy> {
+        let globals = self.lua.globals();
+        let mut tables = Vec::new();
+        for pair in globals.pairs::<mlua::Value, mlua::Value>() {
+            if let (_, mlua::Value::Table(table)) = pair?
+                && table != globals
+            {
+                tables.push((table.clone(), self.copy_table(&table)?));
+            }
+        }
+        tables.push((globals.clone(), self.copy_table(&globals)?));
+        Ok(GlobalsCopy(tables))
+    }
+
+    /// Undo what scripts did to the globals since [`Self::copy_globals`].
+    pub(crate) fn restore_globals(&self, copy: &GlobalsCopy) -> mlua::Result<()> {
+        for (table, before) in &copy.0 {
+            for pair in self.copy_table(table)?.pairs::<mlua::Value, mlua::Value>() {
+                let (key, _) = pair?;
+                if before.raw_get::<mlua::Value>(&key)?.is_nil() {
+                    table.raw_set(key, mlua::Value::Nil)?;
+                }
+            }
+            for pair in before.pairs::<mlua::Value, mlua::Value>() {
+                let (key, value) = pair?;
+                table.raw_set(key, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn copy_table(&self, table: &mlua::Table) -> mlua::Result<mlua::Table> {
+        let copy = self.lua.create_table()?;
+        for pair in table.pairs::<mlua::Value, mlua::Value>() {
+            let (key, value) = pair?;
+            copy.raw_set(key, value)?;
+        }
+        Ok(copy)
     }
 
     /// Set the Lua VM memory limit (in bytes). Returns the previous limit.
@@ -1310,6 +1392,15 @@ impl LuaRuntime {
 
     pub(crate) fn forget_spell_callback(&mut self, words: &str) {
         self.spell_callbacks.remove(&words.to_lowercase());
+    }
+
+    /// Take every `onCastSpell` out, to load the spells again.
+    pub(crate) fn take_spell_callbacks(&mut self) -> HashMap<String, RegistryKey> {
+        std::mem::take(&mut self.spell_callbacks)
+    }
+
+    pub(crate) fn restore_spell_callbacks(&mut self, callbacks: HashMap<String, RegistryKey>) {
+        self.spell_callbacks = callbacks;
     }
 
     /// Whether an `onUseWeapon` script is registered for this item.

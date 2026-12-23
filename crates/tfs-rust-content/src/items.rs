@@ -99,6 +99,14 @@ impl ItemDatabase {
         let Some(it) = self.items.get_mut(&ItemTypeId(rune.rune_id)) else {
             return;
         };
+        if it.before_rune.is_none() {
+            it.before_rune = Some(Box::new(crate::otb::BeforeRune {
+                name: it.name.clone(),
+                rune_level: it.rune_level,
+                rune_mag_level: it.rune_mag_level,
+                charges: it.charges,
+            }));
+        }
         // C++ always assigns `iType.name = rune->getName()`; skip empty so XML
         // `"spell rune"` survives datapacks that only name the instant conjure spell.
         if !rune.name.is_empty() {
@@ -109,8 +117,17 @@ impl ItemDatabase {
         it.charges = rune.charges;
     }
 
-    /// Apply [`apply_rune_spell_registration`] for every registered rune.
+    /// Apply [`apply_rune_spell_registration`] for every registered rune. Items that an
+    /// earlier call changed get their own data back first.
     pub fn apply_rune_spell_defs(&mut self, registry: &crate::spells::SpellRegistry) {
+        for it in self.items.values_mut() {
+            if let Some(before) = it.before_rune.take() {
+                it.name = before.name;
+                it.rune_level = before.rune_level;
+                it.rune_mag_level = before.rune_mag_level;
+                it.charges = before.charges;
+            }
+        }
         for rune in registry.runes_by_id.values() {
             self.apply_rune_spell_registration(rune);
         }

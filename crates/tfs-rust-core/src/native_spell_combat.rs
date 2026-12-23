@@ -41,6 +41,55 @@ impl NativeSpellCombatRegistry {
     }
 }
 
+/// The names of all spells and runes, by what runs when one is cast.
+#[derive(Debug, Default)]
+pub struct SpellRuns {
+    /// A `rule` line; no Lua runs.
+    pub rule: Vec<String>,
+    /// A simple `Combat` script that the server read at the start; no Lua runs.
+    pub combat: Vec<String>,
+    /// `onCastSpell` runs.
+    pub lua: Vec<String>,
+}
+
+impl SpellRuns {
+    pub fn of(
+        spells: &tfs_rust_content::spells::SpellRegistry,
+        combats: &NativeSpellCombatRegistry,
+        files: &tfs_rust_lua::ScriptFiles,
+    ) -> Self {
+        let instants = spells
+            .instant_by_words
+            .iter()
+            .map(|(words, s)| (words.clone(), s.name.clone(), &s.rule));
+        let runes = spells.runes_by_id.iter().map(|(id, r)| {
+            let name = if r.name.is_empty() { "rune" } else { &r.name };
+            (format!("rune:{id}"), format!("{name} [{id}]"), &r.rule)
+        });
+        let mut out = Self::default();
+        for (key, mut name, rule) in instants.chain(runes) {
+            // Most runes have no name of their own.
+            if name.starts_with("rune [")
+                && let Some(file) = files.spell_file(&key).and_then(|f| f.file_stem())
+            {
+                name = name.replacen("rune", &file.to_string_lossy(), 1);
+            }
+            let list = if rule.as_ref().is_some_and(|rule| !rule.only_checks()) {
+                &mut out.rule
+            } else if combats.is_native(&key) {
+                &mut out.combat
+            } else {
+                &mut out.lua
+            };
+            list.push(name);
+        }
+        for list in [&mut out.rule, &mut out.combat, &mut out.lua] {
+            list.sort();
+        }
+        out
+    }
+}
+
 /// `Some(ok)` when a native handler ran; `None` → fall back to Lua `onCastSpell`.
 pub fn try_native_instant_cast(
     world: &mut GameWorld,

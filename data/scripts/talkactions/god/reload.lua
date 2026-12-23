@@ -11,6 +11,11 @@ local reloadTypes = {
 	["talkaction"] = RELOAD_TYPE_TALKACTIONS,
 	["talkactions"] = RELOAD_TYPE_TALKACTIONS,
 
+	["spell"] = RELOAD_TYPE_SPELLS,
+	["spells"] = RELOAD_TYPE_SPELLS,
+	["rune"] = RELOAD_TYPE_SPELLS,
+	["runes"] = RELOAD_TYPE_SPELLS,
+
 	-- creaturescripts, eventcallbacks and globalevents
 	["scripts"] = RELOAD_TYPE_SCRIPTS
 }
@@ -28,7 +33,7 @@ function talkaction.onSay(player, words, param)
 
 	local reloadType = reloadTypes[param:lower()]
 	if not reloadType then
-		player:sendTextMessage(MESSAGE_STATUS_CONSOLE_BLUE, "Only talkactions, npcs, scripts or all can be reloaded. Restart the server for anything else.")
+		player:sendTextMessage(MESSAGE_STATUS_CONSOLE_BLUE, "Only spells, talkactions, npcs, scripts or all can be reloaded. Restart the server for anything else.")
 		return false
 	end
 

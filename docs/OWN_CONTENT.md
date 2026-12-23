@@ -65,8 +65,9 @@ asked, because quest doors share that number with their chest.
 Two files should not register the same item, words or action id: only one of them counts. To change what
 a shipped script does, edit that script.
 
-`/reload talkactions`, `/reload npcs` and `/reload scripts` (event scripts) load those again while the
-server runs. Everything else needs a restart.
+`/reload spells` (and runes), `/reload talkactions`, `/reload npcs` and `/reload scripts` (event scripts)
+load those again while the server runs. Everything else needs a restart. After a mistake in a spell or NPC
+file the old spells or NPCs stay, and the log names the file.
 
 ## Script events
 
@@ -198,6 +199,8 @@ reads the config and all content like a start does. It touches no database and o
 use it while your server runs. It prints mistakes: scripts that do not load, misspelled settings,
 monsters that spawns, raids or spells name but nobody made, items the client cannot show. It does not run
 your scripts, so an error inside `onUse` shows only in the game.
+
+It also lists which spells and runes run natively and which run in Lua ([Spells](SPELLS.md)).
 
 | Exit code | Meaning |
 |-----------|---------|

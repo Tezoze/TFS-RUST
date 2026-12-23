@@ -24,6 +24,11 @@ impl ScriptFiles {
         before.filter(|before| before != file)
     }
 
+    /// The file that has this spell. `key`: the words, or `rune:<id>`.
+    pub fn spell_file(&self, key: &str) -> Option<&Path> {
+        self.spells.get(&plain_words(key)).map(PathBuf::as_path)
+    }
+
     /// The first file of an action id has it.
     pub(crate) fn note_move(&mut self, kind: MoveEventKind, action_id: u16, file: &Path) {
         self.moves

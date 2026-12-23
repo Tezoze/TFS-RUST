@@ -477,6 +477,12 @@ pub trait EventDispatcher {
     /// `Game.reload(type)` — TFS `luaGameReload`. Default no-op (Null dispatcher).
     fn reload_scripts(&mut self, _reload_type: i32) {}
 
+    /// `/reload spells`: load every spell and rune again. `None` when this dispatcher cannot.
+    /// After an error the old ones still run.
+    fn reload_spells(&mut self) -> Option<Result<tfs_rust_lua::ReloadedSpells, String>> {
+        None
+    }
+
     /// `/reload npcs`, step 1: load the NPC scripts again. `None` when this dispatcher
     /// cannot. The new callbacks and the old ones both stay valid until
     /// [`Self::finish_npc_reload`].

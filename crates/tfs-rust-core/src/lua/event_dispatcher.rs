@@ -1046,6 +1046,13 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
+    fn reload_spells(&mut self) -> Option<Result<tfs_rust_lua::ReloadedSpells, String>> {
+        if self.data_dir.as_os_str().is_empty() {
+            return None;
+        }
+        Some(self.runtime.reload_spell_scripts(&self.data_dir))
+    }
+
     fn reload_npcs(
         &mut self,
         items: &tfs_rust_content::items::ItemDatabase,
@@ -1066,7 +1073,9 @@ impl EventDispatcher for LuaEventDispatcher {
 
     fn reload_scripts(&mut self, reload_type: i32) {
         const ALL: i32 = 0;
+        const NPCS: i32 = crate::npc::RELOAD_TYPE_NPCS;
         const SCRIPTS: i32 = 13;
+        const SPELLS: i32 = crate::spell::reload::RELOAD_TYPE_SPELLS;
         const TALKACTIONS: i32 = 15;
         if self.data_dir.as_os_str().is_empty() {
             tracing::info!(reload_type, "Game.reload: no data dir; log-only");
@@ -1089,8 +1098,9 @@ impl EventDispatcher for LuaEventDispatcher {
         {
             tracing::warn!(error = %e, "Game.reload: scripts-interface failed");
         }
-        if reload_type != ALL && reload_type != SCRIPTS && reload_type != TALKACTIONS {
-            tracing::info!(reload_type, "Game.reload: type not implemented (ok)");
+        // NPCs and spells need the world: `lua/lend.rs`.
+        if ![ALL, NPCS, SCRIPTS, SPELLS, TALKACTIONS].contains(&reload_type) {
+            tracing::warn!(reload_type, "Game.reload: this needs a restart");
         }
     }
 

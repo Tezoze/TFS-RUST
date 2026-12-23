@@ -68,6 +68,18 @@ fn apply_pending_reloads(world: &mut GameWorld) {
     }
     let pending = PENDING_RELOADS.with(|p| std::mem::take(&mut *p.borrow_mut()));
     for reload_type in pending {
+        // First, as at a start: commands use the areas of the spells, NPCs the names of runes.
+        if [
+            crate::spell::reload::RELOAD_TYPE_SPELLS,
+            crate::npc::RELOAD_TYPE_ALL,
+        ]
+        .contains(&reload_type)
+        {
+            match world.spell_reload() {
+                Ok(count) => tracing::info!(count, "Game.reload: spells and runes reloaded"),
+                Err(e) => tracing::warn!(error = %e, "Game.reload: the old spells stay"),
+            }
+        }
         match Rc::get_mut(&mut world.events) {
             Some(events) => events.reload_scripts(reload_type),
             None => tracing::warn!(

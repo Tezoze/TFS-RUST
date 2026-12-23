@@ -137,6 +137,8 @@ pub struct ItemType {
     pub rune_level: i32,
     /// C++ `ItemType::runeMagLevel` — patched on rune `spell:register()` (`luascript.cpp:15893`).
     pub rune_mag_level: i32,
+    /// What a rune script changed here, so that loading the runes again can take it back.
+    pub before_rune: Option<Box<BeforeRune>>,
     /// 772 `UNLAY` flag — items.xml `unlay="true"` override of the OTB-derived rule.
     pub unlay: bool,
     /// 772 `ELEVATION` attribute (`enums.hh:760`, `info.cc:689` `GetHeight`).
@@ -160,6 +162,15 @@ pub struct ItemType {
     pub transform_to_on_use: [u16; 2],
     /// C++ `ItemType::transformToFree` — XML `transformto` plus the male/female link pass.
     pub transform_to_free: u16,
+}
+
+/// Item data as it was before a rune script took the item.
+#[derive(Debug, Clone)]
+pub struct BeforeRune {
+    pub name: String,
+    pub rune_level: i32,
+    pub rune_mag_level: i32,
+    pub charges: u32,
 }
 
 /// `SLOTP_HAND` — `src/items.h`
@@ -239,6 +250,7 @@ impl Default for ItemType {
             rune_spell_name: String::new(),
             rune_level: 0,
             rune_mag_level: 0,
+            before_rune: None,
             unlay: false,
             elevation: 0,
             force_use_override: None,

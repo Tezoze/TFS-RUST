@@ -60,12 +60,15 @@ pub fn load_scripts(world: &mut GameWorld, data: &Path, version: MechanicsVersio
     runtime.register_data_lib_native().expect("native lib");
     let actions = load_action_scripts(&mut runtime, data).expect("actions");
     spells_of(world, &mut runtime, &paths);
-    world.items_db = Arc::new(ItemDatabase::load_paths(&paths).expect("items"));
+    let mut items = ItemDatabase::load_paths(&paths).expect("items");
+    items.apply_rune_spell_defs(&world.spells);
+    world.items_db = Arc::new(items);
     world.tool_ids = crate::tool_use::load_in(&paths);
     let mut steps = MoveEventsRegistry::default();
     let step_scripts = load_move_event_scripts(&mut runtime, data).expect("movements");
     merge_move_event_defs(&mut steps, &runtime, step_scripts);
     let mut dispatcher = LuaEventDispatcher::new(runtime, steps);
+    dispatcher.set_data_dir(data.to_path_buf());
     dispatcher.set_actions(crate::actions::ActionRegistry::from_defs(actions));
     world.events = std::rc::Rc::new(dispatcher);
 }
