@@ -402,23 +402,18 @@ fn tile_has_corpse_type(world: &GameWorld, pos: Position, corpse_type: ItemTypeI
     })
 }
 
-fn attach_playerdeath_lua(world: &mut GameWorld) -> bool {
+/// An `onDeath` script that a player has registered.
+fn attach_death_script(world: &mut GameWorld) -> bool {
     register_lua_mutation_hooks();
-    let Some((runtime, root)) = try_lua_runtime() else {
+    let Some((runtime, _)) = try_lua_runtime() else {
         return false;
     };
-    let path = root.join("scripts/creaturescripts/playerdeath.lua");
-    let src = match std::fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("playerdeath.lua missing — skipping: {e}");
-            return false;
-        }
-    };
-    if let Err(e) = runtime.exec_chunk("playerdeath", &src) {
-        eprintln!("playerdeath.lua exec failed — skipping: {e}");
-        return false;
-    }
+    runtime
+        .exec_chunk(
+            "on_death",
+            "local e = CreatureEvent('PlayerDeath')\nfunction e.onDeath() end\ne:register()",
+        )
+        .expect("onDeath script");
     if let Err(e) = runtime.install_pending_creature_events() {
         eprintln!("install_pending_creature_events failed — skipping: {e}");
         return false;
@@ -512,7 +507,7 @@ fn player_death_overkill_hit_consumes_aol_and_keeps_inventory() {
 
 fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
     let mut world = loot_world(version);
-    if with_lua && !attach_playerdeath_lua(&mut world) {
+    if with_lua && !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);
@@ -546,7 +541,7 @@ fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
 
 fn player_death_red_skull_lua(version: ProtocolVersion) {
     let mut world = loot_world(version);
-    if !attach_playerdeath_lua(&mut world) {
+    if !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);
@@ -576,7 +571,7 @@ fn player_death_red_skull_lua(version: ProtocolVersion) {
 
 fn player_death_some_lua(version: ProtocolVersion) {
     let mut world = loot_world(version);
-    if !attach_playerdeath_lua(&mut world) {
+    if !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);

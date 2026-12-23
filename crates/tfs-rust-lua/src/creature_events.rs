@@ -49,7 +49,7 @@ const KINDS: &[(CreatureEventKind, &str)] = &[
 ];
 
 /// Names that must never enter the registry (Phase 2.4).
-/// `login.lua` still calls `registerEvent("DropLoot")` — warn-and-ignore.
+/// Old scripts may call `registerEvent("DropLoot")`: warned about and ignored.
 const BLOCKED_CREATURE_EVENT_NAMES: &[&str] = &["DropLoot", "RegenerateStamina"];
 
 pub fn is_blocked_creature_event_name(name: &str) -> bool {

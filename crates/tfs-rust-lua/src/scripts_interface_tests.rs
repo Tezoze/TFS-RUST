@@ -313,6 +313,8 @@ fn guard_resets_on_exec_error() {
 
 const FORBIDDEN_GENERATORS: &[&str] = &[
     "scripts/creaturescripts/droploot.lua",
+    "scripts/creaturescripts/killstatistics.lua",
+    "scripts/creaturescripts/playerdeath.lua",
     "scripts/creaturescripts/regeneratestamina.lua",
     "scripts/eventcallbacks/monster/default_onDropLoot.lua",
     "scripts/eventcallbacks/player/default_onMoveItem.lua",

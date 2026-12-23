@@ -502,7 +502,7 @@ pub fn apply_loaded_player(
             }
         }
         // `lastlogin` stamp + `onLogin` run in `finalize_player_login` after the
-        // login packet burst (`login.lua` welcome text + promotion demotion).
+        // login packet burst (`login.lua` welcome text).
         world
             .houses
             .name_to_guid

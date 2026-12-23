@@ -11,19 +11,6 @@ function creatureevent.onLogin(player)
 		player:sendTextMessage(MESSAGE_EVENT_DEFAULT, "Welcome to " .. serverName .. "! Please choose your outfit.")
 		player:sendOutfitWindow()
 	end
-
-	-- Apply NPC promotion storage; native `premiumPromotion` gates perks (no login demotion).
-	local isPromoted = player:getStorageValue(PlayerStorageKeys.promotion)
-	if isPromoted == 1 then
-		local vocation = player:getVocation()
-		local promotion = vocation:getPromotion()
-		local premiumGated = configManager.getBoolean(configKeys.PREMIUM_PROMOTION)
-		if promotion and (player:isPremium() or not premiumGated) then
-			player:setVocation(promotion)
-		end
-	end
-
-	player:registerEvent("PlayerDeath")
 	return true
 end
 
