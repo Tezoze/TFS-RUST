@@ -11,3 +11,11 @@
 formulas = {
   base = 772, -- the file this one builds on
 }
+
+rules = {
+  game = {
+    healingRunesPreferCaster = false, -- the "UH trap"
+    fieldsHurtPlayersInFull = true,
+    onlyTopItemMoves = false,
+  },
+}

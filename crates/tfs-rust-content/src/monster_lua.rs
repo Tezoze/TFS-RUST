@@ -220,8 +220,7 @@ fn load_monster_files(
             return Err(TfsRustError::Content {
                 file,
                 message: format!(
-                    "duplicate monster name '{lookup_name}', also in {}. To replace a monster, \
-                     give your file the same path in your own folder",
+                    "duplicate monster name '{lookup_name}', also in {}",
                     first.display()
                 ),
             });

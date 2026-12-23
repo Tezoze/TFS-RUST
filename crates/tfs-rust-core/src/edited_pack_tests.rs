@@ -1,0 +1,305 @@
+//! What an operator changes in the shipped files happens in the game: a script of theirs runs
+//! before the rule of the server, and the numbers of a rule are the numbers of the file.
+
+use tfs_rust_common::{ConnId, ItemTypeId, MechanicsVersion, Position, ProtocolVersion};
+
+use crate::creature::todo::ActionObjectRef;
+use crate::cylinder::CylinderFlags;
+use crate::game_world::GameWorld;
+use crate::ids::{CreatureId, ItemId};
+use crate::item::Item;
+use crate::return_value::ReturnValue;
+use crate::test_support::{
+    TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_player,
+    test_player,
+};
+
+#[path = "../../tfs-rust-lua/tests/support/edited_pack.rs"]
+mod edited_pack;
+use edited_pack::EditedPack;
+
+const HERE: Position = Position {
+    x: 100,
+    y: 100,
+    z: 7,
+};
+const MEAT: ItemTypeId = ItemTypeId(3577);
+const SUDDEN_DEATH: ItemTypeId = ItemTypeId(3155);
+/// Storage key the scripts of the tests write to.
+const RAN: u32 = 50_000;
+
+/// A 7.72 world with the shipped scripts, `files` (path in `data/`, text) changed, and a player.
+fn world(files: &[(&str, &str)]) -> (GameWorld, CreatureId) {
+    let pack = EditedPack::new(files);
+    let mut world = beat_driven_test_world();
+    crate::test_pack::load_scripts(&mut world, pack.root(), ProtocolVersion::V772.into());
+    ensure_walkable_tile(&mut world.map, HERE, TEST_SYNTHETIC_GROUND_WP);
+    let mut player = test_player("Caster", HERE);
+    player.level = 100;
+    player.skills.maglevel = 50;
+    player.mana = 1000;
+    player.max_mana = 1000;
+    player.capacity = 1_000_000;
+    player.vocation_id = 1;
+    player.premium_ends_at = u32::MAX;
+    let cid = insert_player(&mut world, player);
+    world.map.register_creature_at(HERE, cid);
+    (world, cid)
+}
+
+fn marking_spell(words: &str) -> String {
+    format!(
+        "local s = Spell(SPELL_INSTANT)\n\
+         function s.onCastSpell(c) c:setStorageValue({RAN}, 1) return true end\n\
+         s:name(\"Mine\")\ns:words(\"{words}\")\ns:mana(7)\ns:register()"
+    )
+}
+
+fn mana(world: &GameWorld, cid: CreatureId) -> i32 {
+    world.creatures.player(cid).expect("player").mana
+}
+
+/// Haste and levitate (rules), a healing spell the server compiles, a spell with a mana cost by
+/// level, a rune maker, a house spell.
+#[test]
+fn a_changed_spell_file_is_the_spell() {
+    for (file, words, say) in [
+        ("support/haste", "ut,ani, hur", "utani hur"),
+        ("support/levitate", "ex,ani, hur, up", "exani hur up"),
+        ("healing/light_healing", "ex,ura", "exura"),
+        ("attack/berserk", "ex,ori", "exori"),
+        ("runes/light_magic_missile_rune", "ad,ori", "adori"),
+        ("house/edit_door", "al,eta, grav", "aleta grav"),
+        ("house/mine", "al,eta, sio", "aleta sio"),
+    ] {
+        let script = marking_spell(words);
+        let file = format!("scripts/spells/{file}.lua");
+        let (mut world, cid) = world(&[(file.as_str(), script.as_str())]);
+        assert!(world.player_say_spell(cid, 1, say), "{words}");
+        assert_eq!(world.player_get_storage(cid, RAN), 1, "{words}");
+        assert_eq!(mana(&world, cid), 993, "{words}");
+    }
+}
+
+fn give(world: &mut GameWorld, cid: CreatureId, item: ItemTypeId) -> ItemId {
+    let id = world.items.insert(Item::new_single(item));
+    if let Some(p) = world.creatures.player_mut(cid) {
+        p.equipment_slots[9] = Some(id);
+    }
+    id
+}
+
+/// Uses `item` on whatever lies on top of `HERE`.
+fn use_on_floor(world: &mut GameWorld, cid: CreatureId, item: ItemId, sprite_id: u16) {
+    let target = ActionObjectRef {
+        pos: HERE,
+        stack_pos: 1,
+        sprite_id,
+        creature_id: None,
+    };
+    let from = Position::new(0xFFFF, 10, 0);
+    let used = world.player_use_item_ex_core(ConnId(1), cid, item, target, from, None);
+    assert_eq!(used, Ok(()));
+}
+
+/// As a spell script, and as an action on the rune's item id.
+#[test]
+fn a_changed_rune_file_or_an_action_is_the_rune() {
+    let spell = format!(
+        "local r = Spell(SPELL_RUNE)\n\
+         function r.onCastSpell(c) c:setStorageValue({RAN}, 1) return true end\n\
+         r:name(\"Mine\")\nr:runeId({SUDDEN_DEATH})\nr:register()"
+    );
+    let action = format!(
+        "local a = Action()\nfunction a.onUse(p) p:setStorageValue({RAN}, 1) return true end\n\
+         a:id({SUDDEN_DEATH})\na:register()"
+    );
+    for (file, script) in [
+        ("scripts/spells/runes/sudden_death_rune.lua", spell),
+        ("scripts/actions/mine.lua", action),
+    ] {
+        let (mut world, cid) = world(&[(file, script.as_str())]);
+        let rune = give(&mut world, cid, SUDDEN_DEATH);
+        use_on_floor(&mut world, cid, rune, 99);
+        assert_eq!(world.player_get_storage(cid, RAN), 1, "{file}");
+    }
+}
+
+/// An action on the item id of a chest does not take over the quest chests, which are bound by
+/// their action id.
+#[test]
+fn an_action_on_an_item_id_leaves_quest_chests_alone() {
+    let script = format!(
+        "local a = Action()\nfunction a.onUse(p) p:setStorageValue({RAN}, 1) return true end\n\
+         a:id(2472)\na:register()"
+    );
+    let (mut world, cid) = world(&[("scripts/actions/mine.lua", script.as_str())]);
+    for (action_id, ran) in [(1014, -1), (0, 1)] {
+        let mut chest = Item::new_single(ItemTypeId(2472));
+        chest.set_action_id(action_id);
+        let chest = world.items.insert(chest);
+        let chest = world
+            .internal_add_item_to_tile(HERE, chest, CylinderFlags::NO_LIMIT)
+            .expect("chest");
+        let used = world.player_use_item_core(ConnId(1), cid, chest, true, HERE, None);
+        assert_eq!(used, Ok(()));
+        assert_eq!(world.player_get_storage(cid, RAN), ran, "{action_id}");
+    }
+    assert_eq!(world.player_get_storage(cid, 14), 1, "the quest is done");
+}
+
+/// Uses a piece of meat on the floor.
+fn use_meat(world: &mut GameWorld, cid: CreatureId) -> (ItemId, Result<(), ReturnValue>) {
+    let meat = world.items.insert(Item::new_single(MEAT));
+    let meat = world
+        .internal_add_item_to_tile(HERE, meat, CylinderFlags::NO_LIMIT)
+        .expect("meat");
+    let used = world.player_use_item_core(ConnId(1), cid, meat, true, HERE, None);
+    (meat, used)
+}
+
+fn eat(world: &mut GameWorld, cid: CreatureId) -> bool {
+    let (meat, used) = use_meat(world, cid);
+    assert_eq!(used, Ok(()));
+    !world.items.contains_key(meat)
+}
+
+/// `defs/foods.lua` makes meat food. An action for it goes first, and `false` hands it back.
+#[test]
+fn an_action_goes_before_the_rule_and_can_hand_the_item_back() {
+    let action = |answer: bool| {
+        format!(
+            "local a = Action()\n\
+             function a.onUse(p) p:setStorageValue({RAN}, p:getStorageValue({RAN}) + 2) \
+             return {answer} end\na:id({MEAT})\na:register()"
+        )
+    };
+    let (mut shipped, cid) = world(&[]);
+    assert!(eat(&mut shipped, cid));
+
+    let (mut taken, cid) = world(&[("scripts/actions/mine.lua", action(true).as_str())]);
+    assert!(!eat(&mut taken, cid), "the script kept the meat");
+    assert_eq!(taken.player_get_storage(cid, RAN), 1);
+
+    let (mut back, cid) = world(&[("scripts/actions/mine.lua", action(false).as_str())]);
+    assert!(eat(&mut back, cid));
+    assert_eq!(back.player_get_storage(cid, RAN), 1, "asked once");
+}
+
+/// The shipped file with one text replaced.
+fn changed(file: &str, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(crate::test_pack::shipped().join(file)).expect("file");
+    assert_eq!(text.matches(from).count(), 1, "{file}: {from}");
+    text.replace(from, to)
+}
+
+#[test]
+fn a_changed_number_changes_the_game() {
+    // `base` and what the spell adds to it.
+    let speed_after_haste = |files: &[(&str, &str)]| {
+        let (mut world, cid) = world(files);
+        assert!(world.player_say_spell(cid, 1, "utani hur"));
+        let base = world.creatures.get(cid).expect("caster").base();
+        (base.base_speed, base.active_conditions.clone())
+    };
+    let (go, shipped) = speed_after_haste(&[]);
+    let haste = "scripts/spells/support/haste.lua";
+    let text = changed(
+        haste,
+        "speed = 30, seconds = 33",
+        "speed = 100, seconds = 60",
+    );
+    let (_, edited) = speed_after_haste(&[(haste, &text)]);
+    let speed = |c: &crate::condition::ActiveCondition| match c.data {
+        crate::condition::ConditionData::Speed { flat_delta } => flat_delta,
+        _ => 0,
+    };
+    assert_eq!((speed(&shipped[0]), speed(&edited[0])), (go * 30 / 100, go));
+    let lasts = |c: &crate::condition::ActiveCondition| c.skill_timer().remaining_process_ticks();
+    assert_eq!((lasts(&shipped[0]), lasts(&edited[0])), (34, 61));
+
+    let foods = "defs/foods.lua";
+    let text = changed(foods, "[3577] =", "[1] =");
+    let (mut world, cid) = world(&[(foods, &text)]);
+    let (_, used) = use_meat(&mut world, cid);
+    assert_eq!(
+        used,
+        Err(ReturnValue::CannotUseThisObject),
+        "meat is no food"
+    );
+}
+
+/// A jungle maw bites whoever steps on it, until a script says what it does.
+#[test]
+fn a_step_script_for_an_item_is_what_the_item_does() {
+    let script = format!(
+        "local m = MoveEvent()\nfunction m.onStepIn(c) c:setStorageValue({RAN}, 1) return true end\n\
+         m:id(3944)\nm:register()"
+    );
+    let step = |files: &[(&str, &str)]| {
+        let (mut world, cid) = world(files);
+        let beside = Position::new(HERE.x + 1, HERE.y, HERE.z);
+        ensure_walkable_tile(&mut world.map, beside, TEST_SYNTHETIC_GROUND_WP);
+        let trap = world.items.insert(Item::new_single(ItemTypeId(3944)));
+        let trap = world
+            .internal_add_item_to_tile(beside, trap, CylinderFlags::NO_LIMIT)
+            .expect("trap");
+        let items = world.tile_move_event_items(beside);
+        crate::lua::scope::fire_creature_step_events(&mut world, cid, HERE, beside, &[], &items);
+        let armed = world.items.get(trap).map(|i| i.item_type.get()) == Some(3944);
+        (armed, world.player_get_storage(cid, RAN))
+    };
+    assert_eq!(step(&[]), (false, -1));
+    let file = "scripts/movements/trap.lua";
+    assert_eq!(step(&[(file, script.as_str())]), (true, 1));
+}
+
+/// Actions go before the rules for food and runes, so a shipped one on the same item would
+/// switch the rule off.
+#[test]
+fn no_shipped_action_covers_a_food_or_a_rune() {
+    for version in [
+        MechanicsVersion::V740,
+        ProtocolVersion::V772.into(),
+        ProtocolVersion::V800.into(),
+        ProtocolVersion::V860.into(),
+    ] {
+        let mut world = beat_driven_test_world();
+        crate::test_pack::load_scripts(&mut world, &crate::test_pack::shipped(), version);
+        let foods = world.tool_ids.foods.keys();
+        let runes = world.spells.runes_by_id.keys();
+        let covered: Vec<u16> = foods
+            .chain(runes)
+            .copied()
+            .filter(|&id| world.events.has_use_action(ItemTypeId(id), 0, 0))
+            .collect();
+        assert_eq!(covered, Vec::<u16>::new(), "{version}");
+    }
+}
+
+/// Hotkeys (from 7.8) drink from a bottle whatever they aim at, but an empty one has nothing.
+#[test]
+fn an_empty_vial_on_the_ground_cannot_be_used_by_hotkey() {
+    let (mut world, cid) = world(&[]);
+    let there = Position::new(HERE.x + 1, HERE.y, HERE.z);
+    ensure_walkable_tile(&mut world.map, there, TEST_SYNTHETIC_GROUND_WP);
+    let vial = give(&mut world, cid, ItemTypeId(2874));
+    for version in [ProtocolVersion::V772, ProtocolVersion::V800] {
+        crate::test_pack::load_scripts(&mut world, &crate::test_pack::shipped(), version.into());
+        world.items.get_mut(vial).expect("vial").set_fluid_type(0);
+        for (pos, creature_id, expected) in [
+            (there, None, Err(ReturnValue::CannotUseThisObject)),
+            (HERE, Some(cid), Ok(())),
+        ] {
+            let target = ActionObjectRef {
+                pos,
+                stack_pos: 0,
+                sprite_id: 99,
+                creature_id,
+            };
+            let hotkey = Position::new(0xFFFF, 0, 0);
+            let used = world.player_use_item_ex_core(ConnId(1), cid, vial, target, hotkey, None);
+            assert_eq!(used, expected, "{version:?} {pos:?}");
+        }
+    }
+}

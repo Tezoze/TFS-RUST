@@ -46,6 +46,25 @@ return {
 	chances = {
 		sandHole = 20,
 	},
+	-- The fishing rod. First the skill must reach a random number below `skillRoll`, then
+	-- `chance` percent decides. The numbers are 7.72's.
+	fishing = {
+		skillRoll = 80,
+		chance = 50,
+		-- A catch uses up one of these, and without one nothing bites. false: no bait needed, as in 7.4.
+		worm = MECHANICS_VERSION ~= 740 and 3492,
+		fish = 3578,
+		water = { -- water with fish = the water it becomes after a catch
+			[4597] = 4609, [4598] = 4610, [4599] = 4611, [4600] = 4612, [4601] = 4613,
+			[4602] = 4614, [618] = 620, [4809] = 4609, [4810] = 4610, [4811] = 4611,
+			[4812] = 4612, [4813] = 4613, [4814] = 4614,
+		},
+		emptyWater = { -- a splash and nothing else
+			4603, 4604, 4605, 4606, 4607, 4608, 4609, 4610, 4611, 4612, 4613, 4614, 4615, 4616,
+			4617, 4618, 4619, 4620, 4653, 4654, 4655, 619, 620, 622, 747, 748, 749, 750, 751, 752,
+			753, 754, 755, 756, 757, 758,
+		},
+	},
 	-- All corpses (human corpses), used mostly for desintegrate rune
 	corpseIds = {
 		4240, 4241, 4242, 4243, 4246, 4247, 4248,

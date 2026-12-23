@@ -108,9 +108,9 @@ fn missing_eventcallbacks_dir_is_ok() {
     );
 }
 
-/// Allowlisted one-liner registers `onSpawn`.
+/// A one-liner registers `onSpawn`.
 #[test]
-fn allowlisted_callback_registers() {
+fn a_callback_registers() {
     let pack = TempDataPack::new();
     pack.install_event_callbacks();
     pack.write(
@@ -125,45 +125,24 @@ fn allowlisted_callback_registers() {
     load_scripts_interface(&runtime, &pack.0).expect("scripts interface");
     assert!(
         has_event_callback(&runtime, EVENT_CALLBACK_ONSPAWN),
-        "allowlisted rarity.lua must register onSpawn"
+        "rarity.lua must register onSpawn"
     );
 }
 
-/// Unlisted file is not executed (fail closed).
+/// A new file needs no entry anywhere: an operator adds scripts without a rebuild.
 #[test]
-fn unlisted_file_is_skipped() {
+fn a_new_script_loads() {
     let pack = TempDataPack::new();
     pack.install_event_callbacks();
     pack.write(
-        "scripts/eventcallbacks/player/not_in_manifest.lua",
-        "UNLISTED_LOADED = true\n\
-             local ec = EventCallback\n\
+        "scripts/eventcallbacks/player/mine.lua",
+        "local ec = EventCallback\n\
              ec.onLook = function() return true end\n\
              ec:register()\n",
     );
-
-    let runtime = LuaRuntime::new().expect("runtime init");
-    load_data_lib(&runtime, &pack.0).expect("data lib");
-    load_scripts_interface(&runtime, &pack.0).expect("scripts interface");
-    assert!(
-        !eval_bool(&runtime, "return UNLISTED_LOADED == true"),
-        "unlisted file must not execute"
-    );
-    assert!(
-        !has_event_callback(&runtime, EVENT_CALLBACK_ONLOOK),
-        "unlisted onLook must not register"
-    );
-}
-
-/// Unlisted file under `scripts/globalevents/` is not executed.
-#[test]
-fn unlisted_globalevent_is_skipped() {
-    let pack = TempDataPack::new();
-    pack.install_event_callbacks();
     pack.write(
-        "scripts/globalevents/not_on_allowlist.lua",
-        "NOPE_LOADED = true\n\
-             local e = GlobalEvent(\"Nope\")\n\
+        "scripts/globalevents/mine.lua",
+        "local e = GlobalEvent(\"Mine\")\n\
              function e.onRecord(c, o) return true end\n\
              e:type(\"record\")\n\
              e:register()\n",
@@ -172,14 +151,30 @@ fn unlisted_globalevent_is_skipped() {
     let runtime = LuaRuntime::new().expect("runtime init");
     load_data_lib(&runtime, &pack.0).expect("data lib");
     load_scripts_interface(&runtime, &pack.0).expect("scripts interface");
-    assert!(
-        !eval_bool(&runtime, "return NOPE_LOADED == true"),
-        "unlisted globalevents file must not execute"
+    assert!(has_event_callback(&runtime, EVENT_CALLBACK_ONLOOK));
+    assert!(runtime.has_global_event("Mine"));
+}
+
+/// A typo on a reload keeps the old events.
+#[test]
+fn a_bad_reload_keeps_the_events() {
+    let pack = TempDataPack::new();
+    pack.install_event_callbacks();
+    pack.write(
+        "scripts/creaturescripts/mine.lua",
+        "local e = CreatureEvent('Mine')\nfunction e.onLogin() return true end\ne:register()",
     );
-    assert!(
-        !runtime.has_global_event("Nope"),
-        "unlisted GlobalEvent must not drain"
+    pack.write(
+        "scripts/eventcallbacks/player/mine.lua",
+        "local ec = EventCallback\nec.onLook = function() return true end\nec:register()",
     );
+    let runtime = LuaRuntime::new().expect("runtime init");
+    load_data_lib(&runtime, &pack.0).expect("data lib");
+    load_scripts_interface(&runtime, &pack.0).expect("scripts interface");
+    pack.write("scripts/creaturescripts/mine.lua", "this is not Lua");
+    assert!(load_scripts_interface(&runtime, &pack.0).is_err());
+    assert!(runtime.has_creature_event("Mine"));
+    assert!(has_event_callback(&runtime, EVENT_CALLBACK_ONLOOK));
 }
 
 /// After the scan, `ec:register()` is a no-op (flag reset), not a nil call.
@@ -212,7 +207,7 @@ fn register_after_scan_is_noop() {
 
 /// Shipped pack: report-bug + hunt-pressure spawn; drop-loot does not.
 #[test]
-fn real_pack_allowlist() {
+fn the_shipped_event_scripts_load() {
     let data_root = workspace_data_root();
     if !data_root
         .join("scripts/eventcallbacks/player/default_onReportBug.lua")
@@ -227,7 +222,7 @@ fn real_pack_allowlist() {
     load_scripts_interface(&runtime, &data_root).expect("scripts interface");
     assert!(
         has_event_callback(&runtime, EVENT_CALLBACK_ONREPORTBUG),
-        "default_onReportBug.lua is allowlisted"
+        "default_onReportBug.lua loads"
     );
     assert!(
         !has_event_callback(&runtime, EVENT_CALLBACK_ONMOVEITEM),
@@ -239,7 +234,7 @@ fn real_pack_allowlist() {
     );
     assert!(
         runtime.undispatched_event_callbacks().is_empty(),
-        "allowlisted callbacks must have call sites: {:?}",
+        "callbacks must have call sites: {:?}",
         runtime.undispatched_event_callbacks()
     );
     assert!(
@@ -252,11 +247,11 @@ fn real_pack_allowlist() {
     );
     assert!(
         runtime.has_creature_event("PlayerLogin"),
-        "allowlisted login.lua must drain CreatureEvent PlayerLogin"
+        "login.lua must drain CreatureEvent PlayerLogin"
     );
     assert!(
         runtime.has_global_event("PlayerRecord"),
-        "allowlisted record.lua must drain GlobalEvent PlayerRecord"
+        "record.lua must drain GlobalEvent PlayerRecord"
     );
     assert!(
         !runtime.has_global_event("HuntPressure"),
@@ -291,7 +286,7 @@ fn second_load_data_lib_does_not_clear_callbacks() {
     );
 }
 
-/// Guard resets the flag even when an allowlisted file fails to exec.
+/// Guard resets the flag even when a file fails to exec.
 #[test]
 fn guard_resets_on_exec_error() {
     let pack = TempDataPack::new();
@@ -303,7 +298,7 @@ fn guard_resets_on_exec_error() {
 
     let runtime = LuaRuntime::new().expect("runtime init");
     load_data_lib(&runtime, &pack.0).expect("data lib");
-    let err = load_scripts_interface(&runtime, &pack.0).expect_err("broken allowlisted file");
+    let err = load_scripts_interface(&runtime, &pack.0).expect_err("broken file");
     match err {
         LuaError::LibStageFailures(failures) => {
             assert!(!failures.is_empty(), "must name the broken file");

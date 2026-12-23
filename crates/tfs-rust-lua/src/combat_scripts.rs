@@ -14,6 +14,7 @@ use tfs_rust_content::spells::{InstantSpellDef, SpellRegistry};
 use tfs_rust_content::weapons::{DistanceWeaponDef, WandDef, WeaponRegistry};
 
 use crate::LuaRuntime;
+use crate::script_files::{plain_words, rune_key};
 use crate::userdata::{PendingSpell, PendingWeapon};
 
 impl LuaRuntime {
@@ -172,26 +173,6 @@ impl LuaRuntime {
         Ok(registry)
     }
 
-    /// Note the spells `path` registered, when it is an own script. `seen` of the pending ones
-    /// belong to earlier files; returns how many there are now.
-    fn note_own_spells(&self, path: &Path, seen: i64) -> mlua::Result<i64> {
-        let pending: mlua::Table = self.lua.globals().get("_pending_spells")?;
-        let now = pending.len()?;
-        if self.own_level(path) > 0 {
-            for i in seen + 1..=now {
-                let spell: mlua::AnyUserData = pending.get(i)?;
-                let spell = spell.borrow::<PendingSpell>()?;
-                let key = if spell.is_rune() {
-                    format!("rune:{}", spell.rune_id)
-                } else {
-                    spell.words.clone()
-                };
-                self.own_scripts_mut().note_spell(&key);
-            }
-        }
-        Ok(now)
-    }
-
     /// Load all spell scripts from `data/scripts/spells/**/*.lua` (recursive).
     /// Also loads `data/scripts/spells/areas.lua` first (plain Lua table definitions).
     /// Drains `_pending_spells` into a `SpellRegistry`.
@@ -241,7 +222,9 @@ impl LuaRuntime {
                     .is_some_and(|n| n != "areas.lua" && !n.starts_with('#'))
         });
 
-        let mut seen = 0;
+        self.script_files.get_mut().forget_spells();
+        // The file each pending spell came from, by its place in the list.
+        let mut sources: Vec<&Path> = Vec::new();
         for path in &lua_files {
             let path_str = path.display().to_string();
             // One unreadable file (another encoding, a dead link) must not cost every spell.
@@ -254,9 +237,12 @@ impl LuaRuntime {
             if let Err(e) = result {
                 tracing::warn!("Failed to load spell script {path_str}: {e}");
             }
-            seen = self
-                .note_own_spells(path, seen)
+            let pending: mlua::Table = self
+                .lua
+                .globals()
+                .get("_pending_spells")
                 .map_err(|e| e.to_string())?;
+            sources.resize(pending.raw_len(), path);
         }
 
         // Drain pending spells into the registry.
@@ -275,31 +261,58 @@ impl LuaRuntime {
         for pair in pending.pairs::<i64, mlua::AnyUserData>() {
             let (idx, ud) = pair.map_err(|e| e.to_string())?;
             let ps = ud.borrow::<PendingSpell>().map_err(|e| e.to_string())?;
+            let source = usize::try_from(idx - 1).ok().and_then(|i| sources.get(i));
+            let source: &Path = source.copied().unwrap_or(&spells_dir);
+            let key = if ps.is_rune() {
+                rune_key(ps.rune_id)
+            } else {
+                ps.words.to_ascii_lowercase()
+            };
 
             // PC-3a: If a callback function was captured via `__newindex`,
             // store its `RegistryKey` on the `LuaRuntime` keyed by spell words.
             let callback_fn: Option<mlua::Function> =
                 callbacks_table.get::<mlua::Function>(idx).ok();
+            match (&ps.rule, callback_fn.is_some()) {
+                (Some(rule), true) if !rule.only_checks() => tracing::warn!(
+                    "{}: \"{}\" has a rule, so its onCastSpell does not run",
+                    source.display(),
+                    ps.name
+                ),
+                (Some(rule), false) if rule.only_checks() => tracing::warn!(
+                    "{}: the rule of \"{}\" only checks; onCastSpell is missing",
+                    source.display(),
+                    ps.name
+                ),
+                _ => {}
+            }
+            // The last file of a spell decides, also when it has no onCastSpell.
+            self.forget_spell_callback(&key);
             if let Some(func) = callback_fn {
                 let reg_key = self
                     .lua
                     .create_registry_value(func)
                     .map_err(|e| e.to_string())?;
-                if ps.is_rune() && ps.rune_id != 0 {
-                    // PC-3a Gap 6: rune callbacks keyed by item id — words are empty.
-                    self.register_spell_callback(&format!("rune:{}", ps.rune_id), reg_key);
-                } else {
-                    self.register_spell_callback(&ps.words, reg_key);
-                }
+                self.register_spell_callback(&key, reg_key);
+            }
+            if let Some(before) = self.script_files.get_mut().note_spell(&key, source) {
+                tracing::warn!(
+                    "{} replaces the spell of {}",
+                    source.display(),
+                    before.display()
+                );
             }
             if ps.is_instant() {
                 let def = InstantSpellDef {
+                    id: ps.id,
                     name: ps.name.clone(),
                     words: ps.words.clone(),
                     level: ps.level,
                     magic_level: ps.magic_level,
                     mana: ps.mana,
                     mana_percent: ps.mana_percent,
+                    mana_per_level: ps.mana_per_level,
+                    reagent: ps.reagent,
                     soul: ps.soul,
                     group: ps.group,
                     cooldown: ps.cooldown,
@@ -316,15 +329,13 @@ impl LuaRuntime {
                     range: ps.range,
                     vocations: ps.vocations.clone(),
                     on_cast_callback: ps.on_cast_callback.clone(),
+                    rule: ps.rule.clone(),
                 };
-                // An own `exura` replaces the shipped `ex,ura`: players say the same words.
-                if self.own_scripts().has_spell(&ps.words) {
-                    let plain = crate::own_scripts::plain_words;
-                    let said = plain(&ps.words);
-                    let stays = |def: &InstantSpellDef| plain(&def.words) != said;
-                    registry.instant_by_words.retain(|_, def| stays(def));
-                    registry.instant_by_name.retain(|_, def| stays(def));
-                }
+                // `exura` replaces `ex,ura`: players say the same words.
+                let said = plain_words(&ps.words);
+                let stays = |def: &InstantSpellDef| plain_words(&def.words) != said;
+                registry.instant_by_words.retain(|_, def| stays(def));
+                registry.instant_by_name.retain(|_, def| stays(def));
                 registry
                     .instant_by_words
                     .insert(ps.words.to_ascii_lowercase(), def.clone());
@@ -353,10 +364,23 @@ impl LuaRuntime {
                     range: ps.range,
                     vocations: ps.vocations.clone(),
                     on_cast_callback: ps.on_cast_callback.clone(),
+                    rule: ps.rule.clone(),
                 };
                 registry.runes_by_id.insert(ps.rune_id, def.clone());
                 registry.runes_by_name.insert(ps.name.clone(), def);
             }
+        }
+
+        let mut by_id: Vec<_> = registry.instant_by_name.values().collect();
+        by_id.retain(|spell| spell.id != 0);
+        by_id.sort_by(|a, b| (a.id, &a.name).cmp(&(b.id, &b.name)));
+        for pair in by_id.windows(2).filter(|p| p[0].id == p[1].id) {
+            tracing::warn!(
+                "spells \"{}\" and \"{}\" both have spell:id({}); an NPC can teach only one",
+                pair[0].name,
+                pair[1].name,
+                pair[0].id
+            );
         }
 
         tracing::info!(

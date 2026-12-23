@@ -11,6 +11,7 @@ spell:isAggressive(false)
 spell:name("Intense Healing Rune")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ad,ura, gran")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3152, 1)

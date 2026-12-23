@@ -7,6 +7,7 @@ end
 
 spell:soul(2)
 spell:name("Conjure Poisoned Arrow")
+spell:id(48) -- the number NPCs teach it by
 spell:words("ex,evo, con, pox")
 spell:level(16)
 spell:mana(130)

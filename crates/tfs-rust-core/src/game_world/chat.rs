@@ -33,7 +33,9 @@ use crate::player::flags::{
     PLAYER_FLAG_IGNORE_SPELL_CHECK,
 };
 use crate::return_value::ReturnValue;
+use crate::spell::support_772::SupportPrep772;
 use tfs_rust_common::PlayerGuid;
+use tfs_rust_content::spell_rule::{HealFriendRule, SpellRule};
 use tfs_rust_content::spells::InstantSpellDef;
 use tfs_rust_lua::{ScriptError, ScriptResult};
 use tfs_rust_net::ChannelOpenWire;
@@ -66,6 +68,17 @@ const TALKTYPE_ANONYMOUS_BROADCAST: u8 = 13;
 const TALKTYPE_ANONYMOUS_MESSAGE: u8 = 15;
 /// 7.72 `Talk`: `EarliestYellRound = RoundNr + 30`.
 const YELL_DELAY_ROUNDS: u32 = 30;
+
+/// Mana a spoken spell costs: per level, plus a share of the caster's whole mana or a fixed cost.
+fn spoken_mana_cost(spell: &InstantSpellDef, level: i32, max_mana: i32) -> u32 {
+    let [level, max_mana] = [level, max_mana].map(|v| u32::try_from(v).unwrap_or(0));
+    let cost = if spell.mana_percent > 0 {
+        max_mana.saturating_mul(spell.mana_percent) / 100
+    } else {
+        spell.mana
+    };
+    cost.saturating_add(level.saturating_mul(spell.mana_per_level))
+}
 
 impl GameWorld {
     /// `creature:say(text[, type])` — E5. Viewport broadcast only.
@@ -307,9 +320,11 @@ impl GameWorld {
                 })
                 .is_some_and(|b| crate::spell::learn::persist_knows_spell(&b.spells, spell));
         }
-        if spell.vocations.is_empty() {
-            return true;
-        }
+        spell.vocations.is_empty() || self.has_vocation(cid, &spell.vocations)
+    }
+
+    /// Whether the player's vocation is one of `names`.
+    pub(crate) fn has_vocation(&self, cid: CreatureId, names: &[String]) -> bool {
         let voc_id = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.vocation_id,
             _ => return false,
@@ -319,10 +334,7 @@ impl GameWorld {
             .vocations
             .get(&(voc_id as u16))
             .map_or("", |v| v.name.as_str());
-        spell
-            .vocations
-            .iter()
-            .any(|v| v.eq_ignore_ascii_case(voc_name))
+        names.iter().any(|v| v.eq_ignore_ascii_case(voc_name))
     }
 
     /// TFS `Game::playerSaySpell` — `gameserver/src/game.cpp:3375-3398`.
@@ -349,15 +361,6 @@ impl GameWorld {
         text: &str,
     ) -> bool {
         // Talkactions ran in `player_say`, before the mute check.
-        // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
-        let own_script = self
-            .spells
-            .get_instant_spell(text)
-            .is_some_and(|(spell, _)| self.own_scripts.has_spell(&spell.words));
-        if !own_script && self.house_spell_772(cid, text) {
-            return true;
-        }
-
         // Look up the spell by matching player-typed text against registered
         // spell words. C++ `Spells::getInstantSpell` — `spells.cpp:223-251`.
         // This handles comma-separated registered words (e.g. `"ex,evo, vis, lux"`)
@@ -367,12 +370,11 @@ impl GameWorld {
             // If a talkaction matched but returned `Continue`, the text is not a
             // spell — return `false` so the caller proceeds to the `/`-prefix
             // access-player drop (line 3229 in C++).
-            return false; // Not a known spell — plain chat.
+            // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74) have no file; a spell
+            // file with their words takes over.
+            return self.house_spell_772(cid, text);
         };
         let spell = spell.clone();
-        // The words the native rules below go by. None for a script of the operator's own
-        // folder: its mana, checks and effects are what the script says.
-        let native_words = if own_script { "" } else { &spell.words };
 
         // TFS `Spell::playerSpellCheck` — `spells.cpp:553-651`.
         // 772: `CheckSpellbook` / `CheckMana` — `magic.cc:613-774` (ALL_SPELLS / UNLIMITED_MANA).
@@ -404,16 +406,7 @@ impl GameWorld {
                 ),
                 _ => return false,
             };
-        // Berserk mana is `level * 4` (`magic.cc:3560`), not the pack `manaPercent`;
-        // the post-8.0 weapon berserk costs `formulas.berserk.mana`.
-        let mana_cost = crate::combat::corpus_spells::spoken_mana_cost(
-            &self.mechanics.profile.berserk,
-            native_words,
-            player_level,
-            player_max_mana,
-            spell.mana,
-            spell.mana_percent,
-        );
+        let mana_cost = spoken_mana_cost(&spell, player_level, player_max_mana);
 
         if !ignore_spell_check {
             // Learn gate before vocation — TFS `isInstant() && isLearnable()` then
@@ -525,38 +518,36 @@ impl GameWorld {
         }
 
         // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
-        if crate::conjure::rune_spell_without_blank(self, cid, native_words) {
+        if crate::conjure::reagent_missing(self, cid, spell.reagent) {
             self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
             return true;
         }
 
-        // 772 `HealFriend` finds the target and checks its range before `CheckMana`, after the
-        // `ComputeDamage` roll (`magic.cc:2193-2238`, `:3576-3579`).
-        if let Some(Err(rv)) = self.heal_friend_target_772(native_words, cid, &param) {
-            let _ = self.heal_friend_roll_772();
-            self.send_spell_fail(cid, rv);
-            return true;
-        }
-
-        // 7.72 support spells throw their own checks before `CheckMana`
-        // (`spell/support_772.rs`); a refused cast spends nothing and says nothing.
-        let support = match self
-            .support_precheck_772(native_words, cid, &param)
-            .or_else(|| self.buff_precheck_840(native_words, cid))
-        {
-            Some(Err(rv)) => {
-                // A handler that rolls `ComputeDamage` first draws it before throwing.
-                if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(native_words)
-                {
-                    let _ = self.parity_random(-v, v);
-                }
-                self.send_spell_fail(cid, rv);
-                return true;
-            }
-            Some(Ok(prep)) => Some(prep),
-            None => None,
+        // 7.72 spells throw their own checks before `CheckMana`, after the `ComputeDamage` roll
+        // of those that have one (`magic.cc:3411-3600`): a refused cast spends nothing and says
+        // nothing, but still draws the roll.
+        let roll = match &spell.rule {
+            Some(SpellRule::Damage(damage)) => Some(damage.variation),
+            Some(SpellRule::HealFriend(HealFriendRule::Roll { variation, .. })) => Some(*variation),
+            _ => crate::combat::corpus_spells::roll_before_mana_check(&spell.words),
         };
-        let mana_cost = support.and_then(|p| p.mana).unwrap_or(mana_cost);
+        let refuse = |world: &mut Self, reason: ReturnValue| {
+            if let Some(variation) = roll {
+                let _ = world.parity_random(-variation, variation);
+            }
+            world.send_spell_fail(cid, reason);
+        };
+        let prep = match &spell.rule {
+            Some(rule) => match self.spoken_rule_precheck(rule, cid, &param) {
+                Ok(prep) => prep,
+                Err(rv) => {
+                    refuse(self, rv);
+                    return true;
+                }
+            },
+            None => SupportPrep772::default(),
+        };
+        let mana_cost = prep.mana.unwrap_or(mana_cost);
 
         // 8.1 targeted instants: the caster's attack target, before any mana is spent.
         let spell_target = match self.instant_spell_target(cid, &spell) {
@@ -574,17 +565,12 @@ impl GameWorld {
             && ((!infinite_mana && player_mana < mana_cost as i32)
                 || (!infinite_soul && player_soul < spell.soul as i32))
         {
-            if let Some(variation) =
-                crate::combat::corpus_spells::roll_before_mana_check(native_words)
-            {
-                let _ = self.parity_random(-variation, variation);
-            }
             let fail = if !infinite_mana && player_mana < mana_cost as i32 {
                 ReturnValue::NotEnoughMana
             } else {
                 ReturnValue::NotEnoughSoul
             };
-            self.send_spell_fail(cid, fail);
+            refuse(self, fail);
             return true;
         }
 
@@ -628,8 +614,10 @@ impl GameWorld {
         let has_param = spell.has_param || spell.has_player_name_param;
         // 7.72 `Talk` takes the speaker's coordinates before the spell runs.
         let talk_pos = self.creatures.get(cid).map(|k| k.position());
-        let native =
-            support.and_then(|prep| self.cast_support_spell_772(native_words, cid, &param, prep));
+        let native = spell
+            .rule
+            .as_ref()
+            .and_then(|rule| self.cast_spoken_rule(rule, cid, &param, prep));
         // 7.72 `Heal`, `Shielding`, `Enlight`... take the caster, not the caster's field.
         self.script_env.combat_only_target = spell.is_self_target.then_some(cid);
         let callback_success = match (native, spell_target) {
@@ -1824,14 +1812,14 @@ pub(crate) fn active_condition_from_apply_spec(
             // (TFS ConditionLight also defaults color to 0) — send 215 so the client
             // actually renders the glow instead of black light.
             //
-            // Duration ignores pack `CONDITION_PARAM_TICKS`; Cycle is the radius
-            // (`magic.cc:2336` SetTimer, pack great_light 7 → corpus 8).
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            // Cycle is the radius (`magic.cc:2336` SetTimer).
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: spec.light_level.clamp(1, 255),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             let level = timer.cycle.clamp(0, 255) as u8;
             let color = if level > 0 && spec.light_color == 0 {
                 215
@@ -1846,12 +1834,13 @@ pub(crate) fn active_condition_from_apply_spec(
             )
         }
         ConditionType::Haste | ConditionType::Paralyze => {
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             (
                 ConditionData::Speed {
                     // Raw percent so the skill timer still sees 70 vs 30. Apply sites
@@ -1956,12 +1945,13 @@ pub(crate) fn active_condition_from_apply_spec(
             0,
         ),
         ConditionType::Invisible | ConditionType::ManaShield => {
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             (
                 ConditionData::Generic { ticks: spec.ticks },
                 Some(timer.cycle),

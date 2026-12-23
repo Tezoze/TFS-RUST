@@ -202,7 +202,7 @@ fn utevo_lux_radius_drops_at_tick_84() {
     let pos = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, pos, ItemTypeId(150));
     let player = insert_player(&mut world, test_player("Lux", pos));
-    let t = crate::skill_timer::light_timer(6, &world.mechanics.profile.skill_timers);
+    let t = crate::skill_timer::light_timer(6, 500);
     apply_condition(
         &mut world.creatures,
         player,

@@ -1,16 +1,12 @@
 //! Whom a rune or a spell reaches when several creatures stand on one tile, from the use packet
 //! or the spoken words down to the hit points, with the data pack's own scripts.
 
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use tfs_rust_common::enums::ConditionType;
-use tfs_rust_common::{ConnId, DataPaths, MechanicsVersion, Position, ProtocolVersion};
+use tfs_rust_common::{ConnId, MechanicsVersion, Position, ProtocolVersion};
 
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::CreatureBase;
 use crate::creature::todo::ActionObjectRef;
-use crate::formulas::MechanicsProfile;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
@@ -30,23 +26,8 @@ const STACK: Position = Position {
 };
 
 fn world(version: MechanicsVersion) -> GameWorld {
-    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    let paths = DataPaths::for_version(&data, version);
-    let mut runtime = tfs_rust_lua::LuaRuntime::new().expect("runtime");
-    runtime.set_data_paths(paths.clone()).expect("data paths");
     let mut world = beat_driven_test_world();
-    world.mechanics.profile = MechanicsProfile::for_version(version);
-    world.spells = Arc::new(runtime.load_spell_scripts(&data).expect("spells"));
-    world.native_spell_combats =
-        crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
-            tfs_rust_lua::compile_native_spell_combats_in(&paths, &Default::default()),
-        );
-    world.vocations = Arc::new(
-        tfs_rust_content::vocations::VocationRegistry::load(&data.join("defs/vocations.lua"))
-            .expect("vocations"),
-    );
-    let globals = world.config.lua().globals();
-    globals.set("learnSpells", false).expect("learnSpells");
+    crate::test_pack::load_spells(&mut world, version);
     ensure_walkable_tile(&mut world.map, STACK, TEST_SYNTHETIC_GROUND_WP);
     let beside = Position::new(100, 100, 7);
     ensure_walkable_tile(&mut world.map, beside, TEST_SYNTHETIC_GROUND_WP);

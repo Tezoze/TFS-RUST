@@ -45,8 +45,12 @@ impl GameWorld {
                 (owner != 0).then_some((id, owner))
             })
             .collect();
+        let free_premium = self.config.get_bool("freePremium").unwrap_or(false);
         let store = HouseStore::new(&self.db);
-        let mut evict = store.policy_eviction_rows().await.unwrap_or_default();
+        let mut evict = store
+            .policy_eviction_rows(free_premium)
+            .await
+            .unwrap_or_default();
         if !guild_halls.is_empty() {
             match store.guild_leader_guids().await {
                 Ok(leaders) => evict.extend(

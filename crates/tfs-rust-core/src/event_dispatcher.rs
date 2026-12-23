@@ -382,28 +382,6 @@ pub trait EventDispatcher {
         false
     }
 
-    /// Whether the action that takes this item comes from the operator's own folder. It runs
-    /// before the server's native rules for the item (food, keys, doors, tools).
-    fn has_own_use_action(&self, _item_type: ItemTypeId, _action_id: u16, _unique_id: u16) -> bool {
-        false
-    }
-
-    /// Run it. `ids`: item type, action id and unique id.
-    #[allow(clippy::too_many_arguments)]
-    fn dispatch_own_use_action(
-        &self,
-        _player: CreatureId,
-        _item: ItemId,
-        _ids: (ItemTypeId, u16, u16),
-        _from: Position,
-        _target_item: Option<ItemId>,
-        _target_creature: Option<CreatureId>,
-        _to: Position,
-        _is_hotkey: bool,
-    ) -> bool {
-        false
-    }
-
     /// TFS `Action::getAllowFarUse` — `actions.h`. ToDo Use Obj2 arm
     /// (`Actions::canExecuteAction` → `canUseFar`).
     fn action_allows_far_use(&self, _item_type: ItemTypeId, _action_id: u16) -> bool {

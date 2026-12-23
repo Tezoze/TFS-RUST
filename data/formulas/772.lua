@@ -4,8 +4,7 @@
 --   * Change a number here and restart the server. Nothing else needs editing.
 --   * A key you leave out keeps the server's built-in 7.72 value.
 --   * A key or value the server does not know is ignored, with a warning in the start log.
---   * Which features 7.72 has (spells, rules, client behaviour) follows the client version and
---     cannot be switched here.
+--   * What the client can show follows the client version and cannot be switched here.
 
 formulas = {
   ----------------------------------------------------------------------------------------------
@@ -59,8 +58,8 @@ formulas = {
     -- Healing spells and runes. Same keys and, in 7.72, the same numbers as spell.
     heal = { mode = "scale", levelMult = 2, magicMult = 3, levelDiv = 5 },
 
-    -- Berserk (exori). "classic" is the 7.72 spell: damage from magic level, times level / 25,
-    -- for level * 4 mana (magic.cc). "weapon" is the 8.0 rework; see 800.lua for its keys.
+    -- Berserk (exori). "classic" is the 7.72 spell: damage from magic level, times level / 25
+    -- (magic.cc). "weapon" is the 8.0 rework; see 800.lua for its keys.
     berserk = { mode = "classic" },
   },
 
@@ -87,6 +86,10 @@ formulas = {
     -- Used by "flat": base percent, the percent for a promoted character, and how many
     -- percent each blessing takes off.
     lossPercent = { base = 10, promoted = 7, perBlessing = 1 },
+
+    -- A character with a vocation who dies down to this level starts over without one: level 1,
+    -- in Rookgaard, without their things. 0 = never.
+    resetLevel = 5,
   },
 
   ----------------------------------------------------------------------------------------------
@@ -96,6 +99,31 @@ formulas = {
     -- 7.72 has no stamina. To add it, set the pool size in hours; regenSeconds is how many
     -- seconds of rest give one minute back. 800.lua lists the other stamina keys.
     stamina = { hours = 0, regenSeconds = 180 },
+  },
+}
+
+-- Rules that changed between the versions and that a server may want the other way round.
+rules = {
+  game = {
+    -- A healing or antidote rune on a square with several creatures heals its user if they stand
+    -- there. false: always the creature on top, the "UH trap" of 7.4.
+    healingRunesPreferCaster = true,
+
+    -- Magic fields hurt players in full, as in 7.4. false: a field a player just laid does half.
+    fieldsHurtPlayersInFull = false,
+
+    -- Players can only move the top item of a square. false: also items under it, as in 7.4.
+    onlyTopItemMoves = true,
+
+    -- Attack spells and healing spells have separate waiting times, as from 8.1.
+    spellGroups = false,
+
+    -- Armor, shields, amulets and rings can only be put on with the level and vocation they
+    -- ask for in items/items.ron, as from 8.2.
+    equipmentRequirements = false,
+
+    -- "Loot of a rat: 2 gold coins" to whoever killed a monster, as from 8.4.
+    lootMessage = false,
   },
 }
 

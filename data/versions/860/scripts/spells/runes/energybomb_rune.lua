@@ -8,8 +8,10 @@ spell:level(37)
 spell:soul(5)
 spell:isAggressive(false)
 spell:name("Energy Bomb")
+spell:id(55) -- the number NPCs teach it by
 spell:vocation("Sorcerer", "Master Sorcerer")
 spell:words("ad,evo, mas, vis")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3149, 2)
@@ -20,18 +22,10 @@ spell:group(2) -- 8.1 healing and support group
 spell:groupCooldown(1000)
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_ENERGYDAMAGE)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_ENERGY)
-combat:setParameter(COMBAT_PARAM_CREATEITEM, ITEM_ENERGYFIELD_PVP)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setArea(createCombatArea(AREA_SQUARE1X1))
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant, false)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("field", { field = "energy", radius = 2 })
 
 rune:runeMagicLevel(10)
 rune:runeId(3149)

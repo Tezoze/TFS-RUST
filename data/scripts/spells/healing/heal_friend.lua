@@ -1,11 +1,8 @@
--- 7.72 Heal Friend is cast natively (tfs-rust-core spell/heal_friend_772.rs, magic.cc HealFriend):
--- target by name, same floor within 7x5, heal ComputeDamage(120, 40). This file only registers
--- the spell's words, cost and vocations.
+-- 7.72 `HealFriend` (magic.cc): the target by name, on the same floor within 7x5.
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("healFriend", { heal = 120, variation = 40 })
 
 spell:mana(70)
 spell:level(18)

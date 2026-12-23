@@ -731,45 +731,10 @@ impl EventDispatcher for LuaEventDispatcher {
         self.actions.has_event(item_type, action_id, unique_id)
     }
 
-    fn has_own_use_action(&self, item_type: ItemTypeId, action_id: u16, unique_id: u16) -> bool {
-        self.actions
-            .get_own(item_type, action_id, unique_id)
-            .is_some()
-    }
-
-    fn dispatch_own_use_action(
-        &self,
-        player: CreatureId,
-        item: ItemId,
-        ids: (ItemTypeId, u16, u16),
-        from: Position,
-        target_item: Option<ItemId>,
-        target_creature: Option<CreatureId>,
-        to: Position,
-        is_hotkey: bool,
-    ) -> bool {
-        self.actions
-            .get_own(ids.0, ids.1, ids.2)
-            .is_some_and(|entry| {
-                self.call_on_use(
-                    entry,
-                    player,
-                    item,
-                    ids,
-                    (from, to),
-                    target_item,
-                    target_creature,
-                    is_hotkey,
-                )
-            })
-    }
-
     fn action_allows_far_use(&self, item_type: ItemTypeId, action_id: u16) -> bool {
         self.actions
             .get(item_type, action_id, 0)
-            .into_iter()
-            .chain(self.actions.get_own(item_type, action_id, 0))
-            .any(|e| e.allow_far_use)
+            .is_some_and(|e| e.allow_far_use)
     }
 
     fn dispatch_on_use_weapon(

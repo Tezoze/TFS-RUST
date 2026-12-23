@@ -9,6 +9,7 @@ end
 spell:soul(5)
 spell:name("Wild Growth")
 spell:words("ad,evo, grav, vita")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(27)
 spell:mana(600)
 spell:isPremium(true)

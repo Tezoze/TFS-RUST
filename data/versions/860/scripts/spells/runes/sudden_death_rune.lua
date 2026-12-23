@@ -10,6 +10,7 @@ end
 spell:soul(5)
 spell:name("Sudden Death")
 spell:words("ad,ori, gran, mort")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(45)
 spell:mana(985)
 spell:isAggressive(false)

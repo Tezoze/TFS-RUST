@@ -141,7 +141,7 @@ impl NpcActionHost for GameWorld {
             .persist
             .as_mut()
             .ok_or_else(|| "teach_spell: player has no persist baseline".to_string())?;
-        if !crate::spell::learn::persist_knows_spell_nr(&persist.spells, spell) {
+        if !crate::spell::learn::persist_knows_spell_nr(&self.spells, &persist.spells, spell) {
             persist.spells.push(name);
         }
         Ok(())

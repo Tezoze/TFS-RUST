@@ -1,11 +1,10 @@
 -- Blood Rage (8.60). TibiaWiki "Blood Rage" rev 263001 (2009-09-17): 290 mana, level 60, premium, knights.
 -- The melee skill of the weapon in hand (fist without one) +35% for 10 seconds. Cannot be active
--- together with Protector. Cast natively (tfs-rust-core spell/buff_840.rs).
+-- together with Protector.
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("stance", { slot = "knight", seconds = 10, weaponSkill = 35 })
 
 spell:isSelfTarget(true)
 spell:name("Blood Rage")

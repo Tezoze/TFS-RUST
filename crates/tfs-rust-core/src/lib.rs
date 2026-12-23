@@ -50,9 +50,10 @@ mod decay;
 mod delete_at_creature;
 mod depot_append;
 mod doors;
+#[cfg(test)]
+mod edited_pack_tests;
 pub mod event_dispatcher;
 mod exhaust;
-mod fluid_use_772;
 mod food_772;
 pub mod formulas;
 pub mod game_loop;
@@ -101,8 +102,6 @@ pub mod obs;
 mod one_account_772;
 pub mod output_queue;
 mod overspawn_740;
-#[cfg(test)]
-mod own_scripts_tests;
 mod packet_visibility_772;
 pub mod parity_trace;
 pub mod party;
@@ -149,6 +148,8 @@ mod stamina;
 mod stepping_tiles;
 mod subsystem_counters;
 pub mod talkactions;
+#[cfg(test)]
+pub(crate) mod test_pack;
 /// Unit-test `GameWorld` fixtures.
 #[cfg(test)]
 pub(crate) mod test_support;

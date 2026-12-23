@@ -105,8 +105,7 @@ mysqlPort = 3306
 rules when they differ from the client (`740` on `772`). Every other key is
 documented in `config.lua.dist`.
 
-Your own scripts, monsters, items and maps go in a folder of your own, not into `data/`:
-[OWN_CONTENT.md](OWN_CONTENT.md).
+To change scripts, monsters, items and rules, edit `data/`: [OWN_CONTENT.md](OWN_CONTENT.md).
 
 Environment variables override the config file:
 

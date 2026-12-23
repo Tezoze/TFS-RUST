@@ -1,5 +1,4 @@
-//! `tfs-rust --check-data`: print what is wrong with the config and the content, and what the
-//! own folders change. Exit code 0: nothing wrong. 1: warnings or errors. 2: a start would fail.
+//! `tfs-rust --check-data`: print what is wrong with the config and the content. Exit code 0: nothing wrong. 1: warnings or errors. 2: a start would fail.
 
 use std::io::IsTerminal;
 use std::process::ExitCode;

@@ -1,11 +1,10 @@
 -- Sharpshooter (8.60). TibiaWiki "Sharpshooter" rev 298512 (2010-05-19): 450 mana, level 60, premium,
 -- paladins. Distance x1.5 for 10 seconds; speed -70%, no healing, support or supply spells and no
--- blocking meanwhile. Cannot be active together with Swift Foot. Cast natively (tfs-rust-core spell/buff_840.rs).
+-- blocking meanwhile. Cannot be active together with Swift Foot.
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("stance", { slot = "paladin", seconds = 10, distance = 50, speed = -70, noSupportSpells = true, noBlock = true })
 
 spell:isSelfTarget(true)
 spell:name("Sharpshooter")

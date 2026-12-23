@@ -11,6 +11,8 @@
 
 use std::collections::HashMap;
 
+use crate::spell_rule::SpellRule;
+
 /// Spell type — mirrors TFS `SpellType_t` (`enums.h:75-76`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SpellType {
@@ -24,6 +26,9 @@ pub enum SpellType {
 /// C++ `InstantSpell` — `spells.h:108-260`.
 #[derive(Debug, Clone, Default)]
 pub struct InstantSpellDef {
+    /// The number NPCs teach the spell by, set with `spell:id(n)`. 0 = the 7.72 number that
+    /// goes with the name, if there is one.
+    pub id: u16,
     /// Spell name (e.g. "Berserk").
     pub name: String,
     /// Spellwords (e.g. "ex,ori") — the `Say` text that triggers this spell.
@@ -36,6 +41,11 @@ pub struct InstantSpellDef {
     pub mana: u32,
     /// Mana cost as a percentage of max mana (e.g. 80 = 80%). `0` if `mana` is used.
     pub mana_percent: u32,
+    /// Mana cost per level of the caster, on top of `mana` (7.72 Berserk: 4).
+    pub mana_per_level: u32,
+    /// This item must be in a hand, or the cast is refused before any mana is spent (7.72
+    /// `RuneSpell`: the blank rune). The spell itself uses it up. 0 = none.
+    pub reagent: u16,
     /// Soul cost.
     pub soul: u32,
     /// Spell group for cooldown grouping (TFS `SpellGroup_t`).
@@ -70,6 +80,9 @@ pub struct InstantSpellDef {
     pub need_direction: bool,
     /// Max Chebyshev range (`-1` = unlimited). C++ `Spell::range` — `spells.h:294`.
     pub range: i32,
+    /// What the server does for this spell, with the file's numbers. `None`: the file's
+    /// `onCastSpell` runs.
+    pub rule: Option<SpellRule>,
     /// Lua callback registry key for `onCastSpell`.
     pub on_cast_callback: Option<String>,
 }
@@ -132,6 +145,9 @@ pub struct RuneSpellDef {
     /// Max Chebyshev range for `playerRuneSpellCheck` (`-1` = unlimited).
     /// C++ `Spell::range` — `spells.h:294` / `spells.cpp:719`.
     pub range: i32,
+    /// What the server does for this spell, with the file's numbers. `None`: the file's
+    /// `onCastSpell` runs.
+    pub rule: Option<SpellRule>,
     /// Lua callback registry key for `onCastSpell`.
     pub on_cast_callback: Option<String>,
 }
@@ -234,6 +250,13 @@ impl SpellRegistry {
     /// Look up an instant spell by name.
     pub fn get_instant_by_name(&self, name: &str) -> Option<&InstantSpellDef> {
         self.instant_by_name.get(name)
+    }
+
+    /// The instant spell whose file says `spell:id(id)`.
+    pub fn instant_by_id(&self, id: i32) -> Option<&InstantSpellDef> {
+        self.instant_by_name
+            .values()
+            .find(|spell| spell.id != 0 && i32::from(spell.id) == id)
     }
 
     /// Look up a rune spell by item id.

@@ -10,6 +10,7 @@ end
 spell:soul(3)
 spell:name("Holy Missile")
 spell:words("ad,ori, san")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(27)
 spell:mana(300)
 spell:isPremium(true)

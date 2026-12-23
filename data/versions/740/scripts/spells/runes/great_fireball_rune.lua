@@ -7,6 +7,7 @@ spell:isAggressive(false)
 spell:name("Great Fireball")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ad,ori, gran, flam")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3191, 2)
@@ -15,24 +16,10 @@ end
 spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_FIREDAMAGE)
-combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_FIREAREA)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_FIRE)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setArea(createCombatArea(AREA_CIRCLE3X3))
-
-function onGetFormulaValues(player, level, magicLevel)
-	return player:computeSpell(50, 15, 1.2, 7, 2.8, 17, true)
-end
-
-combat:setCallback(CALLBACK_PARAM_LEVELMAGICVALUE, "onGetFormulaValues")
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant, false)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("damage", { damage = 50, variation = 15, type = COMBAT_FIREDAMAGE, minMultiplier = true, radius = 4, effect = CONST_ME_FIREAREA, shoot = CONST_ANI_FIRE })
 
 rune:runeMagicLevel(4)
 rune:runeId(3191)

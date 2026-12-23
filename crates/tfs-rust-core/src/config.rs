@@ -2,7 +2,7 @@
 // C++ reference: `configmanager.cpp` `ConfigManager::load`.
 
 use mlua::{Lua, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tfs_rust_common::error::{Result, TfsRustError};
 use tfs_rust_common::saturate;
 use tfs_rust_common::{MechanicsVersion, ProtocolVersion, WorldType, protocol_version_from_i64};
@@ -267,57 +267,6 @@ impl ConfigManager {
     /// Associated house XML under the data dir: `world/{mapName}-houses.xml`.
     pub fn map_houses_xml_relative(&self) -> Result<String> {
         Ok(houses_xml_relative_for_map_name(&self.map_name()?))
-    }
-
-    /// `dataLayers`: the operator's own folders on top of `data/`, the last one winning. Paths
-    /// count from the folder the server is started in, like `data/`. A folder that does not
-    /// exist is an error: the server must not start without content somebody expects.
-    pub fn data_layers(&self) -> Result<Vec<PathBuf>> {
-        const KEY: &str = "dataLayers";
-        let wrong = || TfsRustError::Config(format!("`{KEY}` must be a list of folder names"));
-        let value: Value = self
-            .lua
-            .globals()
-            .get(KEY)
-            .map_err(|e| TfsRustError::Config(format!("lua get {KEY}: {e}")))?;
-        let table = match value {
-            Value::Nil => return Ok(Vec::new()),
-            Value::Table(table) => table,
-            _ => return Err(wrong()),
-        };
-        let mut layers: Vec<PathBuf> = Vec::new();
-        for name in table.sequence_values::<Value>() {
-            // Not `String`: Lua would turn a number into one.
-            let Ok(Value::String(name)) = name else {
-                return Err(wrong());
-            };
-            let layer = PathBuf::from(name.to_str().map_err(|_| wrong())?.to_string());
-            if !layer.is_dir() {
-                return Err(TfsRustError::Config(format!(
-                    "`{KEY}`: there is no folder {} (paths count from {})",
-                    layer.display(),
-                    std::env::current_dir().unwrap_or_default().display()
-                )));
-            }
-            let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-            let inside = |a: &Path, b: &Path| real(a).starts_with(real(b));
-            if let Some(other) = layers
-                .iter()
-                .find(|other| inside(&layer, other) || inside(other, &layer))
-            {
-                return Err(TfsRustError::Config(format!(
-                    "`{KEY}`: {} and {} are the same folder or lie in one another",
-                    other.display(),
-                    layer.display()
-                )));
-            }
-            layers.push(layer);
-        }
-        // `{ name = "x" }` or a gap would otherwise be dropped without a word.
-        if table.pairs::<Value, Value>().count() != layers.len() {
-            return Err(wrong());
-        }
-        Ok(layers)
     }
 
     /// Live non-house tile overlay. Default false — boot stays OTBM-only.

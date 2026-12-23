@@ -106,8 +106,8 @@ pub struct LuaRuntime {
     /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
     /// `None`: the data folder alone.
     data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
-    /// What scripts in the operator's own folders registered.
-    own_scripts: RefCell<crate::own_scripts::OwnScripts>,
+    /// The file each spell and step script came from.
+    pub(crate) script_files: RefCell<crate::script_files::ScriptFiles>,
     /// NPC destinations of the running map, for every NPC load and `/reload npcs`.
     npc_travel: RefCell<tfs_rust_content::npcs::TravelMoves>,
     /// Revscript `CreatureEvent` registry (name → callback). Replaced wholesale
@@ -338,7 +338,7 @@ impl LuaRuntime {
             data_lib_loaded: Cell::new(false),
             spell_areas_loaded: Cell::new(false),
             data_paths: RefCell::new(None),
-            own_scripts: RefCell::default(),
+            script_files: RefCell::default(),
             npc_travel: RefCell::default(),
             creature_events: RefCell::new(HashMap::new()),
             global_events: RefCell::new(HashMap::new()),
@@ -368,13 +368,9 @@ impl LuaRuntime {
         *self.npc_travel.borrow_mut() = moves;
     }
 
-    pub(crate) fn own_scripts_mut(&self) -> std::cell::RefMut<'_, crate::own_scripts::OwnScripts> {
-        self.own_scripts.borrow_mut()
-    }
-
-    /// What the operator's own scripts registered, for the native compile passes.
-    pub fn own_scripts(&self) -> crate::own_scripts::OwnScripts {
-        self.own_scripts.borrow().clone()
+    /// The file each spell and step script came from, for the native compile passes.
+    pub fn script_files(&self) -> crate::script_files::ScriptFiles {
+        self.script_files.borrow().clone()
     }
 
     pub(crate) fn npc_travel(&self) -> tfs_rust_content::npcs::TravelMoves {
@@ -402,33 +398,13 @@ impl LuaRuntime {
         files
     }
 
-    /// The most specific copy of `data_dir/rel`, through the layers when `data_dir` is the
+    /// The most specific copy of `data_dir/rel`, through the overlays when `data_dir` is the
     /// data folder given to [`Self::set_data_paths`].
     pub(crate) fn data_file(&self, data_dir: &Path, rel: &str) -> std::path::PathBuf {
         match self.data_paths.borrow().as_ref() {
             Some(p) if p.root() == data_dir => p.file(rel),
             _ => data_dir.join(rel),
         }
-    }
-
-    /// The operator's own folders on top of `data_dir`, lowest first.
-    pub(crate) fn own_folders(&self, data_dir: &Path) -> Vec<std::path::PathBuf> {
-        match self.data_paths.borrow().as_ref() {
-            Some(p) if p.root() == data_dir => p.own_layers().to_vec(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The operator's folder `path` lies in (`config.lua` `dataLayers`), 0 for a shipped file.
-    pub(crate) fn own_level(&self, path: &Path) -> usize {
-        let paths = self.data_paths.borrow();
-        paths.as_ref().map_or(0, |p| p.own_level(path))
-    }
-
-    /// `path` relative to the layer it lies in.
-    pub(crate) fn relative_path(&self, path: &Path) -> Option<std::path::PathBuf> {
-        let paths = self.data_paths.borrow();
-        paths.as_ref()?.relative(path).map(Path::to_path_buf)
     }
 
     /// Allow the load-test scripts on the next scripts-interface load (`loadTestScripts`).
@@ -1326,6 +1302,10 @@ impl LuaRuntime {
 
     pub(crate) fn forget_weapon_callback(&mut self, item_id: u16) {
         self.weapon_callbacks.remove(&item_id);
+    }
+
+    pub(crate) fn forget_spell_callback(&mut self, words: &str) {
+        self.spell_callbacks.remove(&words.to_lowercase());
     }
 
     /// Whether an `onUseWeapon` script is registered for this item.

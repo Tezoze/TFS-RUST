@@ -10,6 +10,7 @@ end
 spell:soul(4)
 spell:name("Explosion")
 spell:words("ad,evo, mas, hur")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(31)
 spell:mana(570)
 spell:isAggressive(false)

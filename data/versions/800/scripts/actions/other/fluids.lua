@@ -48,9 +48,10 @@ function action.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 		end
 	end
 
-	if destIsSelf(player, target, toPosition) or isHotkey then
+	local onSelf = destIsSelf(player, target, toPosition)
+	if onSelf or isHotkey then
 		if fluidType == FLUID_NONE then
-			return true
+			return onSelf or toPosition.x == 0xFFFF
 		end
 		-- 7.72 `UseLiquidContainer`: the bottle is emptied first (`Change`), then the
 		-- liquid acts, then `Talk` says the sound. Mana and life fluid go through

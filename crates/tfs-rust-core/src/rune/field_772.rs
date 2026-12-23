@@ -4,6 +4,7 @@
 
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{Position, WorldType};
+use tfs_rust_content::spell_rule::{FieldKind, FieldRule};
 
 use crate::combat::disc_offsets;
 use crate::creature::MonsterFieldType;
@@ -16,51 +17,14 @@ use crate::login_out::creature_wire_id;
 use crate::return_value::ReturnValue;
 use crate::tile::MapStackEntry;
 
-/// `FIELD_TYPE_*` a rune lays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RuneField {
-    Fire,
-    Poison,
-    Energy,
-    MagicWall,
-}
-
 /// `GetSpecialObject(MAGICFIELD_MAGICWALL)`.
 const ITEM_MAGICWALL: u16 = 2128;
 /// `ANIMATION_FIRE` / `ANIMATION_ENERGY` (`enums.hh:14-15`).
 const ANIMATION_FIRE: u8 = 4;
 const ANIMATION_ENERGY: u8 = 5;
 
-/// What a field/wall/bomb rune does in its `UseMagicItem` arm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FieldRune {
-    /// `CreateField(Actor, Dest, 0, 0, Type)`.
-    Single(RuneField),
-    /// `CreateFieldWall(Actor, Dest, 0, 0, Type, Width)`.
-    Wall(RuneField, i32),
-    /// `MassCreateField(Actor, Dest, 0, 0, Type, Radius)`.
-    Mass(RuneField, usize),
-}
-
-/// The field runes' arms (`magic.cc:4208-4320`): spells 17, 25-28, 32, 33, 55, 86, 91.
-pub(crate) fn field_rune(rune_id: ItemTypeId) -> Option<FieldRune> {
-    Some(match rune_id {
-        ItemTypeId(3192) => FieldRune::Mass(RuneField::Fire, 2),
-        ItemTypeId(3188) => FieldRune::Single(RuneField::Fire),
-        ItemTypeId(3172) => FieldRune::Single(RuneField::Poison),
-        ItemTypeId(3164) => FieldRune::Single(RuneField::Energy),
-        ItemTypeId(3190) => FieldRune::Wall(RuneField::Fire, 2),
-        ItemTypeId(3176) => FieldRune::Wall(RuneField::Poison, 2),
-        ItemTypeId(3166) => FieldRune::Wall(RuneField::Energy, 3),
-        ItemTypeId(3149) => FieldRune::Mass(RuneField::Energy, 2),
-        ItemTypeId(3180) => FieldRune::Single(RuneField::MagicWall),
-        ItemTypeId(3173) => FieldRune::Mass(RuneField::Poison, 2),
-        _ => return None,
-    })
-}
-
-fn animation(field: RuneField) -> u8 {
-    if field == RuneField::Fire {
+fn animation(field: FieldKind) -> u8 {
+    if field == FieldKind::Fire {
         ANIMATION_FIRE
     } else {
         ANIMATION_ENERGY
@@ -145,12 +109,12 @@ impl GameWorld {
     }
 
     /// `CreateField(x, y, z, FieldType, Owner, Peaceful)` (`magic.cc:984`).
-    fn create_field_772(&mut self, cid: CreatureId, pos: Position, field: RuneField) {
+    fn create_field_772(&mut self, cid: CreatureId, pos: Position, field: FieldKind) {
         let kind = match field {
-            RuneField::Fire => MonsterFieldType::Fire,
-            RuneField::Poison => MonsterFieldType::Poison,
-            RuneField::Energy => MonsterFieldType::Energy,
-            RuneField::MagicWall => {
+            FieldKind::Fire => MonsterFieldType::Fire,
+            FieldKind::Poison => MonsterFieldType::Poison,
+            FieldKind::Energy => MonsterFieldType::Energy,
+            FieldKind::MagicWall => {
                 if !self.field_possible_772(pos, true) {
                     return;
                 }
@@ -186,8 +150,8 @@ impl GameWorld {
 
     /// The `BlockLogout(60, true)` at the end of each field spell for fire, poison and
     /// energy (`magic.cc:1091`, `:1180`, `:1308`).
-    fn rune_field_block_logout(&mut self, cid: CreatureId, field: RuneField) {
-        if field != RuneField::MagicWall && self.creatures.player(cid).is_some() {
+    fn rune_field_block_logout(&mut self, cid: CreatureId, field: FieldKind) {
+        if field != FieldKind::MagicWall && self.creatures.player(cid).is_some() {
             self.player_block_logout_infight(cid, true);
         }
     }
@@ -196,7 +160,7 @@ impl GameWorld {
     pub(crate) fn cast_field_rune_772(
         &mut self,
         cid: CreatureId,
-        rune: FieldRune,
+        rune: FieldRule,
         dest: Position,
     ) -> Result<(), ReturnValue> {
         let Some(actor) = self.creatures.get(cid).map(|k| k.position()) else {
@@ -206,9 +170,9 @@ impl GameWorld {
             return Err(ReturnValue::NotPossible);
         }
         match rune {
-            FieldRune::Single(field) => {
+            FieldRule::Single(field) => {
                 // `CreateField(Actor, Target, ...)` (`magic.cc:1056`).
-                if !self.field_possible_772(dest, field == RuneField::MagicWall) {
+                if !self.field_possible_772(dest, field == FieldKind::MagicWall) {
                     return Err(ReturnValue::NotEnoughRoom);
                 }
                 self.rune_field_checks(cid, actor, dest)?;
@@ -216,7 +180,7 @@ impl GameWorld {
                 self.create_field_772(cid, dest, field);
                 self.rune_field_block_logout(cid, field);
             }
-            FieldRune::Mass(field, radius) => {
+            FieldRule::Mass(field, radius) => {
                 // `MassCreateField` (`magic.cc:1124`).
                 self.rune_field_checks(cid, actor, dest)?;
                 if actor != dest {
@@ -233,7 +197,7 @@ impl GameWorld {
                 }
                 self.rune_field_block_logout(cid, field);
             }
-            FieldRune::Wall(field, width) => {
+            FieldRule::Wall(field, width) => {
                 // `CreateFieldWall` (`magic.cc:1187`).
                 self.rune_field_checks(cid, actor, dest)?;
                 if actor != dest {

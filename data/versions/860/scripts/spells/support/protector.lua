@@ -1,11 +1,10 @@
 -- Protector (8.60). TibiaWiki "Protector" rev 264550 (2009-10-10): 200 mana, level 55, premium, knights.
 -- Shielding to 220% for 10 seconds; no attacks and no spells meanwhile. Cannot be active together
--- with Blood Rage. Cast natively (tfs-rust-core spell/buff_840.rs).
+-- with Blood Rage.
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("stance", { slot = "knight", seconds = 10, shielding = 120, noAttack = true, noSpells = true })
 
 spell:isSelfTarget(true)
 spell:name("Protector")

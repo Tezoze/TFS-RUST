@@ -22,8 +22,13 @@ const HOME_TEMPLE: Position = Position {
 /// Kill a level-6 knight with 1500 experience (the level 6 threshold), so the 10%
 /// death loss leaves level 5, and return the queued death save.
 fn die_and_take_death_save(level: i32, experience: u64) -> Arc<PlayerSaveData> {
+    die_with_reset_level(5, level, experience)
+}
+
+fn die_with_reset_level(reset: i32, level: i32, experience: u64) -> Arc<PlayerSaveData> {
     let _rt = test_runtime().enter();
     let mut world: GameWorld = minimal_world();
+    world.mechanics.profile.death_reset_level = reset;
     let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
     world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
         tx,
@@ -66,6 +71,13 @@ fn die_and_take_death_save(level: i32, experience: u64) -> Arc<PlayerSaveData> {
     let mut players = std::mem::take(&mut jobs[0].players);
     assert_eq!(players.len(), 1);
     players.remove(0)
+}
+
+/// `death.resetLevel = 0` in the formula file.
+#[test]
+fn without_a_reset_level_nobody_starts_over() {
+    let save = die_with_reset_level(0, 6, 1500);
+    assert_eq!((save.player.vocation, save.player.level), (4, 5));
 }
 
 /// crplayer.cc:253-288 — a vocation player who dies to level 5 is saved as a fresh

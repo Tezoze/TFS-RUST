@@ -11,9 +11,8 @@ data/versions/860/scripts/weapons/wands.lua 8.60 wands, replaces the base file o
 data/versions/860/removed.txt               base files 8.60 does not have
 ```
 
-An operator's own content goes in own folders on top of these (`config.lua` `dataLayers`), not in
-`data/`: see [OWN_CONTENT.md](../OWN_CONTENT.md). Item, action, unique and storage ids 50000-59999
-are theirs; do not use them here.
+How to change this data for your own server is in [OWN_CONTENT.md](../OWN_CONTENT.md). Item, action,
+unique and storage ids 50000-59999 are the operator's; do not use them in shipped files.
 
 ## Chains
 
@@ -98,18 +97,17 @@ a value of the layer below or is not laid out as the tool writes it.
 | Talkactions | `scripts/talkactions` (recursive) |
 | Event scripts | `scripts/eventcallbacks`, `scripts/globalevents`, `scripts/creaturescripts` |
 | Lua libraries | `lib/core`, `scripts/lib`, `scripts/*.lua` |
-| Raids | `raids/raids.xml`, merged by raid name, and the raid files |
+| Raids | `raids/raids.xml` (a version's own list replaces the whole list) and the raid files |
 | Map | the file and what lies beside it: spawns, houses, travel, prices |
-| Single files (`DataPaths::file`) | `defs/{vocations,groups,doors,tools,tiles,scarab_tiles}.lua`, `XML/{outfits,mounts,quests}.xml` |
+| Single files (`DataPaths::file`) | `defs/{vocations,groups,doors,tools,foods,tiles,scarab_tiles}.lua`, `XML/{outfits,mounts,quests}.xml` |
 
 The Lua loaders ask `LuaRuntime::files_in`, which merges the overlays when the folder is
 inside the data folder given to `LuaRuntime::set_data_paths` (the server does that at
 boot). A staging copy elsewhere (NPC reload) gets the base listing only. Monsters load
 through `MonsterDatabase::load_paths`.
 
-Shipped event scripts also need an entry in the allowlist of
-`crates/tfs-rust-lua/src/scripts_interface.rs`. The spells and floor teleports compiled to Rust
-(`spell_combat_compile.rs`, `aid_move_compile.rs`) are read through the same overlays.
+Spells with a `Combat` and floor teleports written as the shipped ones are run without Lua
+(`spell_combat_compile.rs`, `aid_move_compile.rs`); they are read through the same overlays.
 
 ## 8.0 overlay today
 

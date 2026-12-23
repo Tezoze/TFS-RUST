@@ -6,26 +6,16 @@
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::{Position, WorldType};
+use tfs_rust_content::spell_rule::ParalyzeRule;
+use tfs_rust_content::spells::RuneSpellDef;
 
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::{CreatureKind, creature_immune_paralyze, speed_mdact};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::player::active_vocation::effective_vocation_id;
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
-pub(crate) const PARALYZE: ItemTypeId = ItemTypeId(3165);
-pub(crate) const CONVINCE: ItemTypeId = ItemTypeId(3177);
-pub(crate) const ANIMATE_DEAD: ItemTypeId = ItemTypeId(3203);
-pub(crate) const DESINTEGRATE: ItemTypeId = ItemTypeId(3197);
-/// Spell 54, the same words in every version. Using the rune costs what the spell costs.
-const PARALYZE_WORDS: &str = "ad,ana, ani";
-/// `SpellList[54]`: Mana 1400, SoulPoints 3 (`magic.cc:4867-4875`), for a data pack that does
-/// not have the spell.
-const PARALYZE_COST_772: (i32, i32) = (1400, 3);
-/// `PROFESSION_DRUID`.
-const VOCATION_DRUID: i32 = 2;
 const EFFECT_POFF: u8 = 3;
 const EFFECT_BONE_HIT: u8 = 10;
 const EFFECT_MAGIC_BLUE: u8 = 13;
@@ -61,21 +51,18 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Spell 54: `NOCREATURE` without a target, `NOTUSABLE` unless a druid, then
-    /// `MagicGoStrength(Actor, Target, Mana, SoulPoints, -101, 1)` with the two costs of
-    /// `SpellList[54]`: 1400 and 3, in 7.4 900 and 0 (docs/740.md). Paralyze does not check
-    /// secure mode: `MagicGoStrength` has no `CheckAffectedPlayers`.
+    /// Spell 54: `NOCREATURE` without a target, `NOTUSABLE` unless of the rune's vocations, then
+    /// `MagicGoStrength(Actor, Target, Mana, SoulPoints, -101, 1)`. Paralyze does not check secure
+    /// mode: `MagicGoStrength` has no `CheckAffectedPlayers`.
     pub(crate) fn rune_paralyze(
         &mut self,
         cid: CreatureId,
+        rune: &RuneSpellDef,
+        rule: &ParalyzeRule,
         target: Option<CreatureId>,
     ) -> Result<(), ReturnValue> {
         let target = target.ok_or(ReturnValue::CanOnlyUseThisRuneOnCreatures)?;
-        let vocation = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => effective_vocation_id(&self.vocations, p.vocation_id),
-            _ => 0,
-        };
-        if vocation != VOCATION_DRUID {
+        if !rune.vocations.is_empty() && !self.has_vocation(cid, &rune.vocations) {
             return Err(ReturnValue::CannotUseThisObject);
         }
         if self
@@ -91,13 +78,10 @@ impl GameWorld {
         {
             return Err(ReturnValue::YouMayNotAttackThisPlayer);
         }
-        let (mana, soul) = self
-            .spells
-            .get_instant_by_words(PARALYZE_WORDS)
-            .map_or(PARALYZE_COST_772, |s| (s.mana as i32, s.soul as i32));
-        self.rune_check_mana_cost(cid, mana, soul, 1000)?;
+        self.rune_check_mana_cost(cid, rune.mana as i32, rule.soul, 1000)?;
 
         // `SetMDAct(-Act - 20)` then `SetTimer(SKILL_GO_STRENGTH, 1, 10, 10, -1)`.
+        let timer = crate::skill_timer::speed_timer(rule.seconds);
         let go_act = self
             .creatures
             .get(target)
@@ -107,11 +91,11 @@ impl GameWorld {
             sub_id: 0,
             ctype: ConditionType::Paralyze,
             data: ConditionData::Speed {
-                flat_delta: speed_mdact(go_act, -101),
+                flat_delta: speed_mdact(go_act, -rule.speed),
             },
-            timer_rounds_left: Some(1),
-            skill_count: 10,
-            skill_max_count: 10,
+            timer_rounds_left: Some(timer.cycle),
+            skill_count: timer.count,
+            skill_max_count: timer.max_count,
             non_lethal: false,
             full_player_damage: false,
         };
@@ -149,6 +133,7 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
         target: Option<CreatureId>,
+        max_summons: u32,
     ) -> Result<(), ReturnValue> {
         let target = target.ok_or(ReturnValue::CanOnlyUseThisRuneOnCreatures)?;
         let race = match self.creatures.get(target) {
@@ -160,7 +145,7 @@ impl GameWorld {
             .creatures
             .get(cid)
             .map_or(0, |k| k.base().summoned_creatures);
-        if actor_is_player && summoned >= 2 {
+        if actor_is_player && summoned as u32 >= max_summons {
             return Err(ReturnValue::CannotControlMoreCreatures);
         }
         if self.settings.pvp.world_type == WorldType::NoPvp
@@ -253,11 +238,12 @@ impl GameWorld {
     }
 
     /// `RaiseDead(Actor, Dest, 0, 0)` (`magic.cc:1971`): a non-human corpse next to the
-    /// actor becomes a skeleton that serves it.
+    /// actor becomes a monster (7.72: a skeleton) that serves it.
     pub(crate) fn rune_raise_dead(
         &mut self,
         cid: CreatureId,
         dest: Position,
+        monster: &str,
     ) -> Result<(), ReturnValue> {
         self.rune_next_to_actor(cid, dest)?;
         let corpse = self.rune_field_items(dest).into_iter().find(|id| {
@@ -282,7 +268,7 @@ impl GameWorld {
         // `CreateMonster(33, x, y, z, 0, Actor->ID, true)`: its own `SearchFreeField(2)`.
         let place_at = self.search_free_field(field, 2).unwrap_or(field);
         let master_is_player = self.creatures.player(cid).is_some();
-        let _ = self.monster_create_summon_at(cid, master_is_player, "skeleton", true, place_at);
+        let _ = self.monster_create_summon_at(cid, master_is_player, monster, true, place_at);
         Ok(())
     }
 
@@ -323,43 +309,41 @@ mod tests {
         TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world, ensure_walkable_tile, insert_monster,
         insert_player, test_player,
     };
-    use tfs_rust_common::{DataPaths, MechanicsVersion, ProtocolVersion};
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+    use tfs_rust_content::spell_rule::SpellRule;
 
     /// Using the rune costs what the version's Paralyze spell costs, whatever its name.
     #[test]
     fn using_a_paralyze_rune_costs_the_spell_cost() {
-        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
         for (version, mana, soul) in [
             (MechanicsVersion::V740, 900, 0),
             (ProtocolVersion::V772.into(), 1400, 3),
             (ProtocolVersion::V860.into(), 1400, 3),
         ] {
-            let mut runtime = tfs_rust_lua::LuaRuntime::new().expect("runtime");
-            runtime
-                .set_data_paths(DataPaths::for_version(data.as_path(), version))
-                .expect("data paths");
             let mut world = beat_driven_test_world();
-            world.spells = std::sync::Arc::new(runtime.load_spell_scripts(&data).expect("spells"));
-            let path = data.join("defs/vocations.lua");
-            world.vocations = std::sync::Arc::new(
-                tfs_rust_content::vocations::VocationRegistry::load(&path).expect("vocations"),
-            );
+            crate::test_pack::load_spells(&mut world, version);
+            let spells = world.spells.clone();
+            let rune = spells.get_rune(3165).expect("rune");
+            let Some(SpellRule::Paralyze(rule)) = &rune.rule else {
+                panic!("{:?}", rune.rule);
+            };
             let pos = Position::new(100, 100, 7);
             let target_pos = Position::new(101, 100, 7);
             ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
             ensure_walkable_tile(&mut world.map, target_pos, TEST_SYNTHETIC_GROUND_WP);
             let mut druid = test_player("Druid", pos);
-            druid.vocation_id = VOCATION_DRUID;
+            druid.vocation_id = 2;
             druid.mana = mana - 1;
             druid.max_mana = 2000;
             druid.economy.soul = soul;
             let cid = insert_player(&mut world, druid);
             let target = insert_monster(&mut world, "Rat", target_pos, 200);
 
-            let refused = world.rune_paralyze(cid, Some(target));
+            let refused = world.rune_paralyze(cid, rune, rule, Some(target));
             assert_eq!(refused, Err(ReturnValue::NotEnoughMana), "{version}");
             world.creatures.player_mut(cid).expect("druid").mana = mana;
-            assert_eq!(world.rune_paralyze(cid, Some(target)), Ok(()), "{version}");
+            let used = world.rune_paralyze(cid, rune, rule, Some(target));
+            assert_eq!(used, Ok(()), "{version}");
             let p = world.creatures.player(cid).expect("druid");
             assert_eq!((p.mana, p.economy.soul), (0, 0), "{version}");
         }

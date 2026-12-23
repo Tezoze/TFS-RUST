@@ -11,6 +11,7 @@ spell:isAggressive(false)
 spell:name("Ultimate Healing Rune")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ad,ura, vita")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3160, 1)

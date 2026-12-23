@@ -7,6 +7,7 @@ spell:isAggressive(false)
 spell:name("Energy Field")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ad,evo, grav, vis")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3164, 3)
@@ -15,24 +16,10 @@ end
 spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_ENERGYDAMAGE)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_ENERGY)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setParameter(COMBAT_PARAM_CREATEITEM, ITEM_ENERGYFIELD_PVP)
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local tile = Tile(variant.pos)
-	if tile then
-		if tile:hasProperty(CONST_PROP_BLOCKSOLID) then
-			creature:sendCancelMessage(RETURNVALUE_NOTENOUGHROOM)
-			return false
-		end
-	end
-	return combat:execute(creature, variant)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("field", { field = "energy" })
 
 rune:runeMagicLevel(3)
 rune:runeId(3164)

@@ -10,6 +10,7 @@ end
 spell:soul(3)
 spell:name("Great Fireball")
 spell:words("ad,ori, mas, flam")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(30)
 spell:mana(530)
 spell:isAggressive(false)

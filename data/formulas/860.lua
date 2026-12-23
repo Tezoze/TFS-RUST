@@ -6,8 +6,8 @@
 --   * To change a number that is not listed, copy its key from 800.lua into the same table here.
 --   * Change a number and restart the server. Nothing else needs editing.
 --   * A key or value the server does not know is ignored, with a warning in the start log.
---   * Which features 8.60 has (spells, rules, client behaviour) follows the client version and
---     cannot be switched here. See docs/860/README.md.
+--   * What the client can show follows the client version and cannot be switched here. See
+--     docs/860/README.md.
 
 formulas = {
   base = 800, -- the file this one builds on
@@ -24,14 +24,6 @@ formulas = {
 
     -- 8.1 moved healing spells and runes to the same formula.
     heal = { mode = "additive", levelDiv = 5 },
-
-    -- Heal Friend (exura sio), 8.1:
-    --   healing = level / 5 + magicLevel * x, with x random between magicMin and magicMax
-    -- Set healFriend = false to go back to the 7.72 roll.
-    healFriend = { magicMin = 10, magicMax = 14 },
-
-    -- Berserk (exori) costs 115 mana in 8.60, down from 120 in 8.0.
-    berserk = { mana = 115 },
   },
 
   ----------------------------------------------------------------------------------------------
@@ -92,4 +84,7 @@ rules = {
     blackSkullDays = 45, -- 8.5: how long a black skull lasts; 0 = no black skulls
     optionalPvpWalkThroughMs = 1000, -- 8.53: a second step within this time walks through a character
   },
+
+  -- 772.lua explains these.
+  game = { spellGroups = true, equipmentRequirements = true, lootMessage = true },
 }

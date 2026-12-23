@@ -169,8 +169,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    // Before the database is touched: a wrong layer must not get as far as the migrations.
-    let data_paths = data_paths_from_config(config.as_ref(), mechanics_version)?;
+    let data_paths = data_paths(mechanics_version);
 
     // `_database_lock`: held until the last save is written, at the end of this function.
     let (db, save_db, analytics_db, _database_lock) =
@@ -228,9 +227,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         weapon_registry,
         spell_registry,
         npc_database,
-        own_scripts,
+        script_files,
     } = boot_lua(&config, &data_paths, &mut items_db, travel)?;
-    let mechanics = crate::formulas::load_mechanics_in(&data_paths);
+    let mechanics = crate::formulas::load_mechanics(data_paths.root(), mechanics_version);
     debug!(profile = ?mechanics.profile, hooks = ?mechanics.hooks, "mechanics profile");
     // Phase 7: both eras run on the single unified beat loop (`run_game_loop`).
     // The 1098 reactive loop (`run_game_loop_1098`) + `walk_wake_tx`/`sleep_until` walk
@@ -264,7 +263,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.scheduler = Some(scheduler.clone());
     (world.stepping_tiles, world.door_ids, world.tool_ids) = load_tables(&data_paths);
     {
-        let compiled = tfs_rust_lua::compile_aid_move_handlers_in(&data_paths, &own_scripts);
+        let compiled = tfs_rust_lua::compile_aid_move_handlers_in(&data_paths, &script_files);
         let native_count = compiled.len();
         world.aid_move_handlers = crate::aid_move_events::NativeAidMoveRegistry::from_compiled(
             compiled,
@@ -289,7 +288,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.weapons = Arc::new(weapon_registry);
     world.spells = Arc::new(spell_registry);
     {
-        let compiled = tfs_rust_lua::compile_native_spell_combats_in(&data_paths, &own_scripts);
+        let compiled = tfs_rust_lua::compile_native_spell_combats_in(&data_paths, &script_files);
         let native_spell_count = compiled.len();
         world.native_spell_combats =
             crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(compiled);
@@ -305,7 +304,6 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
             "native spell combat registry"
         );
     }
-    world.own_scripts = own_scripts;
     world.raids = crate::raid_waves::RaidScheduler::from_catalog(raid_catalog);
     world.schedule_interval_raids_at_boot();
 
@@ -733,26 +731,15 @@ fn start_analytics(
     (analytics, Some(writer))
 }
 
-/// The data folder with its version overlays and the operator's own folders, mistakes in them
-/// logged.
-pub(crate) fn data_paths_from_config(
-    config: &ConfigManager,
-    version: tfs_rust_common::MechanicsVersion,
-) -> anyhow::Result<DataPaths> {
+/// The data folder with its version overlays, mistakes in them logged.
+pub(crate) fn data_paths(version: tfs_rust_common::MechanicsVersion) -> DataPaths {
     let root = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
-    let own = config
-        .data_layers()
-        .map_err(|e| anyhow::anyhow!("config: {e}"))?;
-    let paths = DataPaths::for_version(root, version).with_own_layers(own);
+    let paths = DataPaths::for_version(root, version);
     info!(root = %paths.root().display(), overlays = ?paths.overlays(), "data folder");
-    for own in paths.own_layers() {
-        let own = own.canonicalize().unwrap_or_else(|_| own.clone());
-        info!(folder = %own.display(), "own folder on top");
-    }
     for problem in paths.problems() {
         tracing::warn!("{problem}");
     }
-    Ok(paths)
+    paths
 }
 
 /// Resolve the OTBM path under the data dir (`TFS_MAP_OTBM` or `config.lua` `mapName`) and
@@ -782,10 +769,9 @@ pub(crate) fn resolve_map_relative_path(
         anyhow::bail!(
             "map not found: {}\n\
              Set config.lua mapName (e.g. mapName = \"forgotten\" → data/world/forgotten.otbm) \
-             or TFS_MAP_OTBM under TFS_DATA_DIR. Data folder {}, own folders {:?}, cwd {}.",
+             or TFS_MAP_OTBM under TFS_DATA_DIR. Data folder {}, cwd {}.",
             map_file.display(),
             data_paths.root().display(),
-            data_paths.own_layers(),
             cwd.display()
         );
     }
@@ -834,8 +820,8 @@ pub(crate) struct LuaBoot {
     weapon_registry: tfs_rust_content::weapons::WeaponRegistry,
     pub(crate) spell_registry: tfs_rust_content::spells::SpellRegistry,
     pub(crate) npc_database: tfs_rust_content::npcs::NpcDatabase,
-    /// What scripts of the operator's own folders registered: no native version runs for it.
-    pub(crate) own_scripts: tfs_rust_lua::OwnScripts,
+    /// The file each spell and step script came from.
+    pub(crate) script_files: tfs_rust_lua::ScriptFiles,
 }
 
 /// Start the Lua VM and load the data pack (libs, talkactions, actions, movements, weapons,
@@ -848,13 +834,13 @@ pub(crate) fn boot_lua(
 ) -> anyhow::Result<LuaBoot> {
     let data_path = data_paths.root();
     let mechanics_version = data_paths.version();
-    let (events, chat_channels, weapon_registry, spell_registry, npc_database, own_scripts): (
+    let (events, chat_channels, weapon_registry, spell_registry, npc_database, script_files): (
         Box<dyn crate::event_dispatcher::EventDispatcher>,
         Vec<tfs_rust_lua::ChatChannelDef>,
         tfs_rust_content::weapons::WeaponRegistry,
         tfs_rust_content::spells::SpellRegistry,
         tfs_rust_content::npcs::NpcDatabase,
-        tfs_rust_lua::OwnScripts,
+        tfs_rust_lua::ScriptFiles,
     ) = match LuaRuntime::new() {
         Ok(mut lua_runtime) => {
             // VM hardening pillar 4 — override the default Lua memory limit
@@ -964,7 +950,7 @@ pub(crate) fn boot_lua(
                 tracing::error!("Native data/lib registration failed: {e}");
                 anyhow::bail!("native data/lib registration failed: {e}");
             }
-            // Scripts-interface: allowlisted EventCallback + CreatureEvent revscripts.
+            // Scripts-interface: EventCallback + CreatureEvent revscripts.
             // After lib load (`event_callbacks.lua` replaced the stubs) and before
             // content loaders. `load_spell_scripts` also calls `load_data_lib`; that
             // second call is a no-op so it cannot `EventCallback:clear()` this bus.
@@ -978,7 +964,7 @@ pub(crate) fn boot_lua(
             if let Err(e) = load_scripts_interface(&lua_runtime, data_path) {
                 tracing::error!(
                     "Scripts-interface load failed: {e}. \
-                     Aborting startup — fix the allowlisted pack files before continuing."
+                     Aborting startup — fix the scripts before continuing."
                 );
                 anyhow::bail!("scripts-interface load failed: {e}");
             }
@@ -1066,7 +1052,7 @@ pub(crate) fn boot_lua(
             };
 
             tracing::info!(move_events = move_events.len(), "Lua move events loaded");
-            let own_scripts = lua_runtime.own_scripts();
+            let script_files = lua_runtime.script_files();
             let mut dispatcher = Box::new(LuaEventDispatcher::new(lua_runtime, move_events));
             // CH-6: Inject talkaction registry into the dispatcher.
             // Must be done after `LuaEventDispatcher::new` since the
@@ -1087,7 +1073,7 @@ pub(crate) fn boot_lua(
                 weapon_registry,
                 spell_registry,
                 npc_database,
-                own_scripts,
+                script_files,
             )
         }
         Err(e) => {
@@ -1098,7 +1084,7 @@ pub(crate) fn boot_lua(
                 tfs_rust_content::weapons::WeaponRegistry::default(),
                 tfs_rust_content::spells::SpellRegistry::default(),
                 tfs_rust_content::npcs::NpcDatabase::new(),
-                tfs_rust_lua::OwnScripts::default(),
+                tfs_rust_lua::ScriptFiles::default(),
             )
         }
     };
@@ -1108,7 +1094,7 @@ pub(crate) fn boot_lua(
         weapon_registry,
         spell_registry,
         npc_database,
-        own_scripts,
+        script_files,
     })
 }
 

@@ -1,11 +1,10 @@
 -- Swift Foot (8.60). TibiaWiki "Swift Foot" rev 277916 (2010-01-19): 400 mana, level 55, premium, paladins.
 -- Speed +80% for 10 seconds; no attacks and no attack spells meanwhile. Cannot be active together with
--- Sharpshooter. Cast natively (tfs-rust-core spell/buff_840.rs).
+-- Sharpshooter.
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("stance", { slot = "paladin", seconds = 10, speed = 80, noAttack = true })
 
 spell:isSelfTarget(true)
 spell:name("Swift Foot")

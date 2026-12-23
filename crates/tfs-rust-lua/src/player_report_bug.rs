@@ -1,6 +1,6 @@
 //! Dispatch `EventCallback(EVENT_CALLBACK_ONREPORTBUG)`.
 //!
-//! Pack: TFS `Events::eventPlayerOnReportBug` (`events.cpp`) via allowlisted
+//! Pack: TFS `Events::eventPlayerOnReportBug` (`events.cpp`) via
 //! `data/scripts/eventcallbacks/player/default_onReportBug.lua`.
 //! Wire: `GamePacket::BugReport` (previously discarded).
 
@@ -47,7 +47,7 @@ mod tests {
     }
 
     #[test]
-    fn report_bug_runs_when_allowlisted() {
+    fn report_bug_runs() {
         let data_root = workspace_data_root();
         if !data_root.join("scripts/lib/event_callbacks.lua").exists() {
             eprintln!("data pack not present — skipping");

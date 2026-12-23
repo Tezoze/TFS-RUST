@@ -42,6 +42,7 @@
 ---@class TfsFormulasDeath
 ---@field lossPercent? TfsFormulasDeathLossPercent
 ---@field model? "flat"|"curve"
+---@field resetLevel? number
 
 ---@class TfsFormulasExperienceShared
 ---@field bonusAboveExp? number
@@ -68,7 +69,6 @@
 
 ---@class TfsFormulasMagicBerserk
 ---@field levelDiv? number
----@field mana? number
 ---@field maxBase? number
 ---@field maxMult? number
 ---@field minBase? number
@@ -83,10 +83,6 @@
 ---@field magicMult? number
 ---@field mode? "additive"|"scale"
 
----@class TfsFormulasMagicHealFriend
----@field magicMax? number
----@field magicMin? number
-
 ---@class TfsFormulasMagicSpell
 ---@field levelAddDiv? number
 ---@field levelDiv? number
@@ -98,7 +94,6 @@
 ---@class TfsFormulasMagic
 ---@field berserk? TfsFormulasMagicBerserk
 ---@field heal? TfsFormulasMagicHeal
----@field healFriend? TfsFormulasMagicHealFriend|false
 ---@field spell? TfsFormulasMagicSpell
 
 ---@class TfsFormulasSpeedHasteOffsets
@@ -122,6 +117,14 @@ formulas = {}
 ---@class TfsRulesBank
 ---@field juniorLimit? number
 
+---@class TfsRulesGame
+---@field equipmentRequirements? boolean
+---@field fieldsHurtPlayersInFull? boolean
+---@field healingRunesPreferCaster? boolean
+---@field lootMessage? boolean
+---@field onlyTopItemMoves? boolean
+---@field spellGroups? boolean
+
 ---@class TfsRulesPvp
 ---@field blackSkullDays? number
 ---@field lootProtectionMs? number
@@ -134,6 +137,7 @@ formulas = {}
 
 ---@class TfsRules
 ---@field bank? TfsRulesBank
+---@field game? TfsRulesGame
 ---@field pvp? TfsRulesPvp
 ---@field shop? TfsRulesShop
 rules = {}

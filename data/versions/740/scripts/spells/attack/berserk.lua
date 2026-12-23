@@ -19,7 +19,7 @@ function spell.onCastSpell(creature, variant)
 	return combat:execute(creature, variant)
 end
 
-spell:manaPercent(80)
+spell:manaPerLevel(4)
 spell:magicLevel(5)
 spell:isAggressive(true)
 spell:isPremium(true)

@@ -7,6 +7,7 @@ spell:isAggressive(false)
 spell:name("Convince Creature")
 spell:vocation("Druid", "Elder Druid")
 spell:words("ad,eta, sio")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3177, 1)
@@ -17,43 +18,8 @@ spell:register()
 
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local target = Creature(variant:getNumber())
-	if not target or not target:isMonster() then
-		creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
-		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-		return false
-	end
-
-	local monsterType = target:getType()
-	if not creature:hasFlag(PlayerFlag_CanConvinceAll) then
-		if not monsterType:isConvinceable() then
-			creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
-			creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-			return false
-		end
-
-		if #creature:getSummons() >= 2 then
-			creature:sendCancelMessage("You cannot control more creatures.")
-			creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-			return false
-		end
-	end
-
-	local manaCost = target:getType():getManaCost()
-	if creature:getMana() < manaCost and not creature:hasFlag(PlayerFlag_HasInfiniteMana) then
-		creature:sendCancelMessage(RETURNVALUE_NOTENOUGHMANA)
-		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-		return false
-	end
-
-	creature:addMana(-manaCost)
-	creature:addManaSpent(manaCost)
-	creature:addSummon(target)
-	creature:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
-	target:getPosition():sendMagicEffect(CONST_ME_HITAREA)
-	return true
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("convince", { maxSummons = 2 })
 
 rune:runeMagicLevel(5)
 rune:runeId(3177)

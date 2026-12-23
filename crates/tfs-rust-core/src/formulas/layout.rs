@@ -32,8 +32,6 @@ const SCHEMA: &[(&str, Kind)] = &[
     ("vocationDamageMultipliers", Kind::Bool),
     ("hasteOffsets.haste", Kind::Num),
     ("hasteOffsets.strongHaste", Kind::Num),
-    ("healFriend.magicMin", Kind::Num),
-    ("healFriend.magicMax", Kind::Num),
     ("fightModes.offensiveAtk", Kind::Num),
     ("fightModes.defensiveAtk", Kind::Num),
     ("fightModes.offensiveDef", Kind::Num),
@@ -51,7 +49,6 @@ const SCHEMA: &[(&str, Kind)] = &[
     ("heal.magicBase", Kind::Num),
     ("heal.levelAddDiv", Kind::Num),
     ("berserk.mode", Kind::Enum(&["classic", "weapon"])),
-    ("berserk.mana", Kind::Num),
     ("berserk.levelDiv", Kind::Num),
     ("berserk.minMult", Kind::Num),
     ("berserk.minBase", Kind::Num),
@@ -67,6 +64,7 @@ const SCHEMA: &[(&str, Kind)] = &[
     ("attackTuning.distanceMinLevelDiv", Kind::Num),
     ("armorTuning.minArmorForRandom", Kind::Num),
     ("armorTuning.divisor", Kind::Num),
+    ("deathResetLevel", Kind::Num),
     ("deathLossPercent.base", Kind::Num),
     ("deathLossPercent.promoted", Kind::Num),
     ("deathLossPercent.perBlessing", Kind::Num),
@@ -89,13 +87,19 @@ const SCHEMA: &[(&str, Kind)] = &[
     ("pvp.moveAttackDelayMs", Kind::Num),
     ("pvp.blackSkullDays", Kind::Num),
     ("pvp.optionalPvpWalkThroughMs", Kind::Num),
+    ("game.healingRunesPreferCaster", Kind::Bool),
+    ("game.fieldsHurtPlayersInFull", Kind::Bool),
+    ("game.onlyTopItemMoves", Kind::Bool),
+    ("game.spellGroups", Kind::Bool),
+    ("game.equipmentRequirements", Kind::Bool),
+    ("game.lootMessage", Kind::Bool),
 ];
 
 /// Flat tables that may be `false` instead, to switch the rule off.
-const OFF_GROUPS: &[&str] = &["hasteOffsets", "healFriend"];
+const OFF_GROUPS: &[&str] = &["hasteOffsets"];
 
 /// Flat top-level keys that the `rules` table may hold instead.
-const RULES: &[&str] = &["bank", "shop", "pvp"];
+const RULES: &[&str] = &["bank", "shop", "pvp", "game"];
 
 /// Grouped path -> flat path. A path naming a table moves the whole table.
 const MOVES: &[(&str, &str)] = &[
@@ -109,12 +113,12 @@ const MOVES: &[(&str, &str)] = &[
     ("armor.divisor", "armorTuning.divisor"),
     ("magic.spell", "spell"),
     ("magic.heal", "heal"),
-    ("magic.healFriend", "healFriend"),
     ("magic.berserk", "berserk"),
     ("speed.player", "playerSpeed"),
     ("speed.hasteOffsets", "hasteOffsets"),
     ("death.model", "deathPenalty"),
     ("death.lossPercent", "deathLossPercent"),
+    ("death.resetLevel", "deathResetLevel"),
     ("experience.shared", "sharedExperience"),
     ("experience.stamina", "stamina"),
 ];
@@ -610,7 +614,7 @@ mod tests {
         let defs = emit_defs();
         for class in [
             "TfsFormulasCombatWeapon",
-            "TfsFormulasMagicHealFriend|false",
+            "TfsFormulasSpeedHasteOffsets|false",
             "TfsFormulasExperienceStaminaHappyHour",
             "TfsRulesBank",
             "TfsRulesPvp",
@@ -636,7 +640,7 @@ mod tests {
         lua.load(
             r#"formulas = {
                  armor = { mode = "full", minForRandom = 3 },
-                 magic = { healFriend = false },
+                 speed = { hasteOffsets = false },
                  death = { model = "curve" },
                  pvp = { blackSkullDays = 45 },
                }"#,
@@ -649,7 +653,7 @@ mod tests {
             .load(
                 r#"local f = formulas
                    return f.armor == "full" and f.armorTuning.minArmorForRandom == 3
-                     and f.healFriend == false and f.deathPenalty == "curve" and f.magic == nil
+                     and f.hasteOffsets == false and f.deathPenalty == "curve" and f.speed == nil
                      and f.pvp.blackSkullDays == 45"#,
             )
             .eval()

@@ -48,6 +48,7 @@ pub enum ToolUseKind {
     Rope,
     Shovel,
     Scythe,
+    FishingRod,
     Quest,
     CheckScarab,
 }

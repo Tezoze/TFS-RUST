@@ -1,26 +1,7 @@
 local spell = Spell(SPELL_INSTANT)
 
-function spell.onCastSpell(creature, variant)
-	local position = creature:getPosition()
-
-	local tile = Tile(position)
-	if not table.contains(ropeSpots, tile:getGround():getId()) then
-		creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
-		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-		return false
-	end
-
-	tile = Tile(position:moveUpstairs())
-	if not tile then
-		creature:sendCancelMessage(RETURNVALUE_NOTENOUGHROOM)
-		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-		return false
-	end
-
-	creature:getPosition():sendMagicEffect(CONST_ME_TELEPORT)
-	creature:teleportTo(position, false)
-	return true
-end
+-- The rules and their numbers: docs/SPELLS.md.
+spell:rule("magicRope")
 
 spell:isSelfTarget(true)
 spell:mana(20)

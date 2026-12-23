@@ -10,6 +10,7 @@ end
 spell:soul(1)
 spell:name("Light Magic Missile")
 spell:words("ad,ori, min, vis")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(15)
 spell:mana(120)
 spell:isAggressive(false)

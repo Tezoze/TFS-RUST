@@ -385,6 +385,7 @@ impl GameWorld {
                     // crplayer.cc:253-288 `~TPlayer` ResetCharacter rewrites the saved data.
                     let row = &data.player;
                     if crate::death::character_reset::character_reset_due(
+                        self.mechanics.profile.death_reset_level,
                         row.vocation,
                         row.level,
                         row.healthmax,

@@ -1839,7 +1839,9 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 CreatureKind::Player(p) => p.persist.as_ref(),
                 CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
-            .is_some_and(|b| crate::spell::learn::persist_knows_spell_name(&b.spells, name))
+            .is_some_and(|b| {
+                crate::spell::learn::persist_knows_spell_name(&self.spells, &b.spells, name)
+            })
     }
 
     fn list_instant_spells(&self) -> Vec<tfs_rust_common::ScriptInstantSpell> {

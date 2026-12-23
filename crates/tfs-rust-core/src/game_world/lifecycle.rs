@@ -730,6 +730,7 @@ impl GameWorld {
                     p.sex,
                     // `~TPlayer` (`crplayer.cc:253-259`): a reset character drops everything.
                     crate::death::character_reset::character_reset_due(
+                        self.mechanics.profile.death_reset_level,
                         p.vocation_id,
                         p.level,
                         p.base.max_health,

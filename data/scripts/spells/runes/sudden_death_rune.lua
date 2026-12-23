@@ -7,6 +7,7 @@ spell:isAggressive(false)
 spell:name("Sudden Death")
 spell:vocation("Sorcerer", "Master Sorcerer")
 spell:words("ad,ori, vita, vis")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3155, 1)
@@ -15,25 +16,10 @@ end
 spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
-combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_MORTAREA)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_DEATH)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setParameter(COMBAT_PARAM_BLOCKARMOR, true)
-combat:setParameter(COMBAT_PARAM_BLOCKSHIELD, false)
-
-function onGetFormulaValues(player, level, magicLevel)
-	return player:computeSpell(150, 20, 4.605, 28, 7.395, 46)
-end
-
-combat:setCallback(CALLBACK_PARAM_LEVELMAGICVALUE, "onGetFormulaValues")
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("damage", { damage = 150, variation = 20, type = COMBAT_PHYSICALDAMAGE, effect = CONST_ME_MORTAREA, shoot = CONST_ANI_DEATH })
 
 rune:runeMagicLevel(15)
 rune:runeId(3155)

@@ -10,6 +10,7 @@ use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::ConnId;
 use tfs_rust_common::Position;
+use tfs_rust_content::spell_rule::SpellRule;
 use tfs_rust_net::codec::{ContainerOpenWire, ItemTemplateArgs, TextWindowWire};
 use tfs_rust_net::outgoing_extra::send_close_container;
 
@@ -935,30 +936,7 @@ impl GameWorld {
         // Native house door gate before Lua (`actions.cpp` `internalUseItem` → `Door::canUse`).
         self.house_door_can_use_or_deny(cid, item_id)?;
 
-        let from = if is_map_tile {
-            pos
-        } else {
-            self.script_item_position(item_id).unwrap_or(pos)
-        };
-        let is_hotkey = crate::lua::scope::is_hotkey_use_position(pos);
-        let target = Some(item_id);
-        if crate::lua::scope::fire_own_use_action(
-            self, cid, item_id, from, target, None, from, is_hotkey,
-        ) {
-            return Ok(());
-        }
-
-        // 772 `UseFood` is a native moveuse arm (`moveuse.cc:1815-1848`): it runs before
-        // any action script and throws `FEDUP` into the use's `RESULT` catch.
-        if let Some(nutrition) = self
-            .items
-            .get(item_id)
-            .and_then(|i| crate::food_772::nutrition_772(i.item_type))
-        {
-            return self.use_food_772(cid, item_id, nutrition);
-        }
-
-        // Action `onUse` before the native container arm (`actions.cpp` `internalUseItem`).
+        // A script for this item goes first. What it returns false on is left to the rules below.
         let from = if is_map_tile {
             pos
         } else {
@@ -975,6 +953,15 @@ impl GameWorld {
             crate::lua::scope::is_hotkey_use_position(pos),
         ) {
             return Ok(());
+        }
+
+        // 772 `UseFood` (`moveuse.cc:1815-1848`) throws `FEDUP` into the use's `RESULT` catch.
+        if let Some(nutrition) = self
+            .items
+            .get(item_id)
+            .and_then(|i| self.tool_ids.foods.get(&i.item_type.get()).copied())
+        {
+            return self.use_food_772(cid, item_id, nutrition);
         }
 
         let item_type = self
@@ -1177,35 +1164,19 @@ impl GameWorld {
             .items
             .get(item_id)
             .map_or(ItemTypeId(0), |i| i.item_type);
-        if self.own_use_action_ex(cid, item_id, target, source_pos) {
-            return Ok(());
-        }
-        if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
-            return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
-        }
-
-        // Action use-with after rune miss (`actions.cpp` `useItemEx` → `executeUse`).
+        // Action `onUse` (`actions.cpp` `useItemEx` -> `executeUse`): a script for this item goes
+        // first. What it returns false on is left to the rules below.
         let from = self
             .script_item_position(item_id)
             .unwrap_or_else(|| Position::new(0, 0, 0));
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
-        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`) before any script; a key
-        // that does not match throws into the use's `RESULT` catch.
-        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
-            return result;
-        }
-        // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
-        if self.tool_multiuse_772(cid, item_id, target_item) {
-            return Ok(());
-        }
         let target_creature = if target_item.is_none() {
             self.resolve_creature_at_action_target(cid, target)
         } else {
             None
         };
-        self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)?;
         if crate::lua::scope::fire_on_use_action(
             self,
             cid,
@@ -1218,6 +1189,19 @@ impl GameWorld {
         ) {
             return Ok(());
         }
+        if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
+            return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
+        }
+        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`): a key that does not match throws
+        // into the use's `RESULT` catch.
+        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
+            return result;
+        }
+        // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`), for a tool whose script did
+        // not call them.
+        if self.tool_multiuse_772(cid, item_id, target_item) {
+            return Ok(());
+        }
 
         // No rule took the pair: `UseObjects` throws `NOTUSABLE` (`moveuse.c:1670`).
         // A container type marked usable by the item data still opens.
@@ -1228,37 +1212,7 @@ impl GameWorld {
         Err(ReturnValue::CannotUseThisObject)
     }
 
-    /// The operator's own action for a use-with, runes included. `false`: none, or not its case.
-    fn own_use_action_ex(
-        &mut self,
-        cid: CreatureId,
-        item_id: ItemId,
-        target: crate::creature::todo::ActionObjectRef,
-        source_pos: Position,
-    ) -> bool {
-        let from = self
-            .script_item_position(item_id)
-            .unwrap_or_else(|| Position::new(0, 0, 0));
-        let target_item =
-            self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
-        let target_creature = if target_item.is_none() {
-            self.resolve_creature_at_action_target(cid, target)
-        } else {
-            None
-        };
-        crate::lua::scope::fire_own_use_action(
-            self,
-            cid,
-            item_id,
-            from,
-            target_item,
-            target_creature,
-            target.pos,
-            crate::lua::scope::is_hotkey_use_position(source_pos),
-        )
-    }
-
-    /// Rune use-with → Lua `onCastSpell`.
+    /// Rune use-with → the rule its file names, else Lua `onCastSpell`.
     /// Pack: `RuneSpell::castSpell` / `playerCastRune` — `spells.cpp`.
     /// Corpus: `UseMagicItem` — `magic.cc:4059-4089` (target walk, `CheckRuneLevel`,
     /// `EarliestSpellTime`, aggressive PZ) then impact; no charge on pre-try fail.
@@ -1371,15 +1325,14 @@ impl GameWorld {
         ) {
             return Err(rv);
         }
-        // A rune script of the operator's own folder runs as written.
-        let own_script = self.own_scripts.has_rune(rune.rune_id);
         // NOCREATURE is thrown only after the pre-try gates (`magic.cc:4085-4107`).
         if rune.need_target && target_creature.is_none() {
-            if let Some(variation) =
-                crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
-                    .filter(|_| self.mechanics.profile.classic_damage_runes && !own_script)
+            // The arm of a single-target damage rune rolls `ComputeDamage` (`magic.cc:776`)
+            // before `Combat` finds there is no creature (`magic.cc:872`).
+            if let Some(SpellRule::Damage(damage)) = &rune.rule
+                && damage.radius.is_none()
             {
-                let _ = self.parity_random(-variation, variation);
+                let _ = self.parity_random(-damage.variation, damage.variation);
             }
             // `NOCREATURE` is thrown inside `UseMagicItem`'s own `try` (`magic.cc:4142`),
             // which answers with POFF and the result and returns: the use itself
@@ -1393,20 +1346,10 @@ impl GameWorld {
         } else {
             None
         };
-        let ok = if !own_script
-            && crate::rune::use_magic_item_772::is_native_rune(
-                ItemTypeId(rune.rune_id),
-                self.mechanics.profile.classic_damage_runes,
-            ) {
+        let ok = if let Some(rule) = &rune.rule {
             let dest_item =
                 self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
-            match self.cast_native_rune_772(
-                cid,
-                ItemTypeId(rune.rune_id),
-                target.pos,
-                dest_item,
-                target_creature,
-            ) {
+            match self.cast_rune_rule_772(cid, rune, rule, target.pos, dest_item, target_creature) {
                 Ok(()) => true,
                 Err(rv) => {
                     self.rune_use_failed(cid, rv);

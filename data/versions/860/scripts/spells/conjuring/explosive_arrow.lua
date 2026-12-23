@@ -7,6 +7,7 @@ end
 
 spell:soul(3)
 spell:name("Conjure Explosive Arrow")
+spell:id(49) -- the number NPCs teach it by
 spell:words("ex,evo, con, flam")
 spell:level(25)
 spell:mana(290)

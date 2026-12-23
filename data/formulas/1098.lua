@@ -4,8 +4,7 @@
 --   * Change a number here and restart the server. Nothing else needs editing.
 --   * A key you leave out keeps the server's built-in 10.98 value.
 --   * A key or value the server does not know is ignored, with a warning in the start log.
---   * Which features 10.98 has (spells, rules, client behaviour) follows the client version and
---     cannot be switched here.
+--   * What the client can show follows the client version and cannot be switched here.
 
 formulas = {
   ----------------------------------------------------------------------------------------------
@@ -72,15 +71,14 @@ formulas = {
     heal = { mode = "additive", levelDiv = 5, levelMult = 2, magicMult = 3 },
 
     -- Berserk (exori).
-    --   "classic": the 7.72 spell. Damage from magic level, times level / 25. Costs level * 4 mana.
-    --   "weapon":  the 8.0 rework. Costs a flat mana and hits for a random amount between
+    --   "classic": the 7.72 spell. Damage from magic level, times level / 25.
+    --   "weapon":  the 8.0 rework. Hits for a random amount between
     --                level / levelDiv + skill * attack * minMult + minBase   and
     --                level / levelDiv + skill * attack * maxMult + maxBase
     --              using the skill and attack of the weapon in hand.
     -- The damage numbers are a best guess; CipSoft never published them.
     berserk = {
       mode = "weapon",
-      mana = 115,
       levelDiv = 5,
       minMult = 0.03, minBase = 7,
       maxMult = 0.05, maxBase = 11,
@@ -107,6 +105,10 @@ formulas = {
     --   "curve": 10% up to level 24, then a smaller share the higher the level.
     -- Each blessing takes 8% off the curve.
     model = "curve",
+
+    -- A character with a vocation who dies down to this level starts over without one: level 1,
+    -- in Rookgaard, without their things. 0 = never.
+    resetLevel = 5,
   },
 
   ----------------------------------------------------------------------------------------------

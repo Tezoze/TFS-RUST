@@ -44,6 +44,10 @@ fn span() -> SourceSpan {
     }
 }
 
+fn listed_spell_nr(name: &str) -> i32 {
+    crate::spell::learn::spell_nr_for_name(&Default::default(), name).unwrap_or(0)
+}
+
 fn load_quentin_db() -> Option<Arc<NpcDatabase>> {
     let root =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/cipsoft-772/runtime/npc");
@@ -142,6 +146,7 @@ fn eval_ctx<'a>(
         inventory_count: inv,
         quest_value: quest,
         spell_known: sk,
+        spell_nr: &listed_spell_nr,
         spell_level: sl,
         rng,
         game_hour: 10,
@@ -1319,6 +1324,7 @@ fn custom_predicate_host_selects_rule() {
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
+        spell_nr: &listed_spell_nr,
         spell_level: &spell_l,
         rng: &mut rng,
         game_hour: 12,
@@ -1488,6 +1494,7 @@ fn custom_action_host_records_mutate() {
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
+        spell_nr: &listed_spell_nr,
         spell_level: &spell_l,
         rng: &mut rng,
         game_hour: 12,
@@ -2283,6 +2290,7 @@ fn format_time_pm() {
         inventory_count: &|_| 0,
         quest_value: &|_| -1,
         spell_known: &|_| 0,
+        spell_nr: &listed_spell_nr,
         spell_level: &|_| 0,
         rng: &mut |_, _| 0,
         game_hour: 13,

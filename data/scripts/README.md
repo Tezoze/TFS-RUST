@@ -2,9 +2,7 @@
 
 This tree is **not** stock TFS.
 
-- Monster loot is rolled **once, natively, at spawn**. Death only moves that inventory onto the corpse. `onSpawn` may mutate the living monster's items (rarity). Death must never generate loot.
-- Script-registry XML (`creaturescripts.xml`, `events.xml`, `movements.xml`, empty action/spell/talkaction/weapon indexes) is **gone**. Everything script-shaped lives here and self-registers.
-- The engine loads `eventcallbacks/`, `creaturescripts/`, and `globalevents/` through a **Rust allowlist** (`crates/tfs-rust-lua/src/scripts_interface.rs`). Adding a file to this folder does not enable it. Your own scripts belong in a folder of your own (`docs/OWN_CONTENT.md`), where they need no entry. That allowlist defends against **re-import** of upstream generators (`default_onDropLoot`, `droploot`, look doubles, stamina regen), not against the files we ship.
-- Startup DB ops and the daily save clock are **engine**. The only shipped GlobalEvent is `globalevents/record.lua`. Do not reintroduce an index XML.
-
-If an upstream pull brings those generators back, they stay inert until someone adds them to the allowlist — and that addition is a review event.
+- A script registers itself; the script-registry XML files (`creaturescripts.xml`, `events.xml`, `movements.xml` and the rest) are gone. Do not bring them back.
+- Every `.lua` file in these folders is loaded, unless its name starts with `#`; subfolders too, except in `creaturescripts/`, `weapons/` and `chatchannels/`. The two `hunt_pressure.lua` files are for load tests and need `loadTestScripts = true`. How a script and the built-in rules go together: `docs/OWN_CONTENT.md`. Spells and runes: `docs/SPELLS.md`.
+- Monster loot is rolled **once, by the server, at spawn**. Death only moves that inventory onto the corpse. `onSpawn` may change the living monster's items. Do not add the TFS scripts that do this work a second time: `droploot.lua`, `default_onDropLoot.lua`, `regeneratestamina.lua`, and the look and item-move defaults.
+- Startup database work and the daily save clock belong to the server. The only shipped GlobalEvent of a normal server is `globalevents/record.lua`.

@@ -84,4 +84,5 @@ spell:name("Find Person")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid", "Paladin", "Royal Paladin", "Knight", "Elite Knight")
 spell:words("ex,iva")
 spell:cooldown(1000) -- 7.72 FindPerson: CheckMana(..., 1000) in magic.cc
+spell:rule("findPerson") -- checks this before the mana is spent (docs/SPELLS.md)
 spell:register()

@@ -25,6 +25,7 @@ function getWorldTime(...) end
 function getWorldUpTime(...) end
 function hasEventCallback(...) end
 function isScriptsInterface(...) end
+function onUseFishingRod(...) end
 function onUseKnife(...) end
 function onUseMachete(...) end
 function onUsePick(...) end

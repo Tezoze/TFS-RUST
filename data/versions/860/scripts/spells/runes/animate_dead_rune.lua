@@ -10,6 +10,7 @@ spell:isAggressive(false)
 spell:name("Animate Dead")
 spell:vocation("Druid", "Elder Druid", "Sorcerer", "Master Sorcerer")
 spell:words("ad,ana, mort")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3203, 1)
@@ -22,29 +23,8 @@ spell:register()
 
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local position = variant:getPosition()
-	local tile = Tile(position)
-	if tile then
-		local corpse = tile:getTopDownItem()
-		if corpse then
-			local itemType = corpse:getType()
-			if itemType:isCorpse() and itemType:isMovable() and corpse:getActionId() == 0 then
-				local monster = Game.createMonster("Skeleton", position)
-				if monster then
-					corpse:remove()
-					creature:addSummon(monster)
-					position:sendMagicEffect(CONST_ME_MAGIC_BLUE)
-					return true
-				end
-			end
-		end
-	end
-
-	creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-	creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("raiseDead", { monster = "Skeleton" })
 
 rune:runeMagicLevel(4)
 rune:runeId(3203)

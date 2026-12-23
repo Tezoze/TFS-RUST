@@ -53,10 +53,12 @@ the data, and defaults to `clientVersion`; `740` runs 7.4 rules on the 7.72 clie
 - `tfs-rust-content` loads the item catalogs, the OTBM map, houses, spawns, monsters,
   NPCs and vocations at startup.
 - `tfs-rust-lua` embeds LuaJIT through `mlua` and implements the TFS script API.
-  Native code decides every outcome first; Lua events run afterwards and can add to
-  the result but never replace it. The world is lent to Lua through scoped borrows,
+  A script for an item, a spell or a rune goes before the Rust rule for it. Event scripts
+  run beside the Rust code. The world is lent to Lua through scoped borrows,
   so the bridge needs no `unsafe`.
-- `data/` is the data pack. See `data/scripts/README.md` for how its scripts register.
+- `data/` is the data pack. Rust knows how the 7.72 rules work and reads their numbers from it at the start
+  (`data/formulas/`, `data/defs/`, the [spell files](SPELLS.md)). See `data/scripts/README.md` for how its
+  scripts register and [OWN_CONTENT.md](OWN_CONTENT.md) for changing it.
 
 ## Persistence
 

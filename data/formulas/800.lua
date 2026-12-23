@@ -4,8 +4,7 @@
 --   * Change a number here and restart the server. Nothing else needs editing.
 --   * A key you leave out keeps the server's built-in 8.0 value.
 --   * A key or value the server does not know is ignored, with a warning in the start log.
---   * Which features 8.0 has (spells, rules, client behaviour) follows the client version and
---     cannot be switched here. See docs/860/README.md.
+--   * What the client can show follows the client version and cannot be switched here. See docs/860/README.md.
 --   * 860.lua builds on this file, so a change here also changes 8.60 unless 860.lua sets
 --     that key itself.
 
@@ -76,17 +75,15 @@ formulas = {
     heal = { mode = "scale", levelMult = 2, magicMult = 3, magicBase = 0, levelAddDiv = 0, levelDiv = 5 },
 
     -- Berserk (exori).
-    --   "classic": the 7.72 spell. Damage from magic level, times level / 25. Costs level * 4 mana.
-    --   "weapon":  the 8.0 rework. Costs a flat mana and hits for a random amount between
+    --   "classic": the 7.72 spell. Damage from magic level, times level / 25.
+    --   "weapon":  the 8.0 rework. Hits for a random amount between
     --                level / levelDiv + skill * attack * minMult + minBase   and
     --                level / levelDiv + skill * attack * maxMult + maxBase
     --              using the skill and attack of the weapon in hand.
-    -- mana is 120 in 8.0 (TibiaWiki "Berserk" rev 120110, 2007-08-29). The damage numbers are
-    -- a best guess, and the 8.0 Berserk script (data/versions/800) rolls its own damage, so
+    -- The mana is in the spell's file. The damage numbers are a best guess, and the 8.0 Berserk script (data/versions/800) rolls its own damage, so
     -- they only matter if that script is removed.
     berserk = {
       mode = "weapon",
-      mana = 120,
       levelDiv = 5,
       minMult = 0.03, minBase = 7,
       maxMult = 0.05, maxBase = 11,
@@ -116,6 +113,10 @@ formulas = {
     -- Used by "flat": base percent, the percent for a promoted character, and how many
     -- percent each blessing takes off.
     lossPercent = { base = 10, promoted = 7, perBlessing = 1 },
+
+    -- A character with a vocation who dies down to this level starts over without one: level 1,
+    -- in Rookgaard, without their things. 0 = never.
+    resetLevel = 5,
   },
 
   ----------------------------------------------------------------------------------------------
@@ -139,6 +140,16 @@ rules = {
   pvp = {
     -- 7.8: for this long, only the top damage dealer or their party can open the corpse.
     lootProtectionMs = 10000,
+  },
+
+  -- 772.lua explains these.
+  game = {
+    healingRunesPreferCaster = true,
+    fieldsHurtPlayersInFull = false,
+    onlyTopItemMoves = true,
+    spellGroups = false,
+    equipmentRequirements = false,
+    lootMessage = false,
   },
 }
 

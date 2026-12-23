@@ -86,8 +86,8 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 - Players log in with `LastLoginTime` 1 on both sides, so neither gets the first-login kit
   or outfit window; the Rust login runs the live login burst and `onLogin`.
 - The data pack's Lua is loaded as `run_server` loads it, cut to the `data/lib` stage,
-  the scripts interface (`login.lua` and the other allowlisted creature scripts), weapon
-  and spell scripts and the natively compiled spells; vocations come from
+  the scripts interface (`login.lua` and the other creature scripts), weapon
+  and spell scripts; vocations come from
   `defs/vocations.lua`. The config sets `learnSpells = true`, as 7.72 always checks the
   spellbook, and `serverName = "Tibia"`.
 - Monsters are created with `lua_script_create_monster` (no home, like `/m`). A monster in a
@@ -275,7 +275,7 @@ does for that version:
   commands put the client's own id on the wire (`wire_id_for_server`);
 - the monster pack with the overlays (`DataPaths::for_version`), and the same overlays
   for every Lua loader: scripts interface, chat channels, actions, movements, talkactions,
-  weapons, spells (and the natively compiled spells), NPCs and `npc/lib`; `CLIENT_VERSION`
+  weapons, spells, NPCs and `npc/lib`; `CLIENT_VERSION`
   is set for the scripts;
 - `load_mechanics` for the version (`data/formulas/<v>.lua`) and `inject_era_formulas`;
 - `Codec::from_version`, so the login burst and everything after it is that client's

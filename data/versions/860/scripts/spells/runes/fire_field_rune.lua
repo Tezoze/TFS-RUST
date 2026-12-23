@@ -10,6 +10,7 @@ spell:isAggressive(false)
 spell:name("Fire Field")
 spell:vocation("Druid", "Elder Druid", "Sorcerer", "Master Sorcerer")
 spell:words("ad,evo, grav, flam")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3188, 3)
@@ -19,24 +20,10 @@ spell:group(2) -- 8.1 healing and support group
 spell:groupCooldown(1000)
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_FIREDAMAGE)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_FIRE)
-combat:setParameter(COMBAT_PARAM_CREATEITEM, ITEM_FIREFIELD_PVP_FULL)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local tile = Tile(variant.pos)
-	if tile then
-		if tile:hasProperty(CONST_PROP_BLOCKSOLID) then
-			creature:sendCancelMessage(RETURNVALUE_NOTENOUGHROOM)
-			return false
-		end
-	end
-	return combat:execute(creature, variant)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("field", { field = "fire" })
 
 rune:runeMagicLevel(1)
 rune:runeId(3188)

@@ -33,7 +33,7 @@ use crate::lua::scope::fire_on_use_weapon;
 use crate::monster::ai::chebyshev;
 use crate::player_combat::CombatResult;
 use crate::refused::LogRefused;
-use crate::rune::combat_772::CombatRune;
+use tfs_rust_content::spell_rule::DamageRule;
 
 /// Fallback specials for distance ammo **without** `onUseWeapon`.
 ///
@@ -792,7 +792,7 @@ impl GameWorld {
         center: Position,
         effect_strength: i32,
     ) {
-        let burst = CombatRune {
+        let burst = DamageRule {
             base: effect_strength,
             variation: effect_strength,
             // `SpellNr` 0: no multiplier clamp (`magic.cc:784-792`).

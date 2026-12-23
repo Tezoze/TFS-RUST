@@ -1,6 +1,7 @@
 //! The 8.4 buff spells on the 8.60 profile, cast through `player_say_spell`.
 
 use tfs_rust_common::{Position, ProtocolVersion};
+use tfs_rust_content::spell_rule::SpellRule;
 use tfs_rust_content::spells::InstantSpellDef;
 
 use super::*;
@@ -55,7 +56,16 @@ fn setup(version: ProtocolVersion) -> (GameWorld, CreatureId) {
         }
     }
     let registry = std::sync::Arc::make_mut(&mut world.spells);
-    let mut spells: Vec<InstantSpellDef> = WORDS.iter().map(|w| support(w)).collect();
+    let shipped = crate::test_pack::spells(version);
+    let mut spells: Vec<InstantSpellDef> = WORDS
+        .iter()
+        .map(|w| InstantSpellDef {
+            rule: shipped
+                .get_instant_by_words(w)
+                .and_then(|spell| spell.rule.clone()),
+            ..support(w)
+        })
+        .collect();
     spells.push(support("ex,ura"));
     spells.push(attack("ex,ori, vis"));
     for s in spells {
@@ -259,14 +269,14 @@ fn no_buff_spells_before_8_4() {
         ProtocolVersion::V800,
         ProtocolVersion::V1098,
     ] {
-        let (world, cid) = setup(v);
+        let (world, _) = setup(v);
+        let shipped = crate::test_pack::spells(v);
         for w in WORDS {
-            assert!(world.buff_precheck_840(w, cid).is_none());
+            assert!(shipped.get_instant_by_words(w).is_none(), "{v:?} {w}");
         }
         assert!(!world.mechanics.profile.buff_spells);
     }
     let (mut world, cid) = setup(ProtocolVersion::V772);
-    assert!(world.cast_buff_spell_840("ut,ito, tempo", cid).is_none());
     assert!(world.player_say_spell(cid, 1, "exori vis"));
     world.clock.server_ms += 10_000;
     assert!(world.player_say_spell(cid, 1, "exura"));
@@ -280,11 +290,13 @@ fn no_buff_spells_before_8_4() {
 #[test]
 fn haste_uses_the_8_60_offsets() {
     let (mut world, cid) = setup(ProtocolVersion::V860);
+    let shipped = crate::test_pack::spells(ProtocolVersion::V860);
+    let haste = |words: &str| match shipped.get_instant_by_words(words).map(|s| &s.rule) {
+        Some(Some(SpellRule::Haste(haste))) => *haste,
+        other => panic!("{words}: {other:?}"),
+    };
     let go = world.creatures.get(cid).unwrap().base().base_speed;
-    assert_eq!(
-        world.cast_go_strength_spell_772("ut,ani, hur", cid),
-        Some(true)
-    );
+    assert!(world.cast_haste_772(cid, &haste("ut,ani, hur")));
     let delta = |w: &GameWorld| {
         w.creatures
             .get(cid)
@@ -299,17 +311,11 @@ fn haste_uses_the_8_60_offsets() {
     };
     // In the client's speed units (`2 * go + 80`): 1.3 times it less 24, halved back.
     assert_eq!(delta(&world), Some(((2 * go + 80) * 30 / 100 - 24) / 2));
-    assert_eq!(
-        world.cast_go_strength_spell_772("ut,ani, gran, hur", cid),
-        Some(true)
-    );
+    assert!(world.cast_haste_772(cid, &haste("ut,ani, gran, hur")));
     assert_eq!(delta(&world), Some(((2 * go + 80) * 70 / 100 - 56) / 2));
 
     let (mut world, cid) = setup(ProtocolVersion::V772);
-    assert_eq!(
-        world.cast_go_strength_spell_772("ut,ani, hur", cid),
-        Some(true)
-    );
+    assert!(world.cast_haste_772(cid, &haste("ut,ani, hur")));
     assert_eq!(delta(&world), Some(go * 30 / 100), "7.72 keeps the percent");
 }
 
@@ -326,9 +332,9 @@ fn find_person_and_heal_friend_follow_the_2007_rules() {
         let (mut world, cid) = setup(v);
         assert_eq!(
             world
-                .support_precheck_772("exiva", cid, "\"Nobody")
-                .map(|r| r.is_ok()),
-            Some(on)
+                .spoken_rule_precheck(&SpellRule::FindPerson, cid, "\"Nobody")
+                .is_ok(),
+            on
         );
         let friend = add_player(&mut world, "Friend", Position::new(104, 100, 7));
         world.map.insert_tile(
@@ -341,11 +347,11 @@ fn find_person_and_heal_friend_follow_the_2007_rules() {
                 zone: ZoneType::Normal,
             }),
         );
-        let got = world.heal_friend_target_772("ex,ura, sio", cid, "Friend");
+        let got = world.heal_friend_check_772(cid, "Friend");
         if on {
-            assert_eq!(got, Some(Err(ReturnValue::CreatureIsNotReachable)));
+            assert_eq!(got, Err(ReturnValue::CreatureIsNotReachable));
         } else {
-            assert_eq!(got, Some(Ok(friend)));
+            assert_eq!(got, Ok(friend));
         }
     }
 }

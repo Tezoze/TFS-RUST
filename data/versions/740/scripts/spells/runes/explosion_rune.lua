@@ -7,6 +7,7 @@ spell:isAggressive(false)
 spell:name("Explosion")
 spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ad,evo, mas, hur")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3200, 3)
@@ -15,26 +16,10 @@ end
 spell:cooldown(1000) -- 7.72 RuneSpell: CheckMana(..., 1000) in magic.cc
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
-combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_EXPLOSIONAREA)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_FIRE)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setParameter(COMBAT_PARAM_BLOCKARMOR, true)
-combat:setParameter(COMBAT_PARAM_BLOCKSHIELD, false)
-combat:setArea(createCombatArea(AREA_CROSS1X1))
-
-function onGetFormulaValues(player, level, magicLevel)
-	return player:computeSpell(60, 40, 0, 0, 4.8, 0)
-end
-
-combat:setCallback(CALLBACK_PARAM_LEVELMAGICVALUE, "onGetFormulaValues")
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant, false)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("damage", { damage = 60, variation = 40, type = COMBAT_PHYSICALDAMAGE, radius = 1, effect = CONST_ME_EXPLOSIONAREA, shoot = CONST_ANI_FIRE })
 
 rune:runeMagicLevel(6)
 rune:runeId(3200)

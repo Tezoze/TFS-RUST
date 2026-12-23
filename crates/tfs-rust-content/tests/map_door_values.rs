@@ -1,6 +1,7 @@
 //! Key, level and quest doors keep their values in Remere's OTBM attributes 23–27.
 //! OTAcademy Map Editor drops them on save, which once left every such door on
-//! `forgotten.otbm` broken. Edit the maps in Remere's Map Editor.
+//! `forgotten.otbm` broken. Edit the maps in our fork of Remere's Map Editor Redux
+//! (branch `feature/tfs-rust-maps`), with a client that reads `items.ron`.
 
 use std::collections::BTreeMap;
 use std::path::Path;

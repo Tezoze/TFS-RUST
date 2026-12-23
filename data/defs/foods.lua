@@ -1,4 +1,8 @@
-local foods = {
+-- What can be eaten and for how long it feeds: item id = nutrition. Each point is 12 seconds; a
+-- player can store 1200 seconds. The values are 7.72's (`Nutrition` in objects.srv).
+-- An action script for a food goes before this list (return false there to eat it as usual).
+
+return {
 	[3250] = 8, -- carrot
 	[3577] = 15, -- meat
 	[3578] = 12, -- fish
@@ -39,28 +43,3 @@ local foods = {
 	[3731] = 36, -- fire mushroom
 	[3732] = 5, -- green mushroom
 }
-
-local action = Action()
-
-function action.onUse(player, item, fromPosition, target, toPosition)
-	local food = foods[item.itemid]
-	if not food then
-		return false
-	end
-
-	-- 772 `moveuse.cc:1841-1843`: `if (CurFoodTime + ObjFoodTime) > MaxFoodTime -> FEDUP`.
-	-- `food_remaining` is `SKILL_FED` `Cycle` (`crskill.cc:220`), `MaxFoodTime` = 1200.
-	if player:getFood() + (food * 12) > 1200 then
-		player:sendTextMessage(MESSAGE_STATUS_SMALL, "You are full.")
-	else
-		player:feed(food * 12)
-		item:remove(1)
-	end
-	return true
-end
-
-for id in pairs(foods) do
-	action:id(id)
-end
-
-action:register()

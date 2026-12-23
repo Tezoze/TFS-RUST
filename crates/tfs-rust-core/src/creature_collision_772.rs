@@ -88,6 +88,10 @@ pub(crate) fn on_creature_step(
         let Some(rule) = rule_for(live_type) else {
             continue;
         };
+        // A step script for the item id says what the item does.
+        if world.events.has_creature_move_event(true, live_type, 0, 0) {
+            continue;
+        }
         if world.creatures.get(cid).is_none() {
             return;
         }

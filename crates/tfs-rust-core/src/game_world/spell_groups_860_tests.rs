@@ -6,7 +6,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use tfs_rust_common::enums::CombatType;
-use tfs_rust_common::{ItemTypeId, Position, ProtocolVersion};
+use tfs_rust_common::{Position, ProtocolVersion};
+use tfs_rust_content::spell_rule::{HealFriendRule, SpellRule};
 use tfs_rust_content::spells::InstantSpellDef;
 
 use super::{SPELL_GROUP_ATTACK, SPELL_GROUP_HEALING, spell_exhaust_group, spell_group_exhaust_ms};
@@ -216,23 +217,7 @@ fn profile_gates_for_860() {
     let p860 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V860);
     let p772 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V772);
     let p1098 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V1098);
-    assert!(!p860.classic_damage_runes && p772.classic_damage_runes && p1098.classic_damage_runes);
     assert!(p860.spell_groups && !p772.spell_groups && !p1098.spell_groups);
-    assert_eq!(p860.heal_friend_additive, Some((10.0, 14.0)));
-    assert_eq!(p1098.heal_friend_additive, None);
-    // The 7.72 damage arms only run where the profile keeps them.
-    let hmm = ItemTypeId(3198);
-    assert!(crate::rune::use_magic_item_772::is_native_rune(hmm, true));
-    assert!(!crate::rune::use_magic_item_772::is_native_rune(hmm, false));
-    // Field and support runes stay native.
-    assert!(crate::rune::use_magic_item_772::is_native_rune(
-        ItemTypeId(3180),
-        false
-    ));
-    assert!(crate::rune::use_magic_item_772::is_native_rune(
-        ItemTypeId(3165),
-        false
-    ));
 }
 
 #[test]
@@ -250,6 +235,10 @@ fn heal_friend_uses_the_8_1_formula() {
     sio.has_param = true;
     sio.has_player_name_param = true;
     sio.need_target = true;
+    sio.rule = Some(SpellRule::HealFriend(HealFriendRule::PerMagicLevel {
+        min: 10,
+        max: 14,
+    }));
     let (mut world, cid, _) = world_with(ProtocolVersion::V860, vec![sio]);
     world.creatures.player_mut(cid).unwrap().skills.maglevel = 20;
     let friend_pos = Position::new(101, 100, 7);

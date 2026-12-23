@@ -6,8 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tfs_rust_common::DataPaths;
-
 use crate::runtime::{LuaError, LuaRuntime, PendingAction};
 
 /// Action definition loaded from a revscript (`Action():id(…):register()`).
@@ -21,8 +19,6 @@ pub struct ActionDef {
     pub on_use: Option<Arc<mlua::RegistryKey>>,
     /// C++ `Action::allowFarUse` — `actions.h`. Default `false`.
     pub allow_far_use: bool,
-    /// From the operator's own folder: it is asked before the server's native rules.
-    pub own: bool,
 }
 
 impl From<PendingAction> for ActionDef {
@@ -33,7 +29,6 @@ impl From<PendingAction> for ActionDef {
             unique_ids: pending.unique_ids,
             on_use: pending.on_use.map(Arc::new),
             allow_far_use: pending.allow_far_use,
-            own: false,
         }
     }
 }
@@ -132,8 +127,7 @@ pub fn inject_era_formulas(
     }
     runtime.sync_instruction_budget();
     crate::instruction_budget::with_lua_instruction_budget(&runtime.lua, || {
-        exec_era_formulas(&runtime.lua, data_dir, version)?;
-        lay_own_formulas(&runtime.lua, &runtime.own_folders(data_dir), version)
+        exec_era_formulas(&runtime.lua, data_dir, version)
     })
     .map_err(LuaError::Init)
 }
@@ -182,26 +176,6 @@ end
 /// Global functions follow the same order, the later file winning.
 pub fn exec_era_formulas(lua: &mlua::Lua, data_dir: &Path, version: u16) -> mlua::Result<()> {
     exec_era_layer(lua, data_dir, version, 0)
-}
-
-/// [`exec_era_formulas`] for a data folder with the operator's own folders on top: their
-/// `formulas/<version>.lua` lists only what it changes and is laid over the shipped file.
-pub fn exec_era_formulas_in(lua: &mlua::Lua, paths: &DataPaths) -> mlua::Result<()> {
-    let version = paths.version().raw();
-    exec_era_formulas(lua, paths.root(), version)?;
-    lay_own_formulas(lua, paths.own_layers(), version)
-}
-
-fn lay_own_formulas(lua: &mlua::Lua, own: &[PathBuf], version: u16) -> mlua::Result<()> {
-    for folder in own {
-        let path = era_formulas_path(folder, version);
-        if path.is_file() {
-            let below = era_tables(lua)?;
-            run_era_file(lua, &path)?;
-            merge_era_tables(lua, below)?;
-        }
-    }
-    Ok(())
 }
 
 /// The `formulas` and `rules` globals.
@@ -398,6 +372,7 @@ const REQUIRED_DATA_GLOBALS: &[(&str, GlobalKind)] = &[
     ("onUsePick", GlobalKind::Function),
     ("onUseShovel", GlobalKind::Function),
     ("onUseScythe", GlobalKind::Function),
+    ("onUseFishingRod", GlobalKind::Function),
     ("onUseMachete", GlobalKind::Function),
     ("onUseKnife", GlobalKind::Function),
     ("destroyItem", GlobalKind::Function),
@@ -465,19 +440,14 @@ pub fn load_action_scripts(
     let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
     lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
 
-    let mut actions: Vec<ActionDef> = Vec::new();
     for path in &lua_files {
         let path_string = path.display().to_string();
         if let Err(e) = runtime.load_action_script(&path_string) {
             tracing::warn!("Failed to load action script {path_string}: {e}");
         }
-        let own = runtime.own_level(path) > 0;
-        let pending = runtime.drain_pending_actions().into_iter();
-        actions.extend(pending.map(|action| ActionDef {
-            own,
-            ..action.into()
-        }));
     }
+    let pending = runtime.drain_pending_actions();
+    let actions: Vec<ActionDef> = pending.into_iter().map(Into::into).collect();
     tracing::info!(
         count = actions.len(),
         files = lua_files.len(),

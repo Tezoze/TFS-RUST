@@ -10,6 +10,7 @@ spell:isAggressive(false)
 spell:name("Soulfire")
 spell:vocation("Druid", "Elder Druid", "Sorcerer", "Master Sorcerer")
 spell:words("ad,evo, res, flam")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3195, 3)

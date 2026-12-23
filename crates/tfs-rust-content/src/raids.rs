@@ -116,44 +116,19 @@ pub fn load_raids(data_dir: &Path) -> Result<RaidCatalog> {
     load_raids_xml(&xml, data_dir, &catalog_path)
 }
 
-/// The raids of every layer. Each layer's `raids/raids.xml` adds to the list below it, and a
-/// raid of the same name replaces the one below. `removed.txt` takes away the whole list
-/// (`raids/` or `raids/raids.xml`) or one raid (its file).
+/// The raids of a version. An overlay's `raids/raids.xml` replaces the list of the base, and
+/// its `removed.txt` takes away the whole list (`raids/raids.xml`) or one raid (its file).
 pub fn load_raids_in(paths: &DataPaths) -> Result<RaidCatalog> {
-    let list = Path::new("raids/raids.xml");
-    let mut all = RaidCatalog::default();
-    for layer in [paths.root()].into_iter().chain(paths.layers()) {
-        if layer != paths.root() && paths.removes(layer, list) {
-            all.by_name.clear();
-        }
-        let path = layer.join(list);
-        if !path.is_file() {
-            continue;
-        }
-        let found = std::fs::read_to_string(&path)
-            .map_err(|e| content_err(&path, e.to_string()))
-            .and_then(|xml| {
-                load_raids_with(&xml, &path, |file| {
-                    let file = Path::new("raids").join(file);
-                    // `removed.txt` works on the folders below its own.
-                    let mut above = paths.layers().rev().take_while(|l| *l != layer);
-                    let removed = above.any(|l| paths.removes(l, &file));
-                    // A name with a typo comes back as a path, for the warning.
-                    paths
-                        .optional_file(&file)
-                        .or_else(|| (!removed).then(|| layer.join(&file)))
-                })
-            });
-        match found {
-            Ok(found) => all.by_name.extend(found.by_name),
-            // A mistake in an own list must not cost the shipped raids.
-            Err(e) if paths.own_level(&path) > 0 => {
-                tracing::warn!(error = %e, "own raid list not loaded");
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(all)
+    let Some(list) = paths.optional_file("raids/raids.xml") else {
+        return Ok(RaidCatalog::default());
+    };
+    let xml = std::fs::read_to_string(&list).map_err(|e| content_err(&list, e.to_string()))?;
+    load_raids_with(&xml, &list, |file| {
+        let file = Path::new("raids").join(file);
+        // A name with a typo comes back as a path, for the warning.
+        let typo = || Some(paths.root().join(&file)).filter(|p| !p.is_file());
+        paths.optional_file(&file).or_else(typo)
+    })
 }
 
 /// Parse catalog XML; `file=` paths are relative to `data/raids/`.
@@ -454,50 +429,41 @@ mod tests {
         assert!(catalog.get("rookgaardrats").is_some_and(|d| !d.big));
     }
 
-    /// An own folder adds a raid, replaces one and switches one off; another one drops the
-    /// whole Tibia list for a custom map.
+    /// An overlay can take one raid away, bring a list of its own, or drop the whole list.
     #[test]
-    fn own_folders_add_to_the_list_and_can_drop_it() {
-        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let tmp = std::env::temp_dir().join(format!("tfs-raids-{}", std::process::id()));
+    fn an_overlay_changes_the_raids() {
+        let data = std::env::temp_dir().join(format!("tfs-raids-{}", std::process::id()));
         let write = |rel: &str, text: &str| {
-            let p = tmp.join(rel);
+            let p = data.join(rel);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, text).unwrap();
         };
         let raid = r#"<raid><singlespawn delay="0" name="Rat" x="1" y="2" z="7" /></raid>"#;
         write(
-            "pvp/raids/raids.xml",
-            r#"<raids><raid name="mine" file="mine.xml" /><raid name="rookgaardrats" file="mine.xml" /></raids>"#,
+            "raids/raids.xml",
+            r#"<raids><raid name="rats" file="rats.xml" /><raid name="orcs" file="orcs.xml" /><raid name="typo" file="typo.xml" /></raids>"#,
         );
-        write("pvp/raids/mine.xml", raid);
-        write("pvp/removed.txt", "raids/foldayetis.xml\n");
-        write("map/removed.txt", "raids/\n");
-        let version = tfs_rust_common::ProtocolVersion::V772;
-        let load = |layers: &[&str]| {
-            let layers = layers.iter().map(|l| tmp.join(l)).collect();
-            load_raids_in(&DataPaths::for_version(&data, version).with_own_layers(layers))
-                .expect("raids")
-                .by_name
+        write("raids/rats.xml", raid);
+        write("raids/orcs.xml", raid);
+        let names = || {
+            let version = tfs_rust_common::ProtocolVersion::V860;
+            let raids = load_raids_in(&DataPaths::for_version(&data, version)).expect("raids");
+            let mut names: Vec<String> = raids.by_name.into_keys().collect();
+            names.sort();
+            names
         };
-        let shipped = load_raids(&data).expect("raids").by_name;
-        assert_eq!(load(&[]), shipped);
-        let pvp = load(&["pvp"]);
-        assert_eq!(pvp.len(), shipped.len(), "one more, one less");
-        assert!(pvp.contains_key("mine") && !pvp.contains_key("foldayetis"));
-        assert_eq!(pvp["rookgaardrats"].waves.len(), 1);
-        assert!(load(&["map"]).is_empty());
-        let both: Vec<String> = load(&["map", "pvp"]).into_keys().collect();
-        assert_eq!(both.len(), 2, "{both:?}");
-        // A raid whose file is missing is left out, also by the folder that drops the shipped ones.
+        write("versions/860/removed.txt", "");
+        assert_eq!(names(), ["orcs", "rats"]);
+        write("versions/860/removed.txt", "raids/orcs.xml\n");
+        assert_eq!(names(), ["rats"]);
         write(
-            "map/raids/raids.xml",
-            r#"<raids><raid name="mine" file="typo.xml" /></raids>"#,
+            "versions/860/raids/raids.xml",
+            r#"<raids><raid name="mine" file="rats.xml" /></raids>"#,
         );
-        assert!(load(&["map"]).is_empty());
-        // A mistake in an own list costs that list only.
-        write("broken/raids/raids.xml", "<raids><raid name=");
-        assert_eq!(load(&["broken"]), shipped);
-        let _ = std::fs::remove_dir_all(&tmp);
+        assert_eq!(names(), ["mine"]);
+        std::fs::remove_file(data.join("versions/860/raids/raids.xml")).unwrap();
+        write("versions/860/removed.txt", "raids/\n");
+        assert_eq!(names(), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

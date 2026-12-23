@@ -21,6 +21,7 @@ function spell.onCastSpell(creature, variant)
 end
 
 spell:name("Death Strike")
+spell:id(87) -- the number NPCs teach it by
 spell:words("ex,ori, mort")
 spell:level(16)
 spell:mana(20)

@@ -16,9 +16,15 @@ const QUEST_VALUE_COUNT: u32 = 500;
 /// the Rookgaard temple in the shipped map).
 const NEWBIE_TOWN_NAME: &str = "Rookgaard";
 
-/// `~TPlayer` reset test, after the death level loss (`crplayer.cc:253-259`).
-pub(crate) fn character_reset_due(stored_vocation: i32, level: i32, max_health: i32) -> bool {
-    (stored_vocation != 0 && level <= 5) || max_health <= 0
+/// `~TPlayer` reset test, after the death level loss (`crplayer.cc:253-259`). `reset_level` is
+/// `death.resetLevel` of the formula file.
+pub(crate) fn character_reset_due(
+    reset_level: i32,
+    stored_vocation: i32,
+    level: i32,
+    max_health: i32,
+) -> bool {
+    (stored_vocation != 0 && level <= reset_level) || max_health <= 0
 }
 
 /// Town used as the 772 newbie start (`GetStartPosition(..., true)`, `map.cc:2574`).

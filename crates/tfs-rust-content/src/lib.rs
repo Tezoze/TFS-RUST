@@ -26,6 +26,7 @@ pub mod race_mon;
 pub mod raids;
 pub mod sector_map;
 pub mod spawns;
+pub mod spell_rule;
 pub mod spells;
 pub mod vocations;
 pub mod weapons;

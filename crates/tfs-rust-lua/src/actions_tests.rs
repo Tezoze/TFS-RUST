@@ -196,7 +196,7 @@ fn era_formulas_860_are_laid_over_800() {
             r"local f, r = formulas, rules
                return f.base == nil
                  and f.combat.roll.randomMax == 99
-                 and f.magic.berserk.mana == 115 and f.magic.berserk.levelDiv == 5
+                 and f.magic.berserk.levelDiv == 5
                  and f.experience.stamina.hours == 42 and f.experience.stamina.halfExpMinutes == 840
                  and r.bank.juniorLimit == 1000
                  and r.pvp.lootProtectionMs == 10000 and r.pvp.blackSkullDays == 45",
@@ -252,22 +252,17 @@ fn era_formulas_base_chain_merges_and_stops_on_a_loop() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The pick and fishing numbers are 7.72 constants and live in the tool scripts; the 10.98
-/// extras are gated on the client version.
+/// The numbers of the destroyable stone live in the pick's script; the 10.98 extras are gated
+/// on the client version.
 #[test]
-fn tool_scripts_hold_the_pick_and_fishing_numbers() {
+fn tool_scripts_hold_the_pick_numbers() {
     let scripts = workspace_data_root().join("scripts/actions");
-    if !scripts.join("tools/fishing_rod.lua").exists() {
+    if !scripts.join("tools/pick.lua").exists() {
         eprintln!("data pack not present — skipping");
         return;
     }
     let read = |rel: &str| std::fs::read_to_string(scripts.join(rel)).expect(rel);
 
-    let rod = read("tools/fishing_rod.lua");
-    assert!(
-        rod.contains("FISHING_DIFF = 80") && rod.contains("FISHING_PROB = 50"),
-        "TestSkill (User,Fishing,80,50)"
-    );
     let pick = read("tools/pick.lua");
     assert!(
         pick.contains("STONE_BREAK_CHANCE = 40") && pick.contains("STONE_MISS_DAMAGE = -50"),
@@ -682,13 +677,6 @@ fn step7_script_numerics_match_corpus() {
         eprintln!("other actions dir not found — skipping");
         return;
     }
-
-    let food = std::fs::read_to_string(other.join("food.lua")).expect("food.lua");
-    assert!(
-        food.contains(") > 1200"),
-        "UseFood Cur+Add > Max (moveuse.cc:1842), got food.lua gate"
-    );
-    assert!(!food.contains(">= 1200"), "exact cap 1200 must be allowed");
 
     let birdcage = std::fs::read_to_string(other.join("birdcage.lua")).expect("birdcage.lua");
     assert!(

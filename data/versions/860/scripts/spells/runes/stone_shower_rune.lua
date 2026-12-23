@@ -10,6 +10,7 @@ end
 spell:soul(3)
 spell:name("Stone Shower")
 spell:words("ad,ori, mas, tera")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(28)
 spell:mana(430)
 spell:isPremium(true)

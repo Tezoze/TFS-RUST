@@ -185,7 +185,8 @@ fn spell_files_740_differ_only_in_costs() {
             .expect("spell file")
             .lines()
             .filter(|l| !is_cost_line(l) && !l.starts_with("spell:vocation("))
-            .map(str::to_owned)
+            // Souls came after 7.4.
+            .map(|l| l.replace(", soul = 3 }", " }"))
             .collect()
     };
     let mut count = 0;

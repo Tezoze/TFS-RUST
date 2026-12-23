@@ -151,7 +151,7 @@ pub fn install_native_spell_combats(
         crate::native_spell_combat::NativeSpellCombatRegistry::from_compiled(
             tfs_rust_lua::compile_native_spell_combats_in(
                 &tfs_rust_common::DataPaths::for_version(data_dir, version),
-                &tfs_rust_lua::OwnScripts::default(),
+                &tfs_rust_lua::ScriptFiles::default(),
             ),
         );
 }

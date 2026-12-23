@@ -8,8 +8,10 @@ spell:level(25)
 spell:soul(2)
 spell:isAggressive(false)
 spell:name("Poison Bomb")
+spell:id(91) -- the number NPCs teach it by
 spell:vocation("Druid", "Elder Druid")
 spell:words("ad,evo, mas, pox")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3173, 2)
@@ -20,18 +22,10 @@ spell:group(2) -- 8.1 healing and support group
 spell:groupCooldown(1000)
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_EARTHDAMAGE)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_POISON)
-combat:setParameter(COMBAT_PARAM_CREATEITEM, ITEM_POISONFIELD_PVP)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setArea(createCombatArea(AREA_SQUARE1X1))
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant, false)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("field", { field = "poison", radius = 2 })
 
 rune:runeMagicLevel(4)
 rune:runeId(3173)

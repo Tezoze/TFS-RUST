@@ -10,6 +10,7 @@ end
 spell:soul(2)
 spell:name("Stalagmite")
 spell:words("ad,ori, tera")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 spell:level(24)
 spell:mana(350)
 spell:isAggressive(false)

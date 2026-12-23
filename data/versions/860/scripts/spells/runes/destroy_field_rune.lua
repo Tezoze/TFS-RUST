@@ -10,6 +10,7 @@ spell:isAggressive(false)
 spell:name("Destroy Field")
 spell:vocation("Druid", "Elder Druid", "Sorcerer", "Master Sorcerer", "Paladin", "Royal Paladin")
 spell:words("ad,ito, grav")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3148, 3)
@@ -21,20 +22,8 @@ spell:register()
 
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local position = variant:getPosition()
-	local tile = Tile(position)
-	local field = tile and tile:getItemByType(ITEM_TYPE_MAGICFIELD)
-	if field and table.contains(Fields, field:getId()) then
-		field:remove()
-		position:sendMagicEffect(CONST_ME_POFF)
-		return true
-	end
-
-	creature:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
-	creature:getPosition():sendMagicEffect(CONST_ME_POFF)
-	return false
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("destroyField")
 
 rune:runeMagicLevel(3)
 rune:runeId(3148)

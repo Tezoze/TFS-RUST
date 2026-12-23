@@ -144,8 +144,6 @@ pub struct GameWorld {
     pub aid_move_handlers: crate::aid_move_events::NativeAidMoveRegistry,
     /// Native spell/rune combat for pure `combat:execute` scripts.
     pub native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry,
-    /// What scripts of the operator's own folders registered: nothing native runs for it.
-    pub own_scripts: tfs_rust_lua::OwnScripts,
     /// Door/key sprite sets from `data/defs/doors.lua`.
     pub door_ids: crate::doors::DoorIdTables,
     /// State of the 7.8-8.60 PvP rules (loot owners, attack delay, walk-through bumps).
@@ -436,7 +434,6 @@ impl GameWorld {
             stepping_tiles: crate::stepping_tiles::SteppingTileMaps::default(),
             aid_move_handlers: crate::aid_move_events::NativeAidMoveRegistry::default(),
             native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry::default(),
-            own_scripts: tfs_rust_lua::OwnScripts::default(),
             door_ids: crate::doors::DoorIdTables::default(),
             pvp_state: crate::pvp_rules::PvpState::default(),
             tool_ids: crate::tool_use::ToolIdTables::default(),

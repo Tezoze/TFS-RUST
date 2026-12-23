@@ -50,8 +50,8 @@ pub async fn load_all(
     load_paths(DataPaths::for_version(data_dir, version), map).await
 }
 
-/// Load server content through the layers of `data_paths`; `map_rel` is the map file relative
-/// to a layer. The files beside the map come from [`DataPaths::folders_beside`].
+/// Load server content through the overlays of `data_paths`; `map_rel` is the map file relative
+/// to the data folder.
 pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content> {
     info!(
         version = data_paths.version().raw(),
@@ -64,10 +64,8 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
     let mounts_path = data_paths.file("XML/mounts.xml");
     let map_path = data_paths.file(map_rel);
     let map_path_for_task = map_path.clone();
-    let map_dir = Path::new(map_rel).parent().unwrap_or_else(|| Path::new(""));
-    let beside = data_paths.folders_beside(&map_path, map_dir);
-    let find = |name: &str| beside.iter().map(|d| d.join(name)).find(|p| p.is_file());
-    let own_map = data_paths.own_level(&map_path) > 0;
+    let beside = map_path.parent().unwrap_or_else(|| Path::new("."));
+    let find = |name: &str| Some(beside.join(name)).filter(|p| p.is_file());
     let raids_paths = data_paths.clone();
     let quests_path = data_paths.optional_file("XML/quests.xml");
 
@@ -108,39 +106,31 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
         .and_then(|s| s.to_str())
         .unwrap_or("world");
     // C++ `IOMap::loadSpawns`: the name in the OTBM (`OTBM_ATTR_EXT_SPAWN_FILE`), or
-    // `{map}-spawn.xml` (`iomap.h`). In an own folder the map's own name comes first: a map
-    // copied in an editor still carries the name of the map it was made from.
-    let mut spawn_names: Vec<String> = map.spawn_file.clone().into_iter().collect();
-    spawn_names.push(format!("{stem}-spawn.xml"));
-    if own_map {
-        spawn_names.reverse();
-    }
+    // `{map}-spawn.xml` (`iomap.h`). The map's own name comes first: a map copied in an editor
+    // still carries the name of the map it was made from.
+    let mut spawn_names = vec![format!("{stem}-spawn.xml")];
+    spawn_names.extend(map.spawn_file.clone());
     spawn_names.dedup();
     let spawn_files: Vec<PathBuf> = spawn_names.iter().filter_map(|name| find(name)).collect();
     if let [used, ignored, ..] = &spawn_files[..] {
         tracing::warn!(used = %used.display(), ignored = %ignored.display(), "the map has two spawn files");
     }
-    let named = map.spawn_file.as_ref().filter(|_| !own_map);
-    if let Some(name) = named.filter(|name| find(name).is_none() && !spawn_files.is_empty()) {
-        tracing::warn!(otbm_spawn = %name, used = ?spawn_files, "OTBM spawn file missing; using map stem fallback");
-    }
     match spawn_files.into_iter().next() {
         Some(path) => add_spawns(&mut map, &path)?,
-        None => tracing::warn!(names = ?spawn_names, dirs = ?beside, "no spawn XML found for map"),
-    }
-    // Spawns an operator adds to a map without a copy of its spawn file. They come last, so
-    // the map's own spawns keep their order.
-    for dir in beside.iter().rev() {
-        let path = dir.join(format!("{stem}-spawn-extra.xml"));
-        if path.is_file() {
-            add_spawns(&mut map, &path)?;
+        None => {
+            tracing::warn!(names = ?spawn_names, dir = %beside.display(), "no spawn XML found for map");
         }
+    }
+    // Spawns added to a map in a file apart. They come last, so the map's own spawns keep their
+    // order.
+    if let Some(path) = find(&format!("{stem}-spawn-extra.xml")) {
+        add_spawns(&mut map, &path)?;
     }
 
     // Associated house XML is `{mapName}-houses.xml` next to the OTBM
     // (`forgotten` → `forgotten-houses.xml`). TFS `iomap.h` uses `{map}-house.xml`;
     // OTBM `OTBM_ATTR_EXT_HOUSE_FILE` is a last-resort path.
-    let house_path = resolve_house_xml_path(&beside, stem, map.house_file.as_deref());
+    let house_path = resolve_house_xml_path(beside, stem, map.house_file.as_deref());
 
     let houses = if let Some(house_path) = house_path {
         info!(house_file = %house_path.display(), "loading house XML");
@@ -209,18 +199,6 @@ fn add_spawns(map: &mut MapData, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Names of the files the pipeline looks for beside the map `stem`.
-pub fn names_beside_map(stem: &str, map: &MapData) -> Vec<String> {
-    let mut names = house_xml_candidate_names(stem, map.house_file.as_deref());
-    names.extend(map.spawn_file.clone());
-    names.push("house-prices.ron".to_string());
-    names.extend(
-        [".otbm", "-spawn.xml", "-spawn-extra.xml", "-travel.ron"]
-            .map(|end| format!("{stem}{end}")),
-    );
-    names
-}
-
 /// House XML next to the OTBM: `{stem}-houses.xml`, then TFS `{stem}-house.xml`, then OTBM attr.
 pub(crate) fn house_xml_candidate_names(stem: &str, otbm_house: Option<&str>) -> Vec<String> {
     let mut names = vec![format!("{stem}-houses.xml"), format!("{stem}-house.xml")];
@@ -236,19 +214,13 @@ pub(crate) fn house_xml_candidate_names(stem: &str, otbm_house: Option<&str>) ->
     names
 }
 
-fn resolve_house_xml_path(
-    beside: &[PathBuf],
-    stem: &str,
-    otbm_house: Option<&str>,
-) -> Option<PathBuf> {
+fn resolve_house_xml_path(beside: &Path, stem: &str, otbm_house: Option<&str>) -> Option<PathBuf> {
     let names = house_xml_candidate_names(stem, otbm_house);
-    for dir in beside {
-        if let Some(path) = names.iter().map(|n| dir.join(n)).find(|p| p.is_file()) {
-            return Some(path);
-        }
+    if let Some(path) = names.iter().map(|n| beside.join(n)).find(|p| p.is_file()) {
+        return Some(path);
     }
     tracing::warn!(
-        dirs = ?beside,
+        dir = %beside.display(),
         stem,
         "no house XML found for map"
     );

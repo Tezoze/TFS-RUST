@@ -21,9 +21,9 @@ rev 113724), and no exhaustion groups.
 | Change | Gate | Source |
 |--------|------|--------|
 | Spell damage `floor(level/5) + ml*c + a` to `floor(level/5) + ml*d + b` | `spell_coeff = ADDITIVE` from 810; `860.lua` `magic.spell = { mode = "additive" }` | "Formulae" rev 322095 (2010-08-22) |
-| Healing and attack spells on separate exhaust: attack group 2 s, healing/support group 1 s | `spell_groups` from 810 | "Exhaust" rev 200405 (2008-11-30) |
-| Damage runes are Lua scripts (the 7.72 native rune paths are off) | `classic_damage_runes` below 810 | "Formulae" rev 322095 |
-| Heal Friend heals `floor(level/5) + ml*10` to `floor(level/5) + ml*14` | `heal_friend_additive` from 810; `860.lua` `magic.healFriend` | "Formulae" rev 322095 |
+| Healing and attack spells on separate exhaust: attack group 2 s, healing/support group 1 s | `spellGroups` in `data/formulas/860.lua` | "Exhaust" rev 200405 (2008-11-30) |
+| Damage runes are Lua scripts (7.72 has a `rune:rule`) | the rune files | "Formulae" rev 322095 |
+| Heal Friend heals `floor(level/5) + ml*10` to `floor(level/5) + ml*14` | `rule("healFriend", ...)` in the 8.60 `heal_friend.lua` | "Formulae" rev 322095 |
 | Strikes and other needTarget instants hit the attack target in range; without one they hit the square in front | engine (`instant_spell_target`) | strike pages below |
 | Runes check the level on use | engine (`player_cast_rune`) | rune pages below |
 | Ice, holy and death damage: hit effect and text colour | engine (`combat_type_hit_effect`, `damage_notify`) | TFS 8.60 (no wiki source) |
@@ -98,7 +98,7 @@ it is now 5 s like the page.
 
 ## 8.4 buff spells
 
-`data/versions/860/scripts/spells/support/`, cast natively by `tfs-rust-core` `spell/buff_840.rs`.
+`data/versions/860/scripts/spells/support/`, the rules `stance` and `party` of [SPELLS.md](../SPELLS.md).
 All are premium support spells (group 2, 1 s exhaust). Percentages are of the raw skill when cast.
 
 | Spell | Words | Level | Mana | Voc | Effect | Revision |

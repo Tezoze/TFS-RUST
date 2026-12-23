@@ -29,8 +29,8 @@ Other client versions share the same mechanics and differ only in their network 
 - **Single-threaded simulation.** Tokio handles sockets and the database. All world
   state lives on one game thread in `slotmap` storage, fed through channels, so the
   simulation is deterministic and needs no locks.
-- **Lua scripting.** A LuaJIT bridge exposes the TFS script API. Scripts run after the
-  native code and never replace its results. The workspace forbids `unsafe` code.
+- **Lua scripting.** A LuaJIT bridge exposes the TFS script API. A script goes
+  before the built-in rule for its item, spell or rune. The workspace forbids `unsafe` code.
 - **MariaDB via SQLx.** Queries are checked at compile time against a committed
   offline cache, so building needs no database.
 
@@ -63,8 +63,8 @@ cp config.lua.dist config.lua      # set your database credentials
 
 The server listens on 7171 (login) and 7172 (game). Full instructions for Linux, macOS
 and Windows are in [docs/COMPILING.md](docs/COMPILING.md). To build your own server
-on a client version, with your own scripts, monsters, items and maps, see
-[docs/OWN_CONTENT.md](docs/OWN_CONTENT.md).
+on a client version, see [docs/OWN_CONTENT.md](docs/OWN_CONTENT.md); for its spells,
+[docs/SPELLS.md](docs/SPELLS.md).
 
 ## Project layout
 

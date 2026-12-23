@@ -8,8 +8,10 @@ spell:level(27)
 spell:soul(4)
 spell:isAggressive(false)
 spell:name("Fire Bomb")
+spell:id(17) -- the number NPCs teach it by
 spell:vocation("Druid", "Elder Druid", "Sorcerer", "Master Sorcerer")
 spell:words("ad,evo, mas, flam")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3192, 2)
@@ -19,18 +21,10 @@ spell:group(2) -- 8.1 healing and support group
 spell:groupCooldown(1000)
 spell:register()
 
-local combat = Combat()
-combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_FIREDAMAGE)
-combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_FIRE)
-combat:setParameter(COMBAT_PARAM_CREATEITEM, ITEM_FIREFIELD_PVP_FULL)
-combat:setParameter(COMBAT_PARAM_AGGRESSIVE, true)
-combat:setArea(createCombatArea(AREA_SQUARE1X1))
-
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	return combat:execute(creature, variant, false)
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("field", { field = "fire", radius = 2 })
 
 rune:runeMagicLevel(5)
 rune:runeId(3192)

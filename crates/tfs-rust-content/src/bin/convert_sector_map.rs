@@ -6,16 +6,18 @@
 //!   --drop <ids>      also remove these review types (comma separated)
 //!   --base <otbm>     7.7 OTBM for houses, scripts and towns (default data/world/forgotten.otbm)
 //!   --log <dir>       where the change lists go (default <out>.log/ next to the map)
+//!   --force           overwrite the map and the files beside it when they exist
 //! ```
 //!
 //! `<runtime dir>` holds the 7.7 `dat/` and `origmap/`, the clean map the live one is
 //! compared with. The 7.5 map is `runtime/map.bak`:
-//! `convert-sector-map runtime runtime/map.bak data/world/map750.otbm`.
+//! `convert-sector-map runtime runtime/map.bak data/world/map750-converted.otbm`.
+//! `map750.otbm` itself is edited by hand and is no output of this program any more.
 
 use std::collections::{BTreeMap, HashSet};
 use std::error::Error;
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tfs_rust_content::houses_xml::load_houses_xml;
 use tfs_rust_content::otbm::OtbmLoader;
@@ -38,18 +40,60 @@ struct Args {
     base: PathBuf,
     log: PathBuf,
     raw: bool,
+    force: bool,
     drop: HashSet<u16>,
+}
+
+/// Every file a conversion writes.
+struct Outputs {
+    map: PathBuf,
+    spawns: PathBuf,
+    houses: PathBuf,
+    report: PathBuf,
+    changes: PathBuf,
+}
+
+impl Outputs {
+    fn new(map: &Path, log: &Path) -> Result<Self, Box<dyn Error>> {
+        let stem = map
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("bad output name")?;
+        Ok(Self {
+            map: map.to_path_buf(),
+            spawns: map.with_file_name(format!("{stem}-spawn.xml")),
+            houses: map.with_file_name(format!("{stem}-houses.xml")),
+            report: log.join("report.txt"),
+            changes: log.join("changes.tsv"),
+        })
+    }
+
+    /// The files that are already there; a link counts even when it leads nowhere.
+    fn existing(&self) -> Vec<String> {
+        [
+            &self.map,
+            &self.spawns,
+            &self.houses,
+            &self.report,
+            &self.changes,
+        ]
+        .into_iter()
+        .filter(|file| file.symlink_metadata().is_ok())
+        .map(|file| file.display().to_string())
+        .collect()
+    }
 }
 
 fn args() -> Result<Args, Box<dyn Error>> {
     let world = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/world");
     let (mut paths, mut base, mut log) = (Vec::new(), world.join("forgotten.otbm"), None);
-    let (mut raw, mut drop) = (false, HashSet::new());
+    let (mut raw, mut force, mut drop) = (false, false, HashSet::new());
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{a} needs a value"));
         match a.as_str() {
             "--raw" => raw = true,
+            "--force" => force = true,
             "--base" => base = value()?.into(),
             "--log" => log = Some(PathBuf::from(value()?)),
             "--drop" => {
@@ -71,23 +115,31 @@ fn args() -> Result<Args, Box<dyn Error>> {
         base,
         log,
         raw,
+        force,
         drop,
     })
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let args = args()?;
-    let stem = args
-        .out
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("bad output name")?;
+    convert(&args()?)
+}
+
+fn convert(args: &Args) -> Result<(), Box<dyn Error>> {
+    let outputs = Outputs::new(&args.out, &args.log)?;
     let world = args.base.parent().ok_or("bad base path")?;
     let same = |a: &PathBuf, b: &PathBuf| {
         a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
     };
     if same(&args.out, &args.base) {
         return Err("the output would overwrite the base map".into());
+    }
+    let existing = outputs.existing();
+    if !args.force && !existing.is_empty() {
+        return Err(format!(
+            "these files exist, choose another output or add --force to overwrite them: {}",
+            existing.join(", ")
+        )
+        .into());
     }
 
     let types = ObjectTypes::load(&args.runtime.join("dat/objects.srv"))?;
@@ -216,8 +268,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
     }
 
-    let spawn_file = format!("{stem}-spawn.xml");
-    let house_file = format!("{stem}-houses.xml");
     let bytes = write_otbm(
         &map,
         &houses,
@@ -225,22 +275,26 @@ fn main() -> Result<(), Box<dyn Error>> {
             width: base.width,
             height: base.height,
             description: "Converted from CipSoft sector files.",
-            spawn_file: &spawn_file,
-            house_file: &house_file,
+            spawn_file: &name_of(&outputs.spawns),
+            house_file: &name_of(&outputs.houses),
             towns: &base.towns,
         },
     );
-    std::fs::write(&args.out, bytes)?;
-    std::fs::write(args.out.with_file_name(&spawn_file), spawns)?;
-    std::fs::write(
-        args.out.with_file_name(&house_file),
-        houses_xml(&entries, &changed),
-    )?;
+    std::fs::write(&outputs.map, bytes)?;
+    std::fs::write(&outputs.spawns, spawns)?;
+    std::fs::write(&outputs.houses, houses_xml(&entries, &changed))?;
     std::fs::create_dir_all(&args.log)?;
-    std::fs::write(args.log.join("report.txt"), &report)?;
-    std::fs::write(args.log.join("changes.tsv"), table(&changes, &types)?)?;
+    std::fs::write(&outputs.report, &report)?;
+    std::fs::write(&outputs.changes, table(&changes, &types)?)?;
     println!("{report}");
     Ok(())
+}
+
+fn name_of(file: &Path) -> String {
+    file.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn summarize(
@@ -280,4 +334,47 @@ fn table(changes: &[Change], types: &ObjectTypes) -> Result<String, std::fmt::Er
         )?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_to_overwrite() {
+        let dir = std::env::temp_dir().join(format!("convert-sector-map-{}", std::process::id()));
+        for name in [
+            "town.otbm",
+            "town-spawn.xml",
+            "town-houses.xml",
+            "town.log/report.txt",
+            "town.log/changes.tsv",
+        ] {
+            let _ = std::fs::remove_dir_all(&dir);
+            let file = dir.join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, "edited by hand").unwrap();
+            let mut args = Args {
+                runtime: dir.join("no runtime"),
+                sectors: dir.join("no sectors"),
+                out: dir.join("town.otbm"),
+                base: dir.join("base.otbm"),
+                log: dir.join("town.log"),
+                raw: false,
+                force: false,
+                drop: HashSet::new(),
+            };
+
+            let refusal = convert(&args).unwrap_err().to_string();
+            assert!(refusal.contains(name), "{refusal}");
+            assert!(refusal.contains("--force"), "{refusal}");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "edited by hand");
+
+            // Only then does it look for its input, which is missing here.
+            args.force = true;
+            let failure = convert(&args).unwrap_err().to_string();
+            assert!(!failure.contains("--force"), "{failure}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

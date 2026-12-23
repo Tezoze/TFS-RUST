@@ -897,15 +897,23 @@ impl GameWorld {
         };
         let quest = |id: u32| -> i32 { shared.borrow().player_quest_value_772(player, id) };
         let spell_k = |id: i32| -> i32 {
-            match shared.borrow().creatures.get(player) {
+            let world = shared.borrow();
+            match world.creatures.get(player) {
                 Some(CreatureKind::Player(p)) => p.persist.as_ref().map_or(0, |b| {
-                    i32::from(crate::spell::learn::persist_knows_spell_nr(&b.spells, id))
+                    i32::from(crate::spell::learn::persist_knows_spell_nr(
+                        &world.spells,
+                        &b.spells,
+                        id,
+                    ))
                 }),
                 _ => 0,
             }
         };
         let spell_l = |id: i32| -> i32 {
             crate::spell::learn::spell_level_for_nr(&shared.borrow().spells, id)
+        };
+        let spell_nr = |name: &str| -> i32 {
+            crate::spell::learn::spell_nr_for_name(&shared.borrow().spells, name).unwrap_or(0)
         };
         let mut rng = |lo: i32, hi: i32| -> i32 { shared.borrow().parity_random(lo, hi) };
 
@@ -934,6 +942,7 @@ impl GameWorld {
             inventory_count: &inv,
             quest_value: &quest,
             spell_known: &spell_k,
+            spell_nr: &spell_nr,
             spell_level: &spell_l,
             rng: &mut rng,
             game_hour,

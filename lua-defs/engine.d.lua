@@ -452,6 +452,7 @@ function Spell:isSelfTarget(...) end
 function Spell:level(...) end
 function Spell:magicLevel(...) end
 function Spell:mana(...) end
+function Spell:manaPerLevel(...) end
 function Spell:manaPercent(...) end
 function Spell:name(...) end
 function Spell:needDirection(...) end
@@ -460,7 +461,9 @@ function Spell:needTarget(...) end
 function Spell:needWeapon(...) end
 function Spell:onCastSpell(...) end
 function Spell:range(...) end
+function Spell:reagent(...) end
 function Spell:register(...) end
+function Spell:rule(...) end
 function Spell:runeId(...) end
 function Spell:runeMagicLevel(...) end
 function Spell:soul(...) end

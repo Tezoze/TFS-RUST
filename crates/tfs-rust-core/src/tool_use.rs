@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tfs_rust_common::{DataPaths, ItemTypeId};
+use tfs_rust_common::{DataPaths, ItemTypeId, MechanicsVersion};
 
 use mlua::{Lua, Value};
 use slotmap::Key;
@@ -52,8 +52,26 @@ pub struct ToolIdTables {
     pub scarab_timer_secs: i64,
     pub scarab_spawn_chance: u32,
     pub sand_hole_chance: u32,
+    pub fishing: FishingTables,
+    /// `defs/foods.lua`: item id -> how long it feeds, in 12 second steps (7.72 `Nutrition`).
+    pub foods: HashMap<u16, u32>,
     /// TVP moveitem EventCallback policy — `moveItemPolicy` in `tools.lua`.
     pub move_item_policy: MoveItemPolicyTables,
+}
+
+/// `fishing` in `tools.lua`.
+#[derive(Clone, Debug, Default)]
+pub struct FishingTables {
+    /// 7.72 `TestSkill (User, Fishing, 80, 50)`: the skill must beat a roll below `skill_roll`,
+    /// then `chance` percent.
+    pub skill_roll: i32,
+    pub chance: i32,
+    /// Every catch uses one up; without one nothing bites. `None`: no bait needed.
+    pub worm: Option<u16>,
+    pub fish: u16,
+    /// Water with fish -> the water after a catch.
+    pub water: HashMap<u16, u16>,
+    pub empty_water: HashSet<u16>,
 }
 
 /// Pack tables for native player item-move policy (`player/move_policy.rs`).
@@ -100,7 +118,7 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
 /// map, so a layer with another map may remove them.
 pub fn load_in(paths: &DataPaths) -> ToolIdTables {
     let path = paths.file("defs/tools.lua");
-    let mut tables = match load_tools_file(&path) {
+    let mut tables = match load_tools_file(&path, paths.version()) {
         Ok(t) => {
             tracing::info!(
                 file = %path.display(),
@@ -116,6 +134,11 @@ pub fn load_in(paths: &DataPaths) -> ToolIdTables {
             ToolIdTables::default()
         }
     };
+    let foods = paths.file("defs/foods.lua");
+    match load_foods_file(&foods) {
+        Ok(table) => tables.foods = table,
+        Err(e) => tracing::warn!(file = %foods.display(), error = %e, "foods not loaded"),
+    }
     let Some(scarab_path) = paths.optional_file("defs/scarab_tiles.lua") else {
         tracing::info!("no scarab tiles");
         return tables;
@@ -132,9 +155,12 @@ pub fn load_in(paths: &DataPaths) -> ToolIdTables {
     tables
 }
 
-fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
+fn load_tools_file(path: &Path, version: MechanicsVersion) -> ScriptResult<ToolIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
+    lua.globals()
+        .set("MECHANICS_VERSION", i64::from(version.raw()))
+        .map_err(|e| e.to_string())?;
     let value: Value = lua
         .load(&chunk)
         .set_name(path.display().to_string())
@@ -163,6 +189,8 @@ fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
         scarab_timer_secs: table_i64(&scarab, "timerSecs").unwrap_or(0),
         scarab_spawn_chance: table_u32(&scarab, "spawnChance").unwrap_or(0),
         sand_hole_chance: table_u32(&chances, "sandHole").unwrap_or(0),
+        fishing: parse_fishing(&root)?,
+        foods: HashMap::new(),
         move_item_policy,
     })
 }
@@ -179,6 +207,37 @@ fn parse_move_item_policy(root: &mlua::Table) -> ScriptResult<MoveItemPolicyTabl
         post_move_transforms: parse_u16_map_field(&table, "postMoveTransforms")?,
         post_move_effect_id: table_optional_u16(&table, "postMoveEffectId").map(|v| v as u8),
     })
+}
+
+fn parse_fishing(root: &mlua::Table) -> ScriptResult<FishingTables> {
+    let value: Value = root.get("fishing").unwrap_or(Value::Nil);
+    let Value::Table(table) = &value else {
+        return Ok(FishingTables::default());
+    };
+    let number = |key: &str| table_i64(&value, key).unwrap_or(0) as i32;
+    Ok(FishingTables {
+        skill_roll: number("skillRoll"),
+        chance: number("chance"),
+        worm: table_optional_u16(table, "worm"),
+        fish: table_optional_u16(table, "fish").unwrap_or(0),
+        water: parse_u16_map_field(table, "water")?,
+        empty_water: parse_id_set(table, "emptyWater")?,
+    })
+}
+
+/// `defs/foods.lua`: `{ [item id] = nutrition }`.
+fn load_foods_file(path: &Path) -> ScriptResult<HashMap<u16, u32>> {
+    let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let lua = Lua::new();
+    let table: mlua::Table = lua
+        .load(&chunk)
+        .set_name(path.display().to_string())
+        .eval()
+        .map_err(|e| e.to_string())?;
+    table
+        .pairs::<u16, u32>()
+        .map(|pair| pair.map_err(|e| e.to_string().into()))
+        .collect()
 }
 
 fn table_optional_u16(table: &mlua::Table, key: &str) -> Option<u16> {
@@ -351,16 +410,38 @@ pub fn apply(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     match req.kind {
         ToolUseKind::DestroyItem => destroy_item(world, req),
         ToolUseKind::Machete => on_use_machete(world, req),
-        ToolUseKind::Pick => on_use_pick(world, req),
+        ToolUseKind::Pick => corpus_rule(world, req) || on_use_pick(world, req),
+        ToolUseKind::FishingRod => corpus_rule(world, req),
         ToolUseKind::Knife => on_use_knife(world, req),
         ToolUseKind::Rope => on_use_rope(world, req),
-        ToolUseKind::Shovel => on_use_shovel(world, req),
+        ToolUseKind::Shovel => corpus_rule(world, req) || on_use_shovel(world, req),
         ToolUseKind::Scythe => on_use_scythe(world, req),
         ToolUseKind::Quest => on_use_quest(world, req),
         ToolUseKind::CheckScarab => {
             check_scarab_tile(world, Position::new(req.to.0, req.to.1, req.to.2));
             true
         }
+    }
+}
+
+/// The 7.72 rule for this tool and target (`tool_multiuse.rs`), whatever item the script is for.
+fn corpus_rule(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
+    let target = req
+        .target_item
+        .filter(|_| req.target_is_item_userdata)
+        .and_then(|id| world.resolve_item_u64(id));
+    match req.kind {
+        ToolUseKind::Pick => world.pick_rule_772(target),
+        ToolUseKind::Shovel => world.shovel_rule_772(target),
+        ToolUseKind::FishingRod => {
+            let user = world.resolve_creature_u64(req.player);
+            let rod = req.item.and_then(|id| world.resolve_item_u64(id));
+            match (user, rod) {
+                (Some(user), Some(rod)) => world.fishing_rule_772(user, rod, target),
+                _ => false,
+            }
+        }
+        _ => false,
     }
 }
 

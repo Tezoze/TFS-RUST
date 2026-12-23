@@ -8,6 +8,7 @@ spell:isAggressive(false)
 spell:name("Desintegrate")
 spell:vocation("Druid", "Elder Druid", "Paladin", "Royal Paladin", "Sorcerer", "Master Sorcerer")
 spell:words("ad,ito, tera")
+spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
 function spell.onCastSpell(creature, variant)
 	return creature:conjureItem(spell, 3147, 3197, 3)
@@ -18,33 +19,14 @@ spell:register()
 
 local rune = Spell(SPELL_RUNE)
 
-function rune.onCastSpell(creature, variant)
-	local position = variant:getPosition()
-	local tile = Tile(position)
-	if tile then
-		local items = tile:getItems()
-		if items then
-			for i, item in ipairs(items) do
-				if item:getType():isMovable() and item:getUniqueId() > 65535 and item:getActionId() == 0 and not table.contains(corpseIds, item:getId()) then
-					item:remove()
-				end
-
-				if i == 500 then
-					break
-				end
-			end
-		end
-	end
-
-	position:sendMagicEffect(CONST_ME_POFF)
-	return true
-end
+-- The rules and their numbers: docs/SPELLS.md.
+rune:rule("desintegrate")
 
 rune:runeMagicLevel(4)
 rune:runeId(3197)
 rune:charges(3)
 -- 7.72 runes are all DistUse (objects.srv 3197); CleanupField itself throws OUTOFRANGE
--- beyond one field (magic.cc:1347), natively in rune_support_772.rs.
+-- beyond one field (magic.cc:1347).
 rune:allowFarUse(true)
 rune:checkFloor(true)
 rune:isBlocking(true)

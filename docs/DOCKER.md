@@ -64,7 +64,7 @@ volumes:
   - ./data:/srv/data:ro
 ```
 
-Your own content goes in `own/` instead: [OWN_CONTENT.md](OWN_CONTENT.md#docker).
+[OWN_CONTENT.md](OWN_CONTENT.md) explains what you can change in them.
 
 The `tfs-state` volume holds the live map file (`persistMapItems = true`), so items on
 the ground survive a new container. The image points `TFS_LIVE_MAP_DIR` at it; without

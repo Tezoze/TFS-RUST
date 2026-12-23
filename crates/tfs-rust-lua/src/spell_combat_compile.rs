@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::lua_mutation::ConditionApplySpec;
+use crate::script_files::{ScriptFiles, without_comments};
 use crate::userdata::combat::AreaCombat;
 
 /// One compiled spell or rune whose `onCastSpell` is pure `combat:execute`.
@@ -83,16 +84,16 @@ enum HandlerKind {
 /// Scan `data/scripts/spells/**/*.lua` and return compilable combat handlers.
 pub fn compile_native_spell_combats(data_dir: &Path) -> Vec<CompiledNativeSpellCombat> {
     let base = tfs_rust_common::DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772);
-    compile_native_spell_combats_in(&base, &Default::default())
+    compile_native_spell_combats_in(&base, &ScriptFiles::default())
 }
 
 /// [`compile_native_spell_combats`] over a version's overlays: an overlay script
 /// replaces the base one with the same path, and `removed.txt` drops base scripts.
 ///
-/// `own`: what the operator's own scripts registered runs as Lua, never natively.
+/// `scripts`: the loaded scripts; a spell has the native version of the file that has it.
 pub fn compile_native_spell_combats_in(
     paths: &tfs_rust_common::DataPaths,
-    own: &crate::own_scripts::OwnScripts,
+    scripts: &ScriptFiles,
 ) -> Vec<CompiledNativeSpellCombat> {
     let files = paths.files("scripts/spells", true);
     let areas = files
@@ -103,17 +104,14 @@ pub fn compile_native_spell_combats_in(
 
     let mut out = Vec::new();
     for path in files {
-        if path.extension().is_none_or(|e| e != "lua")
-            || should_skip_spell_file(&path)
-            || paths.own_level(&path) > 0
-        {
+        if path.extension().is_none_or(|e| e != "lua") || should_skip_spell_file(&path) {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
         let compiled = parse_spell_file(&content, &areas).into_iter();
-        out.extend(compiled.filter(|c| !own.has_spell(&c.key)));
+        out.extend(compiled.filter(|c| scripts.has_spell(&c.key, &path)));
     }
     out
 }
@@ -200,10 +198,51 @@ fn parse_spell_file(
     content: &str,
     areas: &HashMap<String, AreaCombat>,
 ) -> Vec<CompiledNativeSpellCombat> {
-    split_handler_blocks(content)
+    let content = without_comments(content);
+    if !has_only_what_compiles(&content) {
+        return Vec::new();
+    }
+    split_handler_blocks(&content)
         .into_iter()
-        .filter_map(|(kind, block)| parse_handler_block(content, kind, &block, areas))
+        .filter_map(|(kind, block)| parse_handler_block(&content, kind, &block, areas))
         .collect()
+}
+
+/// Whether the file holds nothing beside functions, spells, and combats and conditions this
+/// compiler reads. A line more (a formula, a second value, an `if`) keeps the file in Lua, so the
+/// native version never leaves part of a script out.
+fn has_only_what_compiles(content: &str) -> bool {
+    let mut in_function = false;
+    let mut parts: Vec<&str> = vec!["spell", "rune"];
+    content.lines().map(str::trim_end).all(|line| {
+        if in_function {
+            in_function = line != "end";
+            return true;
+        }
+        if line.starts_with("function ") {
+            in_function = !line.ends_with(" end");
+            return true;
+        }
+        let line = line.trim_end_matches(';');
+        if let Some((name, value)) = line
+            .strip_prefix("local ")
+            .and_then(|l| l.split_once(" = "))
+        {
+            let known = ["Combat()", "Condition(", "Spell("];
+            parts.push(name);
+            return known.iter().any(|k| value.starts_with(k)) && value.ends_with(')');
+        }
+        line.is_empty()
+            || line.ends_with(')')
+                && line.split_once(':').is_some_and(|(name, call)| {
+                    parts.contains(&name)
+                        && (matches!(name, "spell" | "rune")
+                            || parse_set_parameter_line(line).is_some()
+                            || ["setArea(", "setCallback(", "addCondition("]
+                                .iter()
+                                .any(|known| call.starts_with(known)))
+                })
+    })
 }
 
 fn split_handler_blocks(content: &str) -> Vec<(HandlerKind, String)> {
@@ -387,16 +426,17 @@ fn parse_combat_setup(
         if !line.starts_with(&format!("{var}:")) {
             continue;
         }
-        if let Some((key, val)) = parse_set_parameter_line(line) {
-            apply_combat_param(out, key, val);
+        if line.contains(":setParameter(") {
+            let (key, value) = parse_set_parameter_line(line)?;
+            apply_combat_param(out, key, value)?;
         }
     }
 
     if combat_var_line(file_content, var, "setArea(") {
-        out.area = parse_set_area_from_file(file_content, var, areas);
+        out.area = Some(parse_set_area_from_file(file_content, var, areas)?);
     }
 
-    out.conditions = parse_conditions_from_file(file_content, var);
+    out.conditions = parse_conditions_from_file(file_content, var)?;
     out.damage = parse_damage_from_file(file_content, var)?;
     Some(())
 }
@@ -452,30 +492,26 @@ fn parse_set_area_from_file(
     }
 }
 
-fn parse_conditions_from_file(content: &str, combat_var: &str) -> Vec<ConditionApplySpec> {
+fn parse_conditions_from_file(content: &str, combat_var: &str) -> Option<Vec<ConditionApplySpec>> {
     let mut specs = Vec::new();
     let mut cond_vars: HashMap<String, ConditionApplySpec> = HashMap::new();
 
     for line in content.lines() {
         let line = line.trim();
-        if let Some((var, spec)) = parse_condition_decl(line) {
+        if line.contains(" = Condition(") {
+            let (var, spec) = parse_condition_decl(line)?;
             cond_vars.insert(var, spec);
-            continue;
-        }
-        if let Some((var, key, val)) = parse_condition_set_parameter(line) {
-            if let Some(spec) = cond_vars.get_mut(&var) {
-                apply_condition_param(spec, key, val);
-            }
-            continue;
-        }
-        if line.starts_with(&format!("{combat_var}:addCondition("))
-            && let Some(var) = parse_combat_add_condition(line)
-            && let Some(spec) = cond_vars.remove(&var)
+        } else if let Some((var, _)) = line.split_once(":setParameter(")
+            && let Some(spec) = cond_vars.get_mut(var.trim())
         {
-            specs.push(spec);
+            let (key, value) = parse_set_parameter_line(line)?;
+            apply_condition_param(spec, key, value)?;
+        } else if line.starts_with(&format!("{combat_var}:addCondition(")) {
+            let var = parse_combat_add_condition(line)?;
+            specs.push(cond_vars.remove(&var)?);
         }
     }
-    specs
+    Some(specs)
 }
 
 fn parse_damage_from_file(content: &str, var: &str) -> Option<CompiledSpellDamage> {
@@ -497,6 +533,9 @@ fn parse_damage_from_file(content: &str, var: &str) -> Option<CompiledSpellDamag
         let cb_kind = args[0];
         let func_name = args[1].trim_matches('"').trim_matches('\'');
         let body = extract_function_body(content, func_name)?;
+        if !is_pure_value(&body) {
+            return None;
+        }
         if cb_kind.contains("LEVELMAGICVALUE") {
             return parse_level_magic_damage(&body);
         }
@@ -534,7 +573,7 @@ fn extract_quoted_arg(s: &str, prefix: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
-fn apply_combat_param(out: &mut ParsedCombatBlock, key: i32, value: i32) {
+fn apply_combat_param(out: &mut ParsedCombatBlock, key: i32, value: i32) -> Option<()> {
     match key {
         0 => out.combat_type = value,
         1 => out.effect = value,
@@ -546,8 +585,9 @@ fn apply_combat_param(out: &mut ParsedCombatBlock, key: i32, value: i32) {
         7 => out.aggressive = value != 0,
         8 => out.dispel_type = value,
         10 => out.no_damage = value != 0,
-        _ => {}
+        _ => return None,
     }
+    Some(())
 }
 
 fn parse_condition_decl(line: &str) -> Option<(String, ConditionApplySpec)> {
@@ -574,17 +614,7 @@ fn parse_condition_decl(line: &str) -> Option<(String, ConditionApplySpec)> {
     ))
 }
 
-fn parse_condition_set_parameter(line: &str) -> Option<(String, i32, i32)> {
-    if !line.contains(":setParameter(") {
-        return None;
-    }
-    let colon = line.find(':')?;
-    let var = line[..colon].trim().to_string();
-    let (key, value) = parse_set_parameter_args(line)?;
-    Some((var, resolve_lua_i32(&key)?, resolve_lua_i32(&value)?))
-}
-
-fn apply_condition_param(spec: &mut ConditionApplySpec, key: i32, value: i32) {
+fn apply_condition_param(spec: &mut ConditionApplySpec, key: i32, value: i32) -> Option<()> {
     match key {
         2 => spec.ticks = value,
         4 => spec.health_gain = value,
@@ -599,8 +629,9 @@ fn apply_condition_param(spec: &mut ConditionApplySpec, key: i32, value: i32) {
         58 => spec.count = value,
         59 => spec.max_count = value,
         60 => spec.owner_guid = value,
-        _ => {}
+        _ => return None,
     }
+    Some(())
 }
 
 fn parse_combat_add_condition(line: &str) -> Option<String> {
@@ -662,8 +693,28 @@ fn extract_function_body(content: &str, name: &str) -> Option<String> {
     let head = format!("function {name}(");
     let start = content.find(&head)?;
     let tail = &content[start..];
-    let end_idx = tail.rfind("\nend")?;
+    // The first line that starts with `end`: the blocks inside are indented.
+    let end_idx = tail.find("\nend")?;
     Some(tail[..end_idx + "\nend".len()].to_string())
+}
+
+/// Whether a value function only returns one `player:compute...(numbers and true or false)`.
+fn is_pure_value(body: &str) -> bool {
+    let Some((_, code)) = body.split_once(')') else {
+        return false;
+    };
+    let code: String = code.split_whitespace().collect();
+    let Some((call, args)) = code
+        .strip_prefix("return")
+        .and_then(|c| c.strip_suffix(")end"))
+        .and_then(|c| c.split_once('('))
+    else {
+        return false;
+    };
+    let known = |a: &str| {
+        matches!(a, "true" | "false" | "skill" | "attack" | "factor") || a.parse::<f64>().is_ok()
+    };
+    call.starts_with("player:compute") && args.split(',').all(known)
 }
 
 fn parse_level_magic_damage(body: &str) -> Option<CompiledSpellDamage> {
@@ -810,7 +861,9 @@ fn eval_lua_int_expr(expr: &str) -> Option<i32> {
             let right = eval_lua_int_expr(expr[idx + op.len_utf8()..].trim())?;
             return Some(match op {
                 '*' => left.checked_mul(right)?,
-                '/' => left.checked_div(right)?,
+                // Lua keeps the fraction.
+                '/' if left.checked_rem(right)? == 0 => left.checked_div(right)?,
+                '/' => return None,
                 _ => unreachable!(),
             });
         }
@@ -1063,7 +1116,7 @@ mod tests {
             data_dir(),
             tfs_rust_common::ProtocolVersion::V860,
         );
-        let compiled = compile_native_spell_combats_in(&paths, &Default::default());
+        let compiled = compile_native_spell_combats_in(&paths, &ScriptFiles::default());
         let get = |key: &str| compiled.iter().find(|e| e.key == key);
         let ice = get("ex,ori, frigo").expect("ice strike");
         assert_eq!(ice.combat_type, 1 << 9);
@@ -1152,13 +1205,13 @@ mod tests {
         assert_eq!(light.conditions.len(), 1);
         assert_eq!(light.conditions[0].ctype, 1 << 8);
         assert_eq!(light.conditions[0].light_level, 6);
-        assert_eq!(light.conditions[0].ticks, (6 * 60 + 10) * 1000);
+        assert_eq!(light.conditions[0].ticks, 500_000);
 
         let gran = compiled
             .iter()
             .find(|e| e.key == "ut,evo, gran, lux")
             .expect("utevo gran lux");
-        assert_eq!(gran.conditions[0].light_level, 7);
+        assert_eq!(gran.conditions[0].light_level, 8);
 
         let ult = compiled
             .iter()
@@ -1190,47 +1243,21 @@ mod tests {
     }
 
     #[test]
-    fn fireball_rune_compiles_rune_key() {
-        let compiled = compile_native_spell_combats(&data_dir());
-        let entry = compiled
-            .iter()
-            .find(|e| e.key == "rune:3189")
-            .expect("fireball rune");
-        assert!(!entry.need_direction);
-        assert_eq!(
-            entry.damage,
-            CompiledSpellDamage::LevelMagic {
-                base: 20,
-                variation: 5,
-                limit_min: true,
-                limit_max: false,
-                healing: false,
-                additive: Some(AdditiveSpell {
-                    magic_min_milli: 1810,
-                    base_min_milli: 10000,
-                    magic_max_milli: 3000,
-                    base_max_milli: 18000,
-                }),
-            }
+    fn runes_compile_under_their_item_id() {
+        let paths = tfs_rust_common::DataPaths::for_version(
+            data_dir(),
+            tfs_rust_common::ProtocolVersion::V860,
         );
-        assert_eq!(entry.distance_effect, 4);
-    }
-
-    #[test]
-    fn sudden_death_and_poisonbomb_keep_their_missiles() {
-        let compiled = compile_native_spell_combats(&data_dir());
-        let sd = compiled
-            .iter()
-            .find(|e| e.key == "rune:3155")
-            .expect("sudden death rune");
-        assert_eq!(sd.distance_effect, 11);
-        assert_eq!(sd.effect, 18);
-
-        let bomb = compiled
-            .iter()
-            .find(|e| e.key == "rune:3173")
-            .expect("poison bomb rune");
-        assert_eq!(bomb.distance_effect, 15);
+        let compiled = compile_native_spell_combats_in(&paths, &ScriptFiles::default());
+        let get = |key: &str| compiled.iter().find(|e| e.key == key).expect("rune");
+        let fireball = get("rune:3189");
+        assert!(!fireball.need_direction);
+        assert_eq!((fireball.distance_effect, fireball.effect), (4, 37));
+        let sudden_death = get("rune:3155");
+        assert_eq!(
+            (sudden_death.distance_effect, sudden_death.effect),
+            (32, 18)
+        );
     }
 
     #[test]
@@ -1274,14 +1301,90 @@ mod tests {
         );
     }
 
+    /// How many shipped spells and runes with an `onCastSpell` have a native version; those with a
+    /// rule need none. A script edited here on purpose may leave.
     #[test]
-    fn compile_pack_has_many_native_handlers() {
-        let compiled = compile_native_spell_combats(&data_dir());
-        assert!(
-            compiled.len() >= 35,
-            "expected most pure combat:execute handlers, got {}",
-            compiled.len()
-        );
+    fn the_shipped_spells_compile() {
+        use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+        let count = |version: MechanicsVersion| {
+            let paths = tfs_rust_common::DataPaths::for_version(data_dir(), version);
+            compile_native_spell_combats_in(&paths, &ScriptFiles::default()).len()
+        };
+        let counts = [
+            MechanicsVersion::V740,
+            ProtocolVersion::V772.into(),
+            ProtocolVersion::V800.into(),
+            ProtocolVersion::V860.into(),
+        ]
+        .map(count);
+        assert_eq!(counts, [21, 21, 20, 43]);
+    }
+
+    /// An edited script that says more than the native version can runs as Lua.
+    #[test]
+    fn a_script_that_says_more_stays_lua() {
+        const SCRIPT: &str = r#"
+function onGetFormulaValues(player, level, maglevel)
+	return player:computeDamage(45, 10)
+end
+
+local combat = Combat()
+combat:setParameter(COMBAT_PARAM_TYPE, COMBAT_ENERGYDAMAGE)
+combat:setCallback(CALLBACK_PARAM_LEVELMAGICVALUE, "onGetFormulaValues")
+
+local condition = Condition(CONDITION_ENERGY)
+condition:setParameter(CONDITION_PARAM_TICKS, 5000)
+combat:addCondition(condition)
+
+local spell = Spell(SPELL_INSTANT)
+
+function spell.onCastSpell(creature, variant)
+	return combat:execute(creature, variant)
+end
+
+spell:name("Test")
+spell:words("te,st")
+spell:register()
+"#;
+        let count = |script: &str| parse_spell_file(script, &HashMap::new()).len();
+        assert_eq!(count(SCRIPT), 1);
+        assert_eq!(count(&SCRIPT.replace("(45, 10)", "(60, 10) -- more")), 1);
+        for (from, to) in [
+            ("return player:computeDamage(45, 10)", "return -5, -9"),
+            (
+                "return player:computeDamage(45, 10)",
+                "return player:computeDamage(level, 10)",
+            ),
+            (
+                "return player:computeDamage(45, 10)",
+                "return player:computeDamage(45, 10) * 2",
+            ),
+            ("\treturn player:", "\tplayer:say(\"hi\")\n\treturn player:"),
+            ("COMBAT_ENERGYDAMAGE", "MY_DAMAGE"),
+            ("COMBAT_PARAM_TYPE", "COMBAT_PARAM_USECHARGES"),
+            ("CONDITION_PARAM_TICKS", "CONDITION_PARAM_STAT_MAGICPOINTS"),
+            ("Condition(CONDITION_ENERGY)", "Condition(MY_CONDITION)"),
+            (
+                "local spell =",
+                "combat:setArea(createCombatArea(MY_AREA))\nlocal spell =",
+            ),
+            (
+                "local spell =",
+                "combat:setFormula(COMBAT_FORMULA_LEVELMAGIC, 0, 1, 0, 2)\nlocal spell =",
+            ),
+            (
+                "local spell =",
+                "if x then\n\tcombat:setParameter(1, 2)\nend\nlocal spell =",
+            ),
+            (
+                "local spell =",
+                "for i = 1, 3 do combat:setParameter(1, i) end\nlocal spell =",
+            ),
+            ("return combat:", "creature:say(\"hi\")\n\treturn combat:"),
+        ] {
+            assert!(SCRIPT.contains(from), "{from}");
+            assert_eq!(count(&SCRIPT.replacen(from, to, 1)), 0, "{to}");
+        }
     }
 
     #[test]
@@ -1294,7 +1397,6 @@ mod tests {
             "ut,amo, vita",
             "rune:3152",
             "rune:3160",
-            "rune:3153",
         ] {
             let entry = compiled.iter().find(|e| e.key == key).expect(key);
             assert!(

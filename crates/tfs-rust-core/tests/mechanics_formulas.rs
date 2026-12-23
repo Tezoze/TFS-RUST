@@ -83,6 +83,54 @@ fn shipped_772_formulas_match_profile_defaults() {
     assert!(m.hooks.weapon_damage(10, 50, 1, 8).is_none());
 }
 
+/// `rules.game` of the shipped files says what each version did, and a changed line counts.
+#[test]
+fn the_game_rules_come_from_the_file() {
+    use tfs_rust_common::MechanicsVersion;
+    let rules = |p: &MechanicsProfile| {
+        [
+            p.healing_runes_prefer_caster,
+            p.fields_hit_players_in_full,
+            p.only_top_item_moves,
+            p.spell_groups,
+            p.equipment_requirements,
+            p.loot_message,
+        ]
+    };
+    for version in [
+        MechanicsVersion::V740,
+        ProtocolVersion::V772.into(),
+        ProtocolVersion::V800.into(),
+        ProtocolVersion::V860.into(),
+        ProtocolVersion::V1098.into(),
+    ] {
+        let built_in = MechanicsProfile::for_version(version);
+        let shipped = load_mechanics(&data_dir(), version).profile;
+        assert_eq!(rules(&shipped), rules(&built_in), "{version}");
+    }
+
+    let dir = std::env::temp_dir().join(format!("tfs-game-rules-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("formulas")).expect("folder");
+    let text = std::fs::read_to_string(data_dir().join("formulas/772.lua")).expect("772.lua");
+    let text = text.replace("resetLevel = 5", "resetLevel = 0");
+    let (before, game) = text.split_once("  game = {").expect("rules.game");
+    let (game, after) = game.split_once("\n  }").expect("end of rules.game");
+    let game = game
+        .replace("= true", "= not_yet")
+        .replace("= false", "= true")
+        .replace("= not_yet", "= false");
+    let edited = format!("{before}  game = {{{game}\n  }}{after}");
+    std::fs::write(dir.join("formulas/772.lua"), edited).expect("file");
+    let edited = load_mechanics(&dir, ProtocolVersion::V772).profile;
+    let _ = std::fs::remove_dir_all(&dir);
+    let built_in = MechanicsProfile::for_version(ProtocolVersion::V772);
+    assert_eq!(rules(&edited), rules(&built_in).map(|on| !on));
+    assert_eq!(
+        (built_in.death_reset_level, edited.death_reset_level),
+        (5, 0)
+    );
+}
+
 #[test]
 fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     let dir = data_dir();
@@ -125,9 +173,8 @@ fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     assert!(era_800.spell_rules_2007 && era_800.skill_conditions);
     era_800.spell_rules_2007 = loaded_772.profile.spell_rules_2007;
     era_800.skill_conditions = loaded_772.profile.skill_conditions;
-    // 800.lua `berserk`: flat 120 mana weapon berserk (rev 120110); 772 keeps the classic one.
+    // 800.lua `berserk`: weapon berserk; 772 keeps the classic one.
     assert_eq!(era_800.berserk.model, BerserkModel::Weapon);
-    assert_eq!(era_800.berserk.mana, 120);
     assert_eq!(loaded_772.profile.berserk.model, BerserkModel::Classic);
     assert_eq!(loaded_1098.profile.berserk, BerserkTuning::WEAPON_800);
     era_800.berserk = loaded_772.profile.berserk;
@@ -177,8 +224,6 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     let v772 = MechanicsVersion::from(ProtocolVersion::V772);
     let mut old = load_mechanics(&dir, MechanicsVersion::V740).profile;
     let base = load_mechanics(&dir, v772).profile;
-    assert!(!old.fishing_needs_worms && base.fishing_needs_worms);
-    old.fishing_needs_worms = base.fishing_needs_worms;
     assert!(!old.healing_runes_prefer_caster && base.healing_runes_prefer_caster);
     old.healing_runes_prefer_caster = base.healing_runes_prefer_caster;
     assert!(old.walk_keeps_push && !base.walk_keeps_push);

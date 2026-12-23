@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use tfs_rust_common::{ConnId, ItemTypeId, MechanicsVersion, Position, ProtocolVersion};
 
 use crate::cylinder::CylinderFlags;
-use crate::formulas::MechanicsProfile;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
@@ -41,7 +40,7 @@ const THERE: Position = Position {
 fn scene(version: MechanicsVersion, object: u16) -> (GameWorld, CreatureId) {
     let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let mut world = beat_driven_test_world();
-    world.mechanics.profile = MechanicsProfile::for_version(version);
+    crate::test_pack::load_spells(&mut world, version);
     let (items_db, _) =
         load_sim_content_dbs(&data, Some(TEST_SYNTHETIC_GROUND_WP.get())).expect("items");
     world.items_db = items_db;
@@ -60,7 +59,10 @@ fn scene(version: MechanicsVersion, object: u16) -> (GameWorld, CreatureId) {
 }
 
 fn cast(world: &mut GameWorld, cid: CreatureId, rune: ItemTypeId) -> Result<(), ReturnValue> {
-    world.cast_native_rune_772(cid, rune, THERE, None, None)
+    let spells = world.spells.clone();
+    let rune = spells.get_rune(rune.get()).expect("rune");
+    let rule = rune.rule.as_ref().expect("rule");
+    world.cast_rune_rule_772(cid, rune, rule, THERE, None, None)
 }
 
 fn field_lies_there(world: &GameWorld) -> bool {

@@ -14,4 +14,5 @@ spell:name("Enchant Staff")
 spell:vocation("Master Sorcerer")
 spell:words("ex,eta, vis")
 spell:cooldown(1000) -- 7.72 EnchantObject: CheckMana(..., 1000) in magic.cc
+spell:rule("enchantStaff") -- checks this before the mana is spent (docs/SPELLS.md)
 spell:register()

@@ -31,8 +31,6 @@ use tfs_rust_common::saturate;
 use mlua::{Lua, Value};
 use tfs_rust_common::MechanicsVersion;
 
-use crate::skill_timer::SkillTimers;
-
 mod layout;
 
 /// A* edge-cost model (`pathfinding.rs`).
@@ -200,8 +198,6 @@ pub struct AttackTuning {
 pub struct BerserkTuning {
     /// Which formula runs.
     pub model: BerserkModel,
-    /// Flat mana cost in weapon mode.
-    pub mana: u32,
     /// Adds `level / level_div` to both ends. 0 turns the level term off.
     pub level_div: i32,
     /// `skill * attack` multiplier for the minimum.
@@ -217,9 +213,9 @@ pub struct BerserkTuning {
 /// Berserk formula family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BerserkModel {
-    /// 7.72 magic-level berserk with `level * 4` mana.
+    /// 7.72 magic-level berserk.
     Classic,
-    /// Post-8.0 weapon-skill berserk with a flat mana cost.
+    /// Post-8.0 weapon-skill berserk.
     Weapon,
 }
 
@@ -227,18 +223,16 @@ impl BerserkTuning {
     /// 7.72 berserk. The weapon fields are unused.
     pub const CLASSIC_772: Self = Self {
         model: BerserkModel::Classic,
-        mana: 0,
         level_div: 0,
         min_mult: 0.0,
         min_base: 0,
         max_mult: 0.0,
         max_base: 0,
     };
-    /// Theorized post-8.0 berserk: 115 mana, `level / 5 + skill * attack * 0.03 + 7` to
+    /// Theorized post-8.0 berserk: `level / 5 + skill * attack * 0.03 + 7` to
     /// `level / 5 + skill * attack * 0.05 + 11`.
     pub const WEAPON_800: Self = Self {
         model: BerserkModel::Weapon,
-        mana: 115,
         level_div: 5,
         min_mult: 0.03,
         min_base: 7,
@@ -602,7 +596,7 @@ pub struct MechanicsProfile {
     /// Healing spell and rune coefficients (`formulas.heal`). 772 and 800 use the 772
     /// `ComputeDamage` scale; 10.98 uses the additive `level / 5 + magicLevel * x + y`.
     pub heal_coeff: SpellCoeff,
-    /// Berserk (`exori`) formula and mana (`formulas.berserk`).
+    /// Berserk (`exori`) damage (`formulas.berserk`).
     pub berserk: BerserkTuning,
     /// Per-level experience curve.
     pub level_exp: LevelExpModel,
@@ -646,14 +640,6 @@ pub struct MechanicsProfile {
     /// for 1 s, and neither blocks the other (TibiaWiki "Exhaust" rev 200405,
     /// 2008-11-30). Off: the one shared 7.72 spell clock.
     pub spell_groups: bool,
-    /// The 7.72 damage runes (magic missiles, sudden death, soulfire, envenom,
-    /// fireball, great fireball, explosion) run their native `ComputeDamage` arms
-    /// (`formulas.classicDamageRunes`). Off from 8.1, where the rune scripts carry the
-    /// 8.1 formulas and item 3179 is the stalagmite rune, not envenom.
-    pub classic_damage_runes: bool,
-    /// Catching a fish needs a worm in the inventory and uses it up. Since 7.5; off for 7.4
-    /// (docs/740.md).
-    pub fishing_needs_worms: bool,
     /// A healing or antidote rune used on a tile with several creatures picks the caster if
     /// they stand there. Since 7.5; 7.4 took the creature on top, the "UH trap"
     /// (docs/740.md).
@@ -695,10 +681,6 @@ pub struct MechanicsProfile {
     pub white_item_light: bool,
     /// A written item does not say who wrote in it last. The label came with 7.6 (docs/740.md).
     pub hide_last_editor: bool,
-    /// 8.1 Heal Friend (`formulas.healFriend`): heals `level / 5 + magicLevel * x`,
-    /// `x` rolled between the two multipliers (TibiaWiki "Formulae" rev 322095,
-    /// 2010-08-22: c = 10, d = 14). `None` is the 7.72 `ComputeDamage(120, 40)`.
-    pub heal_friend_additive: Option<(f64, f64)>,
     /// 8.1 elements on creatures: a monster's `elements` modifiers (damage taken per
     /// element in percent) and its ice / holy / death immunities apply to the damage it
     /// takes. Off before 8.1, whose races have neither.
@@ -755,6 +737,9 @@ pub struct MechanicsProfile {
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
     pub npc: NpcTuning,
+    /// A character with a vocation who dies down to this level starts over as a new character
+    /// (`death.resetLevel`, 7.72: 5). `0` = never.
+    pub death_reset_level: i32,
     /// 772 flat death-penalty percent (used when `death_penalty_model == Flat`).
     pub death_penalty: DeathPenalty,
     /// Depot locker child layout — 772: single depot chest; 1098: market + inbox + unified.
@@ -763,8 +748,6 @@ pub struct MechanicsProfile {
     pub item_regen_hp: i32,
     /// Creatures-arm item regen mana grant (`crmain.cc:1087-1095`). Corpus +4.
     pub item_regen_mana: i32,
-    /// 772 `SetTimer` triples for haste / light / invis / manashield (`magic.cc`).
-    pub skill_timers: SkillTimers,
     /// `ProcessMonsterRaids` per-wave spawn cap (`crmain.cc:2046-2048` `NARRAY(Spawned)`).
     pub raid_wave_max_count: u32,
     /// Max stamina minutes. `0` turns the system off (772). From 780 the pool is
@@ -1188,15 +1171,8 @@ impl MechanicsProfile {
                 } else {
                     SpellCoeff::CLASSIC_772
                 },
-                // Berserk costs 120 mana in 8.0 (TibiaWiki "Berserk" rev 120110, 2007-08-29)
-                // and 115 by 8.60 (rev 277963).
-                berserk: if version.raw() >= 810 {
+                berserk: if version.raw() >= 800 {
                     BerserkTuning::WEAPON_800
-                } else if version.raw() >= 800 {
-                    BerserkTuning {
-                        mana: 120,
-                        ..BerserkTuning::WEAPON_800
-                    }
                 } else {
                     BerserkTuning::CLASSIC_772
                 },
@@ -1217,8 +1193,6 @@ impl MechanicsProfile {
                 // 8.0 weapon rules (news 536).
                 weapon_extra_defense: version.raw() >= 800,
                 spell_groups: version.raw() >= 810,
-                classic_damage_runes: version.raw() < 810,
-                fishing_needs_worms: version.raw() >= 750,
                 healing_runes_prefer_caster: version.raw() >= 750,
                 walk_keeps_push: version.raw() < 750,
                 only_top_item_moves: version.raw() >= 750,
@@ -1232,7 +1206,6 @@ impl MechanicsProfile {
                 fields_always_animate: version.raw() < 760,
                 white_item_light: version.raw() < 760,
                 hide_last_editor: version.raw() < 760,
-                heal_friend_additive: (version.raw() >= 810).then_some((10.0, 14.0)),
                 monster_element_modifiers: version.raw() >= 810,
                 buff_spells: version.raw() >= 840,
                 skill_conditions: version.raw() >= 800,
@@ -1248,6 +1221,7 @@ impl MechanicsProfile {
                 one_shield_only: version.raw() >= 800,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
+                death_reset_level: 5,
                 death_penalty: DeathPenalty {
                     base_percent: 10,
                     promoted_percent: 7,
@@ -1256,7 +1230,6 @@ impl MechanicsProfile {
                 depot_locker_structure: DepotLockerStructure::ClassicDepotChest,
                 item_regen_hp: 1,
                 item_regen_mana: 4,
-                skill_timers: SkillTimers::classic_772(),
                 raid_wave_max_count: 64,
                 // 7.8 adds a 56 h pool; 8.41 cuts it to 42 h.
                 stamina_max_minutes: match version.raw() {
@@ -1352,8 +1325,6 @@ impl MechanicsProfile {
                 weapon_element_damage: true,
                 weapon_extra_defense: true,
                 spell_groups: false,
-                classic_damage_runes: true,
-                fishing_needs_worms: true,
                 healing_runes_prefer_caster: true,
                 walk_keeps_push: false,
                 only_top_item_moves: true,
@@ -1367,7 +1338,6 @@ impl MechanicsProfile {
                 fields_always_animate: false,
                 white_item_light: false,
                 hide_last_editor: false,
-                heal_friend_additive: None,
                 monster_element_modifiers: true,
                 buff_spells: false,
                 skill_conditions: false,
@@ -1386,6 +1356,7 @@ impl MechanicsProfile {
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
+                death_reset_level: 5,
                 death_penalty: DeathPenalty {
                     base_percent: 0,
                     promoted_percent: 0,
@@ -1394,7 +1365,6 @@ impl MechanicsProfile {
                 depot_locker_structure: DepotLockerStructure::TfsMarketInbox,
                 item_regen_hp: 1,
                 item_regen_mana: 4,
-                skill_timers: SkillTimers::classic_772(),
                 raid_wave_max_count: 64,
                 stamina_max_minutes: 56 * 60,
                 stamina_regen_seconds: 180,
@@ -1553,7 +1523,7 @@ impl FormulaHooks {
 }
 
 /// Read `formulas.<key>` (a number) from the loaded VM, falling back to `default`.
-/// `formulas.berserk = { mode = "classic"|"weapon", mana, levelDiv, minMult, minBase, maxMult, maxBase }`.
+/// `formulas.berserk = { mode = "classic"|"weapon", levelDiv, minMult, minBase, maxMult, maxBase }`.
 fn read_berserk(lua: &Lua, t: &mlua::Table, current: BerserkTuning) -> BerserkTuning {
     let model = match str_or(t, "mode", "").as_str() {
         "classic" => BerserkModel::Classic,
@@ -1562,8 +1532,6 @@ fn read_berserk(lua: &Lua, t: &mlua::Table, current: BerserkTuning) -> BerserkTu
     };
     BerserkTuning {
         model,
-        mana: u32::try_from(num_or(lua, t, "mana", i64::from(current.mana)).max(0))
-            .unwrap_or(u32::MAX),
         level_div: saturate(num_or(lua, t, "levelDiv", i64::from(current.level_div)).max(0)),
         min_mult: float_or(t, "minMult", current.min_mult).max(0.0),
         min_base: saturate(num_or(lua, t, "minBase", i64::from(current.min_base))),
@@ -1610,14 +1578,8 @@ fn bool_or(table: &mlua::Table, key: &str, default: bool) -> bool {
 /// functions (`getWeaponDamage`, …). All values default to the era profile when absent, so a
 /// partial script only overrides what it sets — never a magic number buried in Rust (R11).
 pub fn load_mechanics(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Mechanics {
-    load_mechanics_in(&tfs_rust_common::DataPaths::base(data_dir, version))
-}
-
-/// [`load_mechanics`] with the `formulas/<version>.lua` of the operator's own folders on top.
-pub fn load_mechanics_in(paths: &tfs_rust_common::DataPaths) -> Mechanics {
-    let version = paths.version();
-    let path = paths
-        .root()
+    let version = version.into();
+    let path = data_dir
         .join("formulas")
         .join(format!("{}.lua", version.raw()));
     if !path.is_file() {
@@ -1631,7 +1593,7 @@ pub fn load_mechanics_in(paths: &tfs_rust_common::DataPaths) -> Mechanics {
 
     // Also runs the file named by `formulas.base`, if any, and lays this one over it.
     let lua = Lua::new();
-    if let Err(e) = tfs_rust_lua::exec_era_formulas_in(&lua, paths) {
+    if let Err(e) = tfs_rust_lua::exec_era_formulas(&lua, data_dir, version.raw()) {
         tracing::warn!(file = %path.display(), error = %e, "exec formulas failed; using defaults");
         return Mechanics::for_version(version);
     }
@@ -1701,6 +1663,13 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "curve" => DeathPenaltyModel::Curve,
         _ => p.death_penalty_model,
     };
+    let reset_level = num_or(
+        lua,
+        &formulas,
+        "deathResetLevel",
+        i64::from(p.death_reset_level),
+    );
+    p.death_reset_level = saturate(reset_level.max(0));
     p.vocation_damage_multipliers = bool_or(
         &formulas,
         "vocationDamageMultipliers",
@@ -1717,18 +1686,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         Ok(Value::Boolean(false)) => p.haste_speed_offsets = None,
         _ => {}
     }
-    match formulas.get::<Value>("healFriend") {
-        Ok(Value::Table(hf)) => {
-            let (min, max) = p.heal_friend_additive.unwrap_or((10.0, 14.0));
-            p.heal_friend_additive = Some((
-                float_or(&hf, "magicMin", min),
-                float_or(&hf, "magicMax", max),
-            ));
-        }
-        Ok(Value::Boolean(false)) => p.heal_friend_additive = None,
-        _ => {}
-    }
-
     if let Ok(Value::Table(fm)) = formulas.get::<Value>("fightModes") {
         p.fight_modes = FightModes {
             offensive_atk: float_or(&fm, "offensiveAtk", p.fight_modes.offensive_atk),
@@ -1921,6 +1878,22 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             ms("optionalPvpWalkThroughMs", r.optional_pvp_walk_through_ms);
     }
 
+    if let Ok(Value::Table(game)) = formulas.get::<Value>("game") {
+        for (key, rule) in [
+            (
+                "healingRunesPreferCaster",
+                &mut p.healing_runes_prefer_caster,
+            ),
+            ("fieldsHurtPlayersInFull", &mut p.fields_hit_players_in_full),
+            ("onlyTopItemMoves", &mut p.only_top_item_moves),
+            ("spellGroups", &mut p.spell_groups),
+            ("equipmentRequirements", &mut p.equipment_requirements),
+            ("lootMessage", &mut p.loot_message),
+        ] {
+            *rule = bool_or(&game, key, *rule);
+        }
+    }
+
     p.pin_corpus_path_spawn_target();
     p
 }
@@ -2004,7 +1977,7 @@ mod tests {
         era_800.spell_rules_2007 = era_772.spell_rules_2007;
         era_800.skill_conditions = era_772.skill_conditions;
         // Nothing from 8.1 on.
-        assert!(!era_800.spell_groups && era_800.classic_damage_runes);
+        assert!(!era_800.spell_groups);
         assert!(!era_800.weapon_element_damage && !era_800.monster_element_modifiers);
         assert!(!era_800.buff_spells && !era_800.elemental_conditions);
         assert_eq!(era_800.heal_coeff, era_772.heal_coeff);
@@ -2033,13 +2006,7 @@ mod tests {
         );
         era_800.attack_tuning = era_772.attack_tuning;
         // Berserk costs 120 mana in 8.0 (`Berserk` rev 120110).
-        assert_eq!(
-            era_800.berserk,
-            BerserkTuning {
-                mana: 120,
-                ..BerserkTuning::WEAPON_800
-            }
-        );
+        assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
         assert_eq!(era_772.berserk, BerserkTuning::CLASSIC_772);
         era_800.berserk = era_772.berserk;
         assert_eq!(era_800, era_772);
@@ -2052,8 +2019,6 @@ mod tests {
         assert_eq!(era_860.heal_coeff, SpellCoeff::ADDITIVE); // 8.1
         assert_eq!(era_860.spell_coeff, SpellCoeff::ADDITIVE); // 8.1
         assert!(era_860.spell_groups && !era_800.spell_groups); // 8.1
-        assert!(!era_860.classic_damage_runes && era_800.classic_damage_runes); // 8.1
-        assert_eq!(era_860.heal_friend_additive, Some((10.0, 14.0))); // 8.1
         assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
@@ -2097,9 +2062,6 @@ mod tests {
         // 8.41: one minute per three minutes offline (7.8: per two).
         assert_eq!(era_860.stamina_regen_seconds, 180);
         era_860.stamina_regen_seconds = era_800.stamina_regen_seconds;
-        // 8.60's Berserk costs 115 (rev 277963), 8.0's 120.
-        assert_eq!(era_860.berserk, BerserkTuning::WEAPON_800);
-        era_860.berserk = era_800.berserk;
         // 8.1 shared experience, 8.4 bonus and party loot messages.
         assert_eq!(
             era_860.shared_exp,
@@ -2126,8 +2088,6 @@ mod tests {
         era_860.heal_coeff = era_800.heal_coeff;
         era_860.spell_coeff = era_800.spell_coeff;
         era_860.spell_groups = era_800.spell_groups;
-        era_860.classic_damage_runes = era_800.classic_damage_runes;
-        era_860.heal_friend_additive = era_800.heal_friend_additive;
         era_860.death_penalty_model = era_800.death_penalty_model;
         era_860.stamina_max_minutes = era_800.stamina_max_minutes;
         era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
@@ -2164,7 +2124,6 @@ mod tests {
         assert_eq!(loaded.stamina_regen_seconds, 120);
         assert_eq!(loaded.pvp_rules.loot_protection_ms, 10_000);
         assert!(loaded.spell_rules_2007 && loaded.skill_conditions);
-        assert_eq!(loaded.berserk.mana, 120);
         assert_eq!(loaded, built_in);
     }
 
@@ -2210,10 +2169,6 @@ mod tests {
         assert_eq!(p.item_regen_hp, 1);
         assert_eq!(p.item_regen_mana, 4);
         assert_eq!(p.raid_wave_max_count, 64);
-        assert_eq!(
-            p.skill_timers,
-            crate::skill_timer::SkillTimers::classic_772()
-        );
     }
 
     #[test]

@@ -12,6 +12,8 @@
 //! springs an armed bear trap or jungle maw. A creature entering the tile is a step, not this
 //! path (`creature_collision_772.rs`).
 
+use tfs_rust_common::ItemTypeId;
+
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
@@ -47,10 +49,14 @@ impl GameWorld {
         }
         // `:1018`-`:1021` `Collision, IsType (Obj1, waterfall) -> Delete(Obj2), Effect(Obj1,2)`:
         // whatever lands in a waterfall is washed away.
-        let waterfall = self
-            .tile_move_event_items(pos)
-            .into_iter()
-            .any(|t| t.item_id != arrived && WATERFALLS.contains(&t.item_type.get()));
+        // An add-item script for the item id says what the item does.
+        let scripted =
+            |world: &Self, t: ItemTypeId| world.events.has_item_id_move_event(true, true, t, 0, 0);
+        let waterfall = self.tile_move_event_items(pos).into_iter().any(|t| {
+            t.item_id != arrived
+                && WATERFALLS.contains(&t.item_type.get())
+                && !scripted(self, t.item_type)
+        });
         if waterfall {
             let count = self.items.get(arrived).map_or(1, |i| i.count.max(1));
             self.internal_remove_item_from_tile(pos, arrived, count)
@@ -62,7 +68,7 @@ impl GameWorld {
         let traps: Vec<(ItemId, u16)> = self
             .tile_move_event_items(pos)
             .into_iter()
-            .filter(|t| t.item_id != arrived)
+            .filter(|t| t.item_id != arrived && !scripted(self, t.item_type))
             .filter_map(|t| {
                 SPRING
                     .iter()
@@ -71,7 +77,7 @@ impl GameWorld {
             })
             .collect();
         for (trap, sprung) in traps {
-            self.change_item_type(trap, tfs_rust_common::ItemTypeId(sprung));
+            self.change_item_type(trap, ItemTypeId(sprung));
             self.broadcast_magic_effect(pos, CONST_ME_POFF);
         }
     }

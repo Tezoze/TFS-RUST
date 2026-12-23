@@ -27,6 +27,8 @@ pub struct EvalContext<'a> {
     pub inventory_count: &'a dyn Fn(i32) -> i32,
     pub quest_value: &'a dyn Fn(u32) -> i32,
     pub spell_known: &'a dyn Fn(i32) -> i32,
+    /// The number of the spell with this name, 0 if there is none.
+    pub spell_nr: &'a dyn Fn(&str) -> i32,
     pub spell_level: &'a dyn Fn(i32) -> i32,
     pub rng: &'a mut dyn FnMut(i32, i32) -> i32,
     pub game_hour: u8,
@@ -94,9 +96,7 @@ pub fn eval_expr(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
 /// SpellNr from a literal, session `Type`, or session string (`TeachSpell(String)`).
 pub fn spell_id(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
     match expr {
-        DialogueExpr::SessionString => {
-            crate::spell::learn::spell_nr_for_name(&ctx.session_string).unwrap_or(0)
-        }
+        DialogueExpr::SessionString => (ctx.spell_nr)(&ctx.session_string),
         other => eval_expr(other, ctx),
     }
 }

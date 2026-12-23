@@ -1,20 +1,23 @@
 //! `tfs-rust --check-data`: read the config and all content as a start does, without a
-//! database, a port or a world, and say what the own folders (`dataLayers`) change.
+//! database, a port or a world.
 //!
 //! Mistakes are logged as warnings and errors like at a start; the caller counts them. What a
 //! script does when it runs is not checked.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use tfs_rust_common::{DataPaths, OwnFileKind};
+use tfs_rust_common::DataPaths;
 use tfs_rust_content::items::ItemDatabase;
+use tfs_rust_content::monsters::MonsterDatabase;
 use tfs_rust_content::otb::ItemType;
 use tfs_rust_content::pipeline::Content;
 use tfs_rust_content::raids::RaidWave;
 use tfs_rust_content::spawns::SpawnEntry;
+use tfs_rust_content::spell_rule::SpellRule;
+use tfs_rust_content::spells::SpellRegistry;
 
 use crate::config::{DbConfig, MysqlPoolConfig};
 use crate::run_server;
@@ -28,7 +31,7 @@ pub async fn check_data() -> anyhow::Result<String> {
     if std::env::var_os("DATABASE_URL").is_none() {
         DbConfig::from_config(config).map_err(|e| anyhow::anyhow!("config: {e}"))?;
     }
-    let paths = run_server::data_paths_from_config(config, start.mechanics_version)?;
+    let paths = run_server::data_paths(start.mechanics_version);
     let map_rel = run_server::resolve_map_relative_path(config, &paths)?;
     let mut content = tfs_rust_content::pipeline::load_paths(paths.clone(), &map_rel)
         .await
@@ -37,10 +40,15 @@ pub async fn check_data() -> anyhow::Result<String> {
 
     let travel = std::mem::take(&mut content.travel);
     let boot = run_server::boot_lua(config, &paths, &mut content.items, travel)?;
-    crate::formulas::load_mechanics_in(&paths);
+    crate::formulas::load_mechanics(paths.root(), paths.version());
     run_server::load_tables(&paths);
     warn_about_unknown_creatures(&content, &boot.npc_database);
-    warn_about_own_items(&content.items, &paths)?;
+    for (spell, monster) in unknown_spell_monsters(&boot.spell_registry, &content.monsters) {
+        tracing::warn!("the spell or rune {spell} raises a monster that does not exist: {monster}");
+    }
+    for (id, name, problem) in unfit_items(&content.items) {
+        tracing::warn!(id, name, "{problem}");
+    }
     warn_about_unlisted_raids(&content, &paths);
 
     let mut out = String::new();
@@ -51,7 +59,6 @@ pub async fn check_data() -> anyhow::Result<String> {
         start.mechanics_version,
         paths.file(&map_rel).display()
     );
-    list_own_files(&mut out, &paths, &unused_beside_map(&content, &map_rel));
     let _ = writeln!(
         out,
         "Loaded {} items, {} monsters, {} NPCs, {} spells, {} runes, {} raids, \
@@ -69,40 +76,6 @@ pub async fn check_data() -> anyhow::Result<String> {
     crate::map::Map::from_otbm(content.otbm, Arc::as_ref(&content.items), &mut items)
         .map_err(|e| anyhow::anyhow!("OTBM tile load: {e}"))?;
     Ok(out)
-}
-
-/// Tells which files under `world/` belong to a map that is not loaded.
-fn unused_beside_map(content: &Content, map_rel: &str) -> impl Fn(&Path) -> bool {
-    let map = Path::new(map_rel);
-    let stem = map.file_stem().unwrap_or_default().to_string_lossy();
-    let names = tfs_rust_content::pipeline::names_beside_map(&stem, &content.map);
-    let folder = map.parent().map_or_default(Path::to_path_buf);
-    let used: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
-    move |rel: &Path| rel.starts_with("world") && !used.iter().any(|u| u == rel)
-}
-
-fn list_own_files(out: &mut String, paths: &DataPaths, unused: &dyn Fn(&Path) -> bool) {
-    if paths.own_layers().is_empty() {
-        let _ = writeln!(out, "No own folders (dataLayers)");
-    }
-    for own in paths.own_layers() {
-        let _ = writeln!(out, "Own folder {}", own.display());
-        for file in paths.own_files(own) {
-            let rel = file.rel.display();
-            let _ = match file.kind {
-                _ if unused(&file.rel) => {
-                    writeln!(out, "  not used   {rel}  (another map's)")
-                }
-                OwnFileKind::New => writeln!(out, "  new        {rel}"),
-                OwnFileKind::Replaces(below) => {
-                    writeln!(out, "  replaces   {rel}  ({})", below.display())
-                }
-                OwnFileKind::AddsTo => writeln!(out, "  adds to    {rel}"),
-                OwnFileKind::Removes => writeln!(out, "  removes    what {rel} lists"),
-                OwnFileKind::NotRead => writeln!(out, "  NOT READ   {rel}"),
-            };
-        }
-    }
 }
 
 /// Spawns and raids that name a creature the content does not have.
@@ -140,69 +113,75 @@ fn warn_about_unknown_creatures(content: &Content, npcs: &tfs_rust_content::npcs
     }
 }
 
-/// How an item is sent must fit the look it has: the client reads one byte more for things that
-/// stack or hold a liquid. The shipped catalog fits; checked is what own folders add or change.
-fn warn_about_own_items(db: &ItemDatabase, paths: &DataPaths) -> anyhow::Result<()> {
-    if paths.own_layers().is_empty() {
-        return Ok(());
-    }
-    let shipped = ItemDatabase::load_version(paths.root(), paths.version())
-        .map_err(|e| anyhow::anyhow!("items: {e}"))?;
-    for (id, name, problem) in unfit_items(db, &shipped) {
-        tracing::warn!(id, name, "{problem}");
-    }
-    Ok(())
+/// Name of the spell and monster, for every `raiseDead` rule with a monster nobody knows.
+fn unknown_spell_monsters(
+    spells: &SpellRegistry,
+    monsters: &MonsterDatabase,
+) -> Vec<(String, String)> {
+    let instants = spells
+        .instant_by_words
+        .values()
+        .map(|spell| (&spell.name, &spell.rule));
+    let runes = spells
+        .runes_by_id
+        .values()
+        .map(|rune| (&rune.name, &rune.rule));
+    let mut out: Vec<(String, String)> = instants
+        .chain(runes)
+        .filter_map(|(spell, rule)| match rule {
+            Some(SpellRule::RaiseDead { monster, .. }) => Some((spell.clone(), monster.clone())),
+            _ => None,
+        })
+        .filter(|(_, monster)| monsters.get_by_name(monster).is_none())
+        .collect();
+    out.sort();
+    out
 }
 
-/// Id, name and problem of every item in `db` that the client cannot show or misreads.
-fn unfit_items(db: &ItemDatabase, shipped: &ItemDatabase) -> Vec<(u16, String, String)> {
+/// Id, name and problem of every item the client misreads. It reads one byte more for things that
+/// stack or hold a liquid, and knows them by their look, so all items with the same look must
+/// agree on that.
+fn unfit_items(db: &ItemDatabase) -> Vec<(u16, String, String)> {
     let kind = |t: &ItemType| (t.stackable(), t.is_splash(), t.is_fluid_container());
-    let mut known: Vec<&ItemType> = shipped.items.values().collect();
-    // Items may share a client id. The one that has it as its own number says what it is.
-    known.sort_by_key(|t| (t.server_id != t.client_id, t.server_id));
+    let mut items: Vec<&ItemType> = db.items.values().collect();
+    // The item that has the look as its own number says what it is.
+    items.sort_by_key(|t| (t.server_id != t.client_id, t.server_id));
     let mut looks: HashMap<u16, &ItemType> = HashMap::new();
-    for item in known {
-        looks.entry(item.client_id).or_insert(item);
-    }
     let mut out = Vec::new();
-    for (id, item) in &db.items {
-        let before = shipped.items.get(id);
-        if before.is_some_and(|b| b.client_id == item.client_id && kind(b) == kind(item)) {
-            continue;
-        }
-        let problem = match looks.get(&item.client_id) {
-            None => format!(
-                "the client does not know the look {} of this item: give it the `disguise` of one \
-                 it knows",
-                item.client_id
-            ),
-            Some(look) if kind(look) != kind(item) => format!(
+    for item in items {
+        let look = *looks.entry(item.client_id).or_insert(item);
+        if kind(look) != kind(item) {
+            let problem = format!(
                 "the client misreads this item: `Stackable` and the liquid kinds must be the same \
-                 as on the item it looks like, {}",
-                look.name
-            ),
-            Some(_) => continue,
-        };
-        out.push((id.get(), item.name.clone(), problem));
+                 as on {} ({}), which has the same look",
+                look.server_id, look.name
+            );
+            out.push((item.server_id, item.name.clone(), problem));
+        }
     }
     out.sort();
     out
 }
 
-/// Raid files of own folders that no list names.
+/// Raid files that no list names.
 fn warn_about_unlisted_raids(content: &Content, paths: &DataPaths) {
-    let listed: BTreeSet<PathBuf> = content
+    let listed: BTreeSet<&str> = content
         .raids
         .by_name
         .values()
-        .map(|raid| Path::new("raids").join(&raid.filename))
+        .map(|raid| raid.filename.as_str())
         .collect();
-    for own in paths.own_layers() {
-        for file in paths.own_files(own) {
-            let is_raid = file.rel.starts_with("raids") && file.rel != Path::new("raids/raids.xml");
-            if is_raid && file.kind != OwnFileKind::NotRead && !listed.contains(&file.rel) {
-                let path = own.join(&file.rel);
-                tracing::warn!("{}: no raids.xml names this raid", path.display());
+    let folders =
+        std::iter::once(paths.root()).chain(paths.overlays().iter().map(PathBuf::as_path));
+    for folder in folders {
+        let files = std::fs::read_dir(folder.join("raids"))
+            .into_iter()
+            .flatten();
+        for file in files.flatten().map(|entry| entry.path()) {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            let is_raid = file.extension().is_some_and(|e| e == "xml") && name != "raids.xml";
+            if is_raid && !name.starts_with('#') && !listed.contains(&*name) {
+                tracing::warn!("{}: no raids.xml names this raid", file.display());
             }
         }
     }
@@ -211,40 +190,25 @@ fn warn_about_unlisted_raids(content: &Content, paths: &DataPaths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ItemTypeId;
 
-    /// New items and changed ones, whatever their id, against the catalog as shipped.
     #[test]
-    fn items_the_client_cannot_show_are_found() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let own = std::env::temp_dir().join(format!("tfs-own-items-{}", std::process::id()));
-        std::fs::create_dir_all(&own).expect("folder");
-        let list = r#"ItemChanges(
-            changed: [
-                Change(id: 3264, add_flags: [Stackable]),
-                Change(id: 3031, name: "coin"),
-            ],
-            added: [
-                Item(id: 45000, name: "no look"),
-                Item(id: 45001, name: "single coin", disguise: 3031),
-                Item(id: 45002, name: "look of a new item", disguise: 45000),
-                Item(id: 50000, name: "token", disguise: 3031, flags: [Stackable]),
-            ],
-        )"#;
-        std::fs::write(own.join("item_changes.ron"), list).expect("items");
+    fn items_the_client_misreads_are_found() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         for version in [
             tfs_rust_common::ProtocolVersion::V772,
             tfs_rust_common::ProtocolVersion::V860,
         ] {
-            let paths = DataPaths::for_version(&data, version).with_own_layers(vec![own.clone()]);
-            let db = ItemDatabase::load_paths(&paths).expect("own items");
-            let shipped = ItemDatabase::load_version(&data, version).expect("items");
-            let ids: Vec<u16> = unfit_items(&db, &shipped)
-                .into_iter()
-                .map(|p| p.0)
-                .collect();
-            assert_eq!(ids, [3264, 45000, 45001, 45002], "{version}");
-            assert!(unfit_items(&shipped, &shipped).is_empty());
+            let mut db = ItemDatabase::load_version(&data, version).expect("items");
+            assert_eq!(unfit_items(&db), [], "{version}: as shipped");
+            let [coin, sword] = [3031, 3264].map(|id| db.items[&ItemTypeId(id)].clone());
+            for (id, item, look) in [(45001, &sword, &coin), (45002, &coin, &coin)] {
+                let mut item = item.clone();
+                (item.server_id, item.client_id) = (id, look.client_id);
+                db.items.insert(ItemTypeId(id), item);
+            }
+            let ids: Vec<u16> = unfit_items(&db).into_iter().map(|p| p.0).collect();
+            assert_eq!(ids, [45001], "{version}");
         }
-        let _ = std::fs::remove_dir_all(own);
     }
 }

@@ -30,12 +30,12 @@ pub mod npc_dialogue;
 pub mod npc_loader;
 mod npc_shop;
 pub mod npc_type;
-pub mod own_scripts;
 mod player_move_item;
 mod player_report_bug;
 pub mod runtime;
 mod script_depth;
 pub mod script_error;
+mod script_files;
 pub mod script_host;
 mod scripts_interface;
 mod spell_combat_compile;
@@ -49,8 +49,8 @@ pub mod world_scope;
 
 // Re-export commonly used types
 pub use actions::{
-    ActionDef, assert_required_data_globals, exec_era_formulas, exec_era_formulas_in,
-    inject_door_tables_from_global, inject_era_formulas, load_action_scripts, load_data_lib,
+    ActionDef, assert_required_data_globals, exec_era_formulas, inject_door_tables_from_global,
+    inject_era_formulas, load_action_scripts, load_data_lib,
 };
 pub use aid_move_compile::{
     AidMoveEffectSpec, AidMoveGate, AidMoveRelocSpec, CompiledAidMoveEntry, EffectPosition,
@@ -93,7 +93,6 @@ pub use move_events::{
 };
 pub use npc_dialogue::{NpcDialogueProgram, register_npc_dialogue};
 pub use npc_type::{NpcTypeBuilder, PendingNpc, register_npc_type};
-pub use own_scripts::OwnScripts;
 pub use player_move_item::MoveItemCylinder;
 pub use runtime::{
     CallbackRef, DEFAULT_LUA_MEMORY_LIMIT_BYTES, LuaError, LuaRuntime, PendingAction,
@@ -101,6 +100,7 @@ pub use runtime::{
 };
 pub use script_depth::{MAX_SCRIPT_DEPTH, SCRIPT_DEPTH_EXCEEDED};
 pub use script_error::{ScriptError, ScriptResult};
+pub use script_files::ScriptFiles;
 pub use script_host::{BankRequest, ScriptHost};
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{

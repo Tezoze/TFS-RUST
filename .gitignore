@@ -18,11 +18,6 @@ id_*
 *.publishsettings
 
 # ---------------------------------------------------------------------------
-# The operator's own content (config.lua `dataLayers`)
-# ---------------------------------------------------------------------------
-/own/
-
-# ---------------------------------------------------------------------------
 # Runtime output
 # ---------------------------------------------------------------------------
 *.log
@@ -88,6 +83,7 @@ tibia-ipchanger-master/build/
 /docs/*
 !/docs/COMPILING.md
 !/docs/OWN_CONTENT.md
+!/docs/SPELLS.md
 !/docs/DOCKER.md
 !/docs/ARCHITECTURE.md
 !/docs/772_OTB_OBJECTS_SRV_FLAG_MAPPING.md

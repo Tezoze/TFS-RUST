@@ -13,6 +13,7 @@ end
 
 spell:isSelfTarget(true)
 spell:name("Cure Poison")
+spell:id(29) -- the number NPCs teach it by
 spell:words("ex,ana, pox")
 spell:level(10)
 spell:mana(30)
