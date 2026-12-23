@@ -23,7 +23,9 @@ use tfs_rust_content::sector_map::clean::{Action, Change, Cleaner};
 use tfs_rust_content::sector_map::companions::{
     fit_houses, fit_spawns, houses_xml, nearest_walkable, number_doors, walkable,
 };
-use tfs_rust_content::sector_map::old::{NPC_HOMES, link_ghost_ship, old_houses};
+use tfs_rust_content::sector_map::old::{
+    NPC_HOMES, link_beholder_lever, link_ghost_ship, old_houses, reset_levers,
+};
 use tfs_rust_content::sector_map::overlay::Overlay;
 use tfs_rust_content::sector_map::types::ObjectTypes;
 use tfs_rust_content::sector_map::write::{MapInfo, write_otbm};
@@ -138,6 +140,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     summarize(&changes, &types, &mut report)?;
 
+    let levers = reset_levers(&mut map, &reference);
+    writeln!(report, "\nlever fields as on the 7.7 map: {levers:?}")?;
     let lost = overlay.apply(&mut map);
     writeln!(
         report,
@@ -149,6 +153,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if link_ghost_ship(&mut map, &types) {
         writeln!(report, "\nghost ship exit linked")?;
+    }
+    if link_beholder_lever(&mut map, &types) {
+        writeln!(report, "\nbeholder bridge lever linked")?;
     }
     let (houses, mut changed) = fit_houses(&map, &overlay.houses);
     changed.extend(rebuilt);

@@ -46,6 +46,74 @@ pub fn link_ghost_ship(map: &mut SectorMap, types: &ObjectTypes) -> bool {
     true
 }
 
+/// Levers that stood pulled when the map was saved, what they move, and the ends of two
+/// bridges whose water or lava is one object with its shore here. The lever scripts need all
+/// of them as on the 7.7 map.
+const RESET: [Pos; 22] = [
+    // Rat bridge, Rookgaard
+    (32098, 32204, 8),
+    (32104, 32204, 8),
+    (32100, 32205, 8),
+    (32101, 32205, 8),
+    // Library wall, Rookgaard
+    (32093, 32174, 8),
+    (32095, 32173, 8),
+    // Troll room, Rookgaard academy
+    (32092, 32148, 9),
+    (32092, 32149, 10),
+    // Dworc hole, Port Hope
+    (32652, 32922, 8),
+    (32649, 32923, 8),
+    // Dog race, Venore
+    (32914, 32078, 5),
+    (32915, 32076, 6),
+    (32915, 32080, 6),
+    // Beholder bridge, Thais, and its northern lever
+    (32413, 32230, 10),
+    (32410, 32231, 10),
+    (32411, 32231, 10),
+    (32410, 32232, 10),
+    (32411, 32232, 10),
+    // Wasp hole, Ab'Dendriel
+    (32627, 31699, 10),
+    (32629, 31699, 10),
+    // Netlios, Venore
+    (32684, 32084, 9),
+    (32687, 32084, 9),
+];
+/// The southern lever of the beholder bridge, which 7.7 moved: its place here, its type while
+/// the bridge is up, and its action id.
+const BEHOLDER_LEVER: (Pos, u16, u16) = ((32417, 32254, 10), 2773, 2060);
+
+/// Give the lever scripts the state of the clean 7.7 map to start from. Returns the fields it
+/// changed. Run it before the overlay, which looks for the levers in that state.
+pub fn reset_levers(map: &mut SectorMap, reference: &SectorMap) -> Vec<Pos> {
+    let mut changed = Vec::new();
+    for pos in RESET {
+        if let (Some(field), Some(clean)) = (map.get_mut(&pos), reference.get(&pos))
+            && field.objects != clean.objects
+        {
+            field.objects.clone_from(&clean.objects);
+            changed.push(pos);
+        }
+    }
+    changed
+}
+
+/// Give the beholder bridge its southern lever. False when this map has none there.
+pub fn link_beholder_lever(map: &mut SectorMap, types: &ObjectTypes) -> bool {
+    let (at, id, action_id) = BEHOLDER_LEVER;
+    let lever = map
+        .get_mut(&at)
+        .and_then(|f| f.objects.iter_mut().find(|o| types.name(o.id) == "a lever"));
+    let Some(lever) = lever else {
+        return false;
+    };
+    lever.id = id;
+    lever.attrs_mut().action_id = Some(action_id);
+    true
+}
+
 /// The first shape of a house that was rebuilt, from a comment in `houses.dat`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OldHouse {
@@ -114,6 +182,33 @@ mod tests {
                 fields
             }]
         );
+    }
+
+    #[test]
+    fn levers_go_back_and_the_moved_one_gets_its_script() {
+        let field = |ids: &[u16]| Field {
+            objects: ids.iter().map(|id| Object::new(*id)).collect(),
+            ..Field::default()
+        };
+        let (lever, elsewhere) = ((32093, 32174, 8), (1, 1, 7));
+        let mut map: SectorMap = [
+            (lever, field(&[436, 2773])),
+            (elsewhere, field(&[436, 2773])),
+            (BEHOLDER_LEVER.0, field(&[351, 2772])),
+        ]
+        .into();
+        let clean: SectorMap = [lever, elsewhere]
+            .map(|pos| (pos, field(&[436, 2772])))
+            .into();
+        assert_eq!(reset_levers(&mut map, &clean), [lever]);
+        assert_eq!(map[&lever].objects[1].id, 2772);
+        assert_eq!(map[&elsewhere].objects[1].id, 2773);
+
+        let types = ObjectTypes::parse("TypeID = 2772\nName = \"a lever\"\n");
+        assert!(link_beholder_lever(&mut map, &types));
+        let moved = &map[&BEHOLDER_LEVER.0].objects[1];
+        assert_eq!(moved.id, 2773);
+        assert_eq!(moved.attrs().unwrap().action_id, Some(2060));
     }
 
     #[test]

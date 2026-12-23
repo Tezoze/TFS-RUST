@@ -1111,11 +1111,14 @@ mod tests {
         );
     }
 
-    /// 7.4 throwing weapons and wands, and rope spots that items block (docs/740.md), and
-    /// nothing else (kay, OTLand thread 267116 post 768, whose 7.7
+    /// 7.4 throwing weapons and wands, rope spots that items block and shores that can be
+    /// walked on (docs/740.md), and nothing else (kay, OTLand thread 267116 post 768, whose 7.7
     /// column is the 7.72 catalog; spear 30 also on tibiantis.info/library/trivia).
     #[test]
-    fn version_740_changes_only_the_throwing_weapons_wands_and_rope_spots() {
+    fn version_740_changes_only_throwing_weapons_wands_rope_spots_and_shores() {
+        const SAND_SHORES: [u16; 6] = [624, 626, 628, 629, 630, 633];
+        const GRASS_SHORES: [u16; 12] =
+            [696, 698, 700, 701, 702, 705, 708, 710, 712, 713, 714, 717];
         let old = catalog(MechanicsVersion::V740);
         let base = catalog(ProtocolVersion::V772);
         let stats = |db: &ItemDatabase, id: u16| {
@@ -1152,6 +1155,13 @@ mod tests {
             assert_eq!(row.weapon_type, crystal.weapon_type, "{v740}");
             assert_ne!(before.weapon_type, crystal.weapon_type, "{v772}");
         }
+        for (ids, speed) in [(&SAND_SHORES[..], 160), (&GRASS_SHORES[..], 150)] {
+            for id in ids {
+                let (row, before) = (&old.items[&ItemTypeId(*id)], &base.items[&ItemTypeId(*id)]);
+                assert!(!row.block_solid() && before.block_solid(), "shore {id}");
+                assert_eq!(row.speed, speed, "shore {id}");
+            }
+        }
         assert_eq!(old.items.len(), base.items.len());
         // Every field; the attribute map is sorted so equal rows print the same.
         let text = |row: &ItemType| {
@@ -1166,13 +1176,14 @@ mod tests {
             .map(|(id, _)| id.get())
             .collect();
         changed.sort_unstable();
-        assert_eq!(
-            changed,
-            [
-                386, 421, 1781, 3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, 3277,
-                3287, 3298
-            ]
-        );
+        let mut expected = vec![
+            386, 421, 1781, 3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, 3277, 3287,
+            3298,
+        ];
+        expected.extend(SAND_SHORES);
+        expected.extend(GRASS_SHORES);
+        expected.sort_unstable();
+        assert_eq!(changed, expected);
     }
 
     #[test]
