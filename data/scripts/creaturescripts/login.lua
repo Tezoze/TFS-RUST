@@ -11,6 +11,9 @@ function creatureevent.onLogin(player)
 		player:sendTextMessage(MESSAGE_EVENT_DEFAULT, "Welcome to " .. serverName .. "! Please choose your outfit.")
 		player:sendOutfitWindow()
 	end
+
+	-- Messages of a modified OTClient: extendedopcode.lua.
+	player:registerEvent("ExtendedOpCode")
 	return true
 end
 

@@ -472,3 +472,32 @@ fn spells_are_sorted_by_what_runs_them() {
         spells.len()
     );
 }
+
+/// The shipped `login.lua` signs players up for messages of a modified client.
+#[test]
+fn an_extended_opcode_reaches_its_script() {
+    use tfs_rust_common::script_event::{CreatureHook, EventArg};
+    let script = format!(
+        "local e = CreatureEvent(\"ExtendedOpCode\")\n\
+         function e.onExtendedOpcode(p, opcode, buffer)\n\
+         if buffer == \"hi\" then p:setStorageValue({RAN}, opcode) end\nend\ne:register()"
+    );
+    let pack = EditedPack::new(&[("scripts/creaturescripts/extendedopcode.lua", &script)]);
+    let (mut world, cid) = world_of(&pack, ProtocolVersion::V860);
+    let runtime = tfs_rust_lua::LuaRuntime::new().expect("lua");
+    tfs_rust_lua::load_data_lib(&runtime, pack.root()).expect("lib");
+    runtime.register_data_lib_native().expect("native lib");
+    tfs_rust_lua::load_scripts_interface(&runtime, pack.root()).expect("event scripts");
+    world.events = std::rc::Rc::new(crate::lua::event_dispatcher::LuaEventDispatcher::new(
+        runtime,
+        tfs_rust_lua::MoveEventsRegistry::default(),
+    ));
+    assert!(crate::lua::scope::fire_on_login(&mut world, cid));
+    let args = [
+        crate::script_events::creature_arg(cid),
+        EventArg::int(77u8),
+        EventArg::Text("hi".into()),
+    ];
+    world.run_creature_hook(CreatureHook::ExtendedOpcode, cid, &args);
+    assert_eq!(world.player_get_storage(cid, RAN), 77);
+}
