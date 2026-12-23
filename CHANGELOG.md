@@ -90,6 +90,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-08 — Database writes the game thread doesn't wait for (online list, deaths, VIPs, kill statistics, bans) now commit in the order they were made.
 - 2026-12-22 — Shutdown and reboot finish writing every character before the map is reset. A reset longer than `mysqlConnectionAcquireTimeout` made those saves fail, and a save that failed while shutting down was not tried again.
 - 2026-12-23 — A chat line whose second letter has an accent ("não", "já", "für") no longer stops the server. Applies to all versions. Lab scenario: `chat_772_accents`.
+- 2026-12-23 — One server per database: a second one stops before it changes anything. A start with another map, other rules or without one's own items, which would delete saved house items, is refused and names them; `TFS_ACCEPT_HOUSE_LOSS` allows it once. A bag that the rules do not know keeps its contents on a character. If the house tables cannot be read the server stops, where it used to save every house without an owner. See [docs/COMPILING.md](docs/COMPILING.md#one-database-per-server).
 
 ### Lua
 

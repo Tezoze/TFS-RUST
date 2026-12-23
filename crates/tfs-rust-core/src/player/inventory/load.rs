@@ -240,6 +240,14 @@ impl GameWorld {
         self.refresh_container_chain(item_id);
     }
 
+    /// Whether saved contents go back into an item of this type. An unknown type (other rules,
+    /// or an item somebody took out of the pack) keeps its contents too: nobody can open it
+    /// here, but the next save must not empty it.
+    fn keeps_saved_contents(&self, item_type: ItemTypeId) -> bool {
+        self.items_db.is_openable_container(item_type)
+            || !self.items_db.items.contains_key(&item_type)
+    }
+
     fn load_one_item_table(&mut self, cid: CreatureId, rows: &[ItemRecord]) {
         if rows.is_empty() {
             return;
@@ -285,7 +293,7 @@ impl GameWorld {
                     .items
                     .get(parent_id)
                     .map_or(ItemTypeId(0), |i| i.item_type);
-                if self.items_db.is_container(parent_type) {
+                if self.keeps_saved_contents(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
                         parent_id,
@@ -295,6 +303,10 @@ impl GameWorld {
                     );
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
+                    }
+                    // An unknown bag inside this one: its own contents came first.
+                    if let Some(ch) = registry.get_mut(item_id) {
+                        ch.parent_container = Some(parent_id);
                     }
                     if let Some(item) = self.items.get_mut(item_id) {
                         item.parent = Some(crate::cylinder::Cylinder::Container {
@@ -413,7 +425,7 @@ impl GameWorld {
                     .items
                     .get(parent_id)
                     .map_or(ItemTypeId(0), |i| i.item_type);
-                if self.items_db.is_container(parent_type) {
+                if self.keeps_saved_contents(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
                         parent_id,
@@ -423,6 +435,10 @@ impl GameWorld {
                     );
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
+                    }
+                    // An unknown bag inside this one: its own contents came first.
+                    if let Some(ch) = registry.get_mut(item_id) {
+                        ch.parent_container = Some(parent_id);
                     }
                     if self.items_db.is_container(
                         self.items
@@ -540,7 +556,7 @@ impl GameWorld {
                     .items
                     .get(parent_id)
                     .map_or(ItemTypeId(0), |i| i.item_type);
-                if self.items_db.is_openable_container(parent_type) {
+                if self.keeps_saved_contents(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
                         parent_id,
@@ -550,6 +566,10 @@ impl GameWorld {
                     );
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
+                    }
+                    // An unknown bag inside this one: its own contents came first.
+                    if let Some(ch) = registry.get_mut(item_id) {
+                        ch.parent_container = Some(parent_id);
                     }
                     if self.items_db.is_container(
                         self.items
@@ -635,7 +655,7 @@ impl GameWorld {
                     .items
                     .get(parent_id)
                     .map_or(ItemTypeId(0), |i| i.item_type);
-                if self.items_db.is_openable_container(parent_type) {
+                if self.keeps_saved_contents(parent_type) {
                     self.ensure_container_registered(
                         &mut registry,
                         parent_id,
@@ -645,6 +665,10 @@ impl GameWorld {
                     );
                     if let Some(cont) = registry.get_mut(parent_id) {
                         cont.internal_add_item_front(item_id);
+                    }
+                    // An unknown bag inside this one: its own contents came first.
+                    if let Some(ch) = registry.get_mut(item_id) {
+                        ch.parent_container = Some(parent_id);
                     }
                     if self.items_db.is_container(
                         self.items

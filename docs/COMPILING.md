@@ -66,6 +66,25 @@ and upgraded in place.
 `schema.sql` in the repository root is the TFS baseline and is optional. If you import
 it first, the server adopts it and runs the later migrations on top.
 
+### One database per server
+
+A running server locks its database. A second one waits 15 seconds, in case the first is just
+stopping, and then ends without having changed anything. Two worlds need two databases, also
+when they run from one checkout.
+
+A database belongs to its map and rules. Started with another `mapName`, `clientVersion` or
+`mechanicsVersion`, or without items you added yourself, the server may find saved house items
+it has no place for. The next house save would delete them, so it does not start and lists the
+houses and item types instead. Nothing is written before that check, apart from migrations.
+Correct the config and start again.
+
+To lose those items on purpose, back up the database and start once with
+`TFS_ACCEPT_HOUSE_LOSS` set to the number in the message. Another number is not accepted, so a
+value left behind does not cover a later mistake. In Docker, a refused server restarts and is
+refused again until you act: see `docker compose logs tfs`.
+
+Things on characters are kept, contents of unknown bags included, with a warning in the log.
+
 ## Configure
 
 ```bash
@@ -99,6 +118,7 @@ Environment variables override the config file:
 | `TFS_PUBLIC_IP`, `TFS_GAME_PORT` | Game server address sent to clients after login |
 | `TFS_SERVER_NAME`, `TFS_MOTD` | Override `serverName` and `motd` |
 | `TFS_MIGRATIONS_DIR` | Migrations directory |
+| `TFS_ACCEPT_HOUSE_LOSS` | Start although that many house items are lost ([above](#one-database-per-server)) |
 | `TFS_IO_WORKER_THREADS` | Tokio I/O workers (default 2) |
 | `RUST_LOG` | Log filter, e.g. `info,tfs_rust_core=debug` |
 

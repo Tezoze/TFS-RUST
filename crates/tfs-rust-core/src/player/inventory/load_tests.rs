@@ -402,3 +402,63 @@ fn backpack_order_survives_save_then_hydrate() {
         .collect();
     assert_eq!(loaded, live);
 }
+
+/// A character with an 8.60 bag starts on rules that do not have it. The bag, and a bag in that
+/// bag, keep what is in them through a login and a save.
+#[test]
+fn an_unknown_bag_keeps_its_contents_through_a_save() {
+    const UNKNOWN: u16 = 60_001;
+    let mut world = minimal_world();
+    let pos = Position::new(50, 50, 7);
+    let row = |pid, sid, itemtype, count| ItemRecord {
+        pid,
+        sid,
+        itemtype,
+        count,
+        attributes: Vec::new(),
+    };
+    // Backpack slot: known bag > unknown bag > (gold, unknown bag > gold). Hand: unknown bag > gold.
+    let rows = [
+        row(3, 101, 1987, 1),
+        row(6, 102, UNKNOWN, 1),
+        row(101, 103, UNKNOWN, 1),
+        row(102, 104, 2148, 11),
+        row(103, 105, 2148, 22),
+        row(103, 106, UNKNOWN, 1),
+        row(106, 107, 2148, 33),
+    ];
+    // The save keeps parents before children; compare the trees, not the numbers.
+    let tree = |rows: &[ItemRecord]| {
+        let mut out: Vec<(Vec<u16>, i16)> = rows
+            .iter()
+            .map(|r| {
+                let (mut path, mut pid) = (vec![r.itemtype], r.pid);
+                while let Some(parent) = rows.iter().find(|p| p.sid == pid) {
+                    path.push(parent.itemtype);
+                    pid = parent.pid;
+                }
+                path.push(pid as u16);
+                (path, r.count)
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    let owner = insert_player(&mut world, test_player("Traveller", pos));
+    world.hydrate_player_inventory_from_db(owner, &rows, &[], &rows, &rows);
+    // A depot is saved only after the character opened one.
+    world.player_set_last_depot_id(owner, 3);
+    let save = world.build_player_save_data(owner).expect("save");
+    assert_eq!(tree(&save.items.inventory), tree(&rows));
+    let gold = |rows: &[ItemRecord]| {
+        let mut n: Vec<i16> = rows
+            .iter()
+            .filter(|r| r.itemtype == 2148)
+            .map(|r| r.count)
+            .collect();
+        n.sort_unstable();
+        n
+    };
+    assert_eq!(gold(&save.items.depot), [11, 22, 33]);
+    assert_eq!(gold(&save.items.inbox), [11, 22, 33]);
+}

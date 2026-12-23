@@ -4,6 +4,7 @@ pub mod death;
 pub mod error;
 pub mod house;
 pub mod items;
+pub mod lock;
 pub mod lua_sql;
 pub mod market;
 pub mod migrations;
@@ -26,6 +27,7 @@ pub use house::{
     TileStoreRow,
 };
 pub use items::{ItemRecord, ItemStore, ItemTable};
+pub use lock::DatabaseLock;
 pub use market::{
     HistoryInsert, MarketHistoryRecord, MarketOffer, MarketOfferRecord, MarketOfferType,
     MarketStore,
@@ -38,6 +40,6 @@ pub use player::{
 };
 pub use pool::{DbConnectParts, DbPool, DbPoolConnectOptions};
 pub use startup_ops::{
-    TownInsert, delete_player_online, insert_player_online, load_players_record, run_startup_ops,
-    save_players_record,
+    LastWorld, TownInsert, delete_player_online, insert_player_online, load_last_world,
+    load_players_record, run_startup_ops, save_last_world, save_players_record,
 };

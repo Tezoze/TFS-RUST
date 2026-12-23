@@ -127,7 +127,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         "protocol version"
     );
 
-    let (db, save_db, analytics_db) = connect_database(config.as_ref()).await?;
+    // `_database_lock`: held until the last save is written, at the end of this function.
+    let (db, save_db, analytics_db, _database_lock) =
+        connect_database(config.as_ref(), &io_handle).await?;
 
     let data_dir = std::env::var("TFS_DATA_DIR").unwrap_or_else(|_| "data".to_string());
     let data_path = PathBuf::from(&data_dir);
@@ -280,7 +282,14 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     tracing::info_span!("house_scan").in_scope(|| {
         world.house_scan_map();
     });
-    load_houses_from_db(&mut world, &db, &data_path).await;
+    let this_world = tfs_rust_db::LastWorld {
+        map: Path::new(&map_rel)
+            .file_stem()
+            .map_or_else(|| map_rel.clone(), |s| s.to_string_lossy().into_owned()),
+        rules: mechanics_version.to_string(),
+    };
+    load_houses_from_db(&mut world, &db, &data_path, &this_world).await?;
+    warn_about_unknown_character_items(&world, &db).await;
 
     // Seed chat channels from Lua scripts (CH-4)
     for channel_def in chat_channels {
@@ -521,12 +530,16 @@ fn shutdown_save_timeout_secs(configured: i64) -> u64 {
 /// and run the migrations.
 /// Connect the main pool and the save pool (the same pool twice when
 /// `mysqlSaveConnectionPoolSize` is 0).
+///
+/// The database is locked before the migrations run, so a second server on it changes nothing.
 async fn connect_database(
     config: &ConfigManager,
+    io_handle: &tokio::runtime::Handle,
 ) -> anyhow::Result<(
     tfs_rust_db::DbPool,
     tfs_rust_db::DbPool,
     Option<tfs_rust_db::DbPool>,
+    tfs_rust_db::DatabaseLock,
 )> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
     let pool_cfg = MysqlPoolConfig::from_config(config)
@@ -581,6 +594,14 @@ async fn connect_database(
     let db = connect(&pool_options)
         .await
         .map_err(|e| anyhow::anyhow!("database connect: {e}"))?;
+    let to_lock = db.clone();
+    let lock = io_handle
+        .spawn(
+            async move { tfs_rust_db::DatabaseLock::acquire(&to_lock, DATABASE_LOCK_WAIT).await },
+        )
+        .await
+        .context("database lock task")?
+        .map_err(|e| anyhow::anyhow!("database lock: {e}"))?;
     // Saves get their own few connections so logins and Lua queries cannot starve them.
     let save_db = match pool_cfg.to_save_pool_options() {
         Some(save_options) => connect(&save_options)
@@ -613,7 +634,37 @@ async fn connect_database(
     tfs_rust_db::run_migrations(&db, &migrations_dir)
         .await
         .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
-    Ok((db, save_db, analytics_db))
+    Ok((db, save_db, analytics_db, lock))
+}
+
+/// How long a start waits for the server before it to let go of the database.
+const DATABASE_LOCK_WAIT: Duration = Duration::from_secs(15);
+
+/// Things on characters that this item list does not have. They are kept, but a client of
+/// another version may not be able to show them.
+async fn warn_about_unknown_character_items(world: &GameWorld, db: &tfs_rust_db::DbPool) {
+    let counts = match tfs_rust_db::ItemStore::new(db).count_by_type().await {
+        Ok(counts) => counts,
+        Err(e) => {
+            tracing::warn!(error = %e, "character items not checked");
+            return;
+        }
+    };
+    let unknown: Vec<(u16, i64)> = counts
+        .into_iter()
+        .filter(|(id, _)| {
+            let id = tfs_rust_common::ItemTypeId(*id);
+            !world.items_db.items.contains_key(&id)
+        })
+        .collect();
+    if !unknown.is_empty() {
+        tracing::warn!(
+            items = unknown.iter().map(|(_, n)| n).sum::<i64>(),
+            types = ?unknown.iter().map(|(id, _)| id).take(12).collect::<Vec<_>>(),
+            "characters own items these rules do not have. They are kept. Is this the right \
+             database for this clientVersion and mechanicsVersion?"
+        );
+    }
 }
 
 /// How long the analytics writer may take to write what is still queued at exit.
@@ -1001,7 +1052,16 @@ fn boot_lua(
 
 /// Load house owners, access lists, the live map and `tile_store` items from the DB, then
 /// run the boot house pass (`IOMapSerialize::loadHouseInfo`).
-async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, data_path: &Path) {
+///
+/// Stops the start, with nothing written yet, when a house table cannot be read (the next save
+/// would store "no owner, no items" for every house) or when saved items have no place in this
+/// world ([`crate::house::loss_guard`]).
+async fn load_houses_from_db(
+    world: &mut GameWorld,
+    db: &tfs_rust_db::DbPool,
+    data_path: &Path,
+    this_world: &tfs_rust_db::LastWorld,
+) -> anyhow::Result<()> {
     let house_store = tfs_rust_db::HouseStore::new(db);
     match house_store
         .load_house_owners()
@@ -1022,7 +1082,7 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
             world.houses.apply_owner_names(&owner_names);
             info!(count = owners.len(), "loaded house owners");
         }
-        Err(e) => tracing::warn!(error = %e, "house owners load failed"),
+        Err(e) => anyhow::bail!("house owners cannot be read: {e}"),
     }
     match house_store.load_house_lists().await {
         Ok(lists) => {
@@ -1052,7 +1112,7 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
             }
             info!(count = lists.len(), "loaded house access lists");
         }
-        Err(e) => tracing::warn!(error = %e, "house lists load failed"),
+        Err(e) => anyhow::bail!("house guest lists cannot be read: {e}"),
     }
     if world.config.persist_map_items().unwrap_or(false)
         && let Ok(rel) = world.config.live_map_relative()
@@ -1064,29 +1124,30 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
         ));
         world.load_live_map();
     }
-    match house_store
+    let rows = house_store
         .load_tile_store()
         .instrument(tracing::info_span!("tile_store_load"))
         .await
-    {
-        Ok(rows) => {
-            let n = rows.len();
-            let items_db = Arc::clone(&world.items_db);
-            let decoded = tokio::task::spawn_blocking(move || {
-                crate::house::decode_all_tile_store_rows(&rows, items_db.as_ref())
-            })
-            .await;
-            match decoded {
-                Ok(decoded) => {
-                    tracing::info_span!("tile_store_overlay").in_scope(|| {
-                        crate::house::apply_decoded_house_items(world, decoded);
-                    });
-                    info!(count = n, "loaded house tile_store");
-                }
-                Err(e) => tracing::warn!(error = %e, "house tile_store decode join failed"),
-            }
-        }
-        Err(e) => tracing::warn!(error = %e, "house tile_store load failed"),
+        .map_err(|e| anyhow::anyhow!("house items cannot be read: {e}"))?;
+    let count = rows.len();
+    let decoded =
+        tokio::task::spawn_blocking(move || crate::house::decode_all_tile_store_rows(&rows))
+            .await
+            .context("house tile_store decode")?;
+    let loss = tracing::info_span!("tile_store_overlay")
+        .in_scope(|| crate::house::apply_decoded_house_items(world, decoded));
+    info!(count, "loaded house tile_store");
+    let last = tfs_rust_db::load_last_world(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("server_config cannot be read: {e}"))?;
+    let accepted = std::env::var(crate::house::loss_guard::ACCEPT_VAR).ok();
+    crate::house::loss_guard::check(&loss, this_world, last.as_ref(), accepted.as_deref())
+        .map_err(anyhow::Error::msg)?;
+    if let Some(last) = last.filter(|last| last != this_world) {
+        tracing::warn!(?last, now = ?this_world, "this database last ran another world");
+    }
+    if let Err(e) = tfs_rust_db::save_last_world(db, this_world).await {
+        tracing::warn!(error = %e, "map and rules not noted in the database");
     }
     if let Err(e) = house_store
         .upsert_house_info(&world.houses.house_info_upserts())
@@ -1101,6 +1162,7 @@ async fn load_houses_from_db(world: &mut GameWorld, db: &tfs_rust_db::DbPool, da
     {
         tracing::warn!(error = %e, "boot house process failed");
     }
+    Ok(())
 }
 
 #[cfg(test)]
