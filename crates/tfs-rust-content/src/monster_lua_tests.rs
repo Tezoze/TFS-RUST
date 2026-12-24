@@ -410,7 +410,15 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
         ItemDatabase::load_version(&root.join("data"), tfs_rust_common::ProtocolVersion::V860)
             .expect("items");
     let db = load_version(ProtocolVersion::V860, &items);
-    assert_eq!(db.monsters.len(), 160, "an overlay replaces, never adds");
+    let base = load_monster_dir(&root.join("data/monster"), &items).expect("base");
+    assert_eq!(base.monsters.len(), 160);
+    assert_eq!(db.monsters.len(), 160 + 222, "the monsters of 7.8 to 8.60");
+    assert!(!base.monsters.contains_key("frost dragon"));
+
+    // TibiaWiki "Frost Dragon", 2010: hp 1800, exp 2100.
+    let frost = db.get_by_name("frost dragon").expect("frost dragon");
+    assert_eq!((frost.health_max, frost.experience), (1800, 2100));
+    assert!(frost.defenses.immunity_ice && frost.defenses.immunity_fire);
 
     // TibiaWiki "Dragon", 2010-08-22: hp 1000, exp 700, earth 20%, fire 0%, energy 80%,
     // ice 110%; 8.x loot: dragon's tail, green dragon leather / scale, strong health potion.
@@ -455,10 +463,7 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
             rows,
             "{name}: every loot id is in the 8.60 catalog"
         );
-        assert!(
-            db.get_by_name(&name).is_some(),
-            "{name} replaces a base creature"
-        );
+        assert!(db.get_by_name(&name).is_some(), "{name} is in the 8.60 set");
     }
 }
 

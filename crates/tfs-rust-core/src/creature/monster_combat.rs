@@ -608,6 +608,19 @@ fn parse_spell_impact(name: &str, node: &MonsterSpellNode) -> Option<SpellImpact
             min_cycle: parse_attr_i32(node, "mincycle", 0),
         });
     }
+    // 8.1: `cycle` is the whole damage, as for the three above.
+    for (spell, condition) in [
+        ("freezecondition", ConditionType::Freezing),
+        ("cursecondition", ConditionType::Cursed),
+    ] {
+        if name.eq_ignore_ascii_case(spell) {
+            return Some(SpellImpact::Condition {
+                condition,
+                cycle: parse_attr_i32(node, "cycle", 0),
+                min_cycle: parse_attr_i32(node, "mincycle", 0),
+            });
+        }
+    }
     if name.eq_ignore_ascii_case("fire") {
         let (base, variation) = parse_min_max_damage(node);
         return Some(SpellImpact::Damage {
@@ -656,6 +669,8 @@ fn parse_spell_impact(name: &str, node: &MonsterSpellNode) -> Option<SpellImpact
         ("ice", CombatType::Ice),
         ("holy", CombatType::Holy),
         ("death", CombatType::Death),
+        // Quara, water elementals and mutated bats (7.8 to 8.2).
+        ("drown", CombatType::Drown),
     ] {
         if name.eq_ignore_ascii_case(spell) {
             let (base, variation) = parse_min_max_damage(node);
@@ -885,6 +900,22 @@ fn parse_shoot_effect_name(name: &str) -> Option<u8> {
         Some(ShootEffect::EtherealSpear as u8)
     } else if name.eq_ignore_ascii_case("smallice") {
         Some(ShootEffect::SmallIce as u8)
+    } else if name.eq_ignore_ascii_case("ice") {
+        Some(ShootEffect::Ice as u8)
+    } else if name.eq_ignore_ascii_case("stoneearth") {
+        Some(ShootEffect::Earth as u8)
+    } else if name.eq_ignore_ascii_case("holy") {
+        Some(ShootEffect::Holy as u8)
+    } else if name.eq_ignore_ascii_case("suddendeath") {
+        Some(ShootEffect::SuddenDeath as u8)
+    } else if name.eq_ignore_ascii_case("energyball") {
+        Some(ShootEffect::EnergyBall as u8)
+    } else if name.eq_ignore_ascii_case("smallholy") {
+        Some(ShootEffect::SmallHoly as u8)
+    } else if name.eq_ignore_ascii_case("smallearth") {
+        Some(ShootEffect::SmallEarth as u8)
+    } else if name.eq_ignore_ascii_case("explosion") {
+        Some(ShootEffect::Explosion as u8)
     } else {
         debug!(shooteffect = name, "unknown monster shooteffect");
         None
@@ -893,8 +924,8 @@ fn parse_shoot_effect_name(name: &str) -> Option<u8> {
 
 /// TFS data-pack `areaeffect` name → 772 `CONST_ME_*` wire byte
 /// (`tools.cpp:497` `magicEffectNames`; 772 `const.h:11-35`). Returns the raw
-/// on-wire byte used by `broadcast_magic_effect` (`sendMagicEffect`).
-/// Names beyond the 772 client range (>25) are dropped — they would not render.
+/// on-wire byte used by `broadcast_magic_effect` (`sendMagicEffect`). Numbers above 25 are
+/// newer than 7.72; only files of a version overlay name them.
 fn parse_area_effect_name(name: &str) -> Option<u8> {
     let byte = match name.to_ascii_lowercase().as_str() {
         "redspark" => 1,      // CONST_ME_DRAWBLOOD
@@ -922,6 +953,40 @@ fn parse_area_effect_name(name: &str) -> Option<u8> {
         "purplenote" => 23,   // CONST_ME_SOUND_PURPLE
         "bluenote" => 24,     // CONST_ME_SOUND_BLUE
         "whitenote" => 25,    // CONST_ME_SOUND_WHITE
+        // 7.8 to 8.60, for the monsters of those versions.
+        "bubbles" => 26,
+        "craps" => 27,
+        "giftwraps" => 28,
+        "yellowfirework" => 29,
+        "redfirework" => 30,
+        "bluefirework" => 31,
+        "stun" => 32,
+        "sleep" => 33,
+        "watercreature" => 34,
+        "groundshaker" => 35,
+        "hearts" => 36,
+        "fireattack" => 37,
+        "energyarea" => 38,
+        "smallclouds" => 39,
+        "holydamage" => 40,
+        "bigclouds" => 41,
+        "icearea" => 42,
+        "icetornado" => 43,
+        "iceattack" => 44,
+        "stones" => 45,
+        "smallplants" => 46,
+        "carniphila" => 47,
+        "purpleenergy" => 48,
+        "yellowenergy" => 49,
+        "holyarea" => 50,
+        "bigplants" => 51,
+        "cake" => 52,
+        "giantice" => 53,
+        "watersplash" => 54,
+        "plantattack" => 55,
+        "bats" => 67,
+        "smoke" => 68,
+        "insects" => 69,
         _ => {
             debug!(
                 areaeffect = name,

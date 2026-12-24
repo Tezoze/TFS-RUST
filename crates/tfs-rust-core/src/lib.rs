@@ -91,6 +91,8 @@ mod map_live;
 mod map_point;
 pub mod matrix_area;
 mod monster;
+#[cfg(test)]
+mod monsters_860_tests;
 mod move_bound_772;
 mod movement_event;
 mod moveuse_damage_772;

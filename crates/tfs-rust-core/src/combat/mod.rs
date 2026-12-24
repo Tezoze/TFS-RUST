@@ -288,6 +288,7 @@ pub fn combat_type_hit_effect(combat_type: CombatType) -> Option<u8> {
         CombatType::Ice => Some(44),   // CONST_ME_ICEATTACK
         CombatType::Holy => Some(40),  // CONST_ME_HOLYDAMAGE
         CombatType::Death => Some(39), // CONST_ME_SMALLCLOUDS
+        CombatType::Drown => Some(2),  // CONST_ME_LOSEENERGY
         _ => None,
     }
 }

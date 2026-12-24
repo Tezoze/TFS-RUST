@@ -187,10 +187,10 @@ impl GameWorld {
                                 }
                                 TimerStep::Event => {
                                     cond.set_skill_timer(timer);
-                                    let dmg = match cond.data {
-                                        ConditionData::Damage { total_rank, .. } => total_rank,
-                                        _ => 0,
-                                    };
+                                    let dmg = crate::condition::elemental_event(
+                                        &mut cond.data,
+                                        timer.cycle + 1,
+                                    );
                                     let combat = match cond.ctype {
                                         ConditionType::Freezing => CombatType::Ice,
                                         ConditionType::Dazzled => CombatType::Holy,

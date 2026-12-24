@@ -422,6 +422,68 @@ pub fn dot_tick_for_condition(
 }
 
 /// Applying the same merge twice is equivalent to applying it once (for supported variants).
+/// Rounds between two events of an 8.1 condition (TibiaWiki "Freezing" rev 217330: "loses 8
+/// hit points every 4 turns").
+const ELEMENTAL_INTERVAL: i32 = 4;
+/// Hit points per freezing event (same page).
+const FREEZING_DAMAGE: i32 = 8;
+/// Growth of a curse per event, per mille. The wiki as of 8.60 ("Cursed" rev 218853): it
+/// "starts at a low number like 1 and each turn it will increase a fixed %", with the percent
+/// depending on the monster; 20% is TFS's.
+const CURSE_GROWTH: i32 = 1200;
+
+/// A monster's freezing or curse that takes `total` hit points in all.
+pub fn elemental_from_total(ctype: ConditionType, total: i32) -> ActiveCondition {
+    let total = total.max(1);
+    let (rank, factor, events) = if ctype == ConditionType::Cursed {
+        let g = f64::from(CURSE_GROWTH) / 1000.0;
+        let events = (1.0 + f64::from(total) * (g - 1.0)).ln() / g.ln();
+        (total, CURSE_GROWTH, events.ceil() as i32)
+    } else {
+        let events = total.saturating_add(FREEZING_DAMAGE - 1) / FREEZING_DAMAGE;
+        (FREEZING_DAMAGE, 0, events)
+    };
+    ActiveCondition {
+        id: 0,
+        sub_id: 0,
+        ctype,
+        data: ConditionData::Damage {
+            total_rank: rank,
+            factor_percent: factor,
+        },
+        timer_rounds_left: Some(events.max(1)),
+        skill_count: ELEMENTAL_INTERVAL,
+        skill_max_count: ELEMENTAL_INTERVAL,
+        non_lethal: false,
+        full_player_damage: false,
+    }
+}
+
+/// The damage of one event of an 8.1 condition with `events_left` events to come, this one
+/// included. Without a growth `total_rank` is the damage of every event; with one it is the
+/// damage still to come, dealt in growing steps.
+pub fn elemental_event(data: &mut ConditionData, events_left: i32) -> i32 {
+    let ConditionData::Damage {
+        total_rank,
+        factor_percent,
+    } = data
+    else {
+        return 0;
+    };
+    if *factor_percent <= 1000 {
+        return *total_rank;
+    }
+    let dmg = if events_left <= 1 {
+        *total_rank
+    } else {
+        let g = f64::from(*factor_percent) / 1000.0;
+        let first = f64::from(*total_rank) * (g - 1.0) / (g.powi(events_left) - 1.0);
+        (first.round() as i32).max(1).min(*total_rank)
+    };
+    *total_rank -= dmg;
+    dmg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,5 +698,24 @@ mod tests {
         assert_eq!(weak[0].skill_count, 3);
         assert_eq!(weak[0].skill_max_count, 3);
         assert_eq!(weak[0].timer_rounds_left, Some(200));
+    }
+
+    #[test]
+    fn a_curse_starts_low_grows_and_deals_its_total() {
+        for total in [1, 7, 30, 260, 954] {
+            let mut cond = elemental_from_total(ConditionType::Cursed, total);
+            let events = cond.timer_rounds_left.unwrap();
+            let hits: Vec<i32> = (1..=events)
+                .rev()
+                .map(|left| elemental_event(&mut cond.data, left))
+                .collect();
+            assert_eq!(hits.iter().sum::<i32>(), total);
+            assert!(hits[0] <= 1, "{hits:?}");
+            assert!(hits.windows(2).all(|w| w[0] <= w[1]), "{hits:?}");
+        }
+        let mut ice = elemental_from_total(ConditionType::Freezing, 160);
+        assert_eq!(ice.timer_rounds_left, Some(20));
+        assert_eq!(elemental_event(&mut ice.data, 20), 8);
+        assert_eq!(elemental_event(&mut ice.data, 1), 8);
     }
 }

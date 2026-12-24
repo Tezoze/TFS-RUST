@@ -148,6 +148,7 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-12-21 — One item catalog: `data/items/items.ron` is the 7.72 base, and `data/versions/800` and `860` hold only what those versions changed (`item_changes.ron`). The 7.72 fixes since September reach 8.0, 8.60 and 10.98 again, so the map's stairs can be walked and its lasting fires burn there.
 - 2026-12-24 — Thirty stairs, ramps, trapdoors, holes and cave entrances that came between 7.8 and 8.0, such as those of Svargrond's ice huts, take you to the other floor. Applies to 8.0 and 8.60.
 - 2026-12-24 — The doors that came between 7.8 and 8.60 open, close and lock on 8.60 (`data/versions/860/defs/doors.lua`).
+- 2026-12-24 — 222 monsters that came between 7.8 and 8.60, such as frost dragons, wisps and lizard legionnaires, live on 8.60, with hit points, experience, elements and loot from TibiaWiki as of 2010 and looks and spells from a TFS data pack. Monsters can now drown, freeze and curse.
 
 ### 10.98 mechanics
 

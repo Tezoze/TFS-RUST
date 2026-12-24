@@ -147,10 +147,10 @@ by 8.60 has its 8.60 copy in `versions/860`. Values are from TibiaWiki revisions
   the same average as the 2010 page. 8.1 renamed and re-elemented the 7.72 ones (wand of
   plague is the wand of decay, death 23-37) and 8.1/8.2 added northwind, springsprout
   and underworld rods and the draconia, starstorm and voodoo wands.
-- `monster/*.lua` (146 files): the 7.72 creatures with their 8.60 hit points,
+- `monster/*.lua`: 146 files with the 7.72 creatures with their 8.60 hit points,
   experience, element modifiers and immunities, loot, flags and changed attacks, written by
-  `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60. See
-  [MONSTERS_860.md](MONSTERS_860.md).
+  `tools/monsters-860/build_monsters_860.py` from TibiaWiki as of 8.60; and 222 creatures that came
+  from 7.8 to 8.60 (first line `-- 8.60 creature`). See [MONSTERS_860.md](MONSTERS_860.md).
 - `defs/doors.lua`: the 7.72 door table plus the doors added from 7.8 to 8.60. It replaces the base
   file, so a change to a 7.72 row belongs in both (`doors_860_match_the_item_catalog` checks).
 - `scripts/chatchannels/party.lua`: the Party channel (8.4, id 9).

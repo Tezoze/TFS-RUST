@@ -1,7 +1,8 @@
 # 8.60 creatures
 
-The world map is the 7.72 map, so the 8.60 shard needs the 8.60 state of the 160
-creatures in `data/monster` (no new 8.x creatures). Each one whose 8.60 values differ
+Two sets of files. The 160 creatures of 7.72 in `data/monster` need their 8.60 state;
+sections up to "Corpses" are about them. The 222 creatures that came from 7.8 to 8.60 are
+in [New creatures](#new-creatures-78-to-860). Of the 160, each one whose 8.60 values differ
 from 7.72 has an overlay file, `data/versions/860/monster/<same file>.lua`
 ([DATA_OVERLAYS.md](DATA_OVERLAYS.md)); 7.72, 8.0 and 10.98 still load `data/monster`
 alone.
@@ -212,9 +213,55 @@ the 155 2010 pages (the cache above, `pages/`) mentions freezing, frozen, dazzle
 cursed; the only 2010 ice, holy or death attacks are direct damage (the yeti's snow wave,
 the hydra's ice wave and missile, the death hits and missiles), which the overlays already
 carry or leave as in 7.72. Today's pages mention a curse only in lore (banshee, dworc
-voodoomaster, skunk, scarab, warlock). The data has only the 7.72 races (no 8.x
-creatures, whose areas the 7.72 map lacks), so `build_monsters_860.py` adds nothing; its
-`--check` passes unchanged.
+voodoomaster, skunk, scarab, warlock). So these 160 get none; some of the
+[new creatures](#new-creatures-78-to-860) do.
+
+## New creatures (7.8 to 8.60)
+
+222 files in `data/versions/860/monster` whose first line starts with `-- 8.60 creature`.
+They are the creatures a full 8.60 world map uses and 7.72 lacks, and what those summon.
+
+| From | What |
+|------|------|
+| TibiaWiki as of 8.60 (211 of 222 have a page) | hit points, experience, elements, immunities, flags, highest melee hit, loot |
+| a TFS 1.x data pack | outfit, corpse, speed, armor, defense, spells, voices, behaviour, and everything for the 11 without a page |
+
+```
+python3 tools/monsters-860/import_monsters_860.py TFS_MONSTER_DIR SPAWNS.xml ITEM_MAP.json OUT_DIR
+python3 tools/monsters-860/fetch_wiki_2010.py WIKI_DIR --repo OUT_DIR
+python3 tools/monsters-860/build_monsters_860.py WIKI_DIR --import OUT_DIR [--check]
+```
+
+**From TFS numbers to 7.72 numbers**, measured on the 154 creatures both packs have:
+
+- speed is `(tfs - 80) / 2` (exact for 116); armor is the same (104);
+- the highest melee hit is `99 * attack * (skill * 5 + 50) / 10000`, with skill and attack
+  about 3 to 2;
+- spell delay is `interval / 2000 * 100 / chance`;
+- a slow is about `tfs / 10 - 15` percent (at most -100), a haste `tfs / 5` (at most 95);
+- one that has only a melee attack and never flees walks up to its target, whatever
+  distance the pack gives (lizard magistratus).
+
+Loot chances come from the wiki's rarity word: common 10%, semi-rare 2.5%, rare 0.8%, very
+rare 0.2%, always 100%.
+
+**Spells they brought.** Monster spells `drown`, `freezecondition` and `cursecondition`, and
+the missile and effect names of the 8.x client. A curse starts at 1 and grows 20% a hit
+(TibiaWiki "Cursed" rev 218853); freezing takes 8 hit points every 4 rounds. Both need
+`elemental_conditions`, which 7.72 and 8.0 do not have.
+
+**Not from 8.60 or not exact:**
+
+- Left out: Stampor and Blood Priest. The 8.60 client has no outfit 381 or 553.
+- Newer than 8.60 but kept: nomad, renegade knight, vicious squire, vile grandmaster. They
+  leave a plain human corpse.
+- No 8.60 page, so all numbers are the pack's: those four, deaththrower, demon goblin,
+  mooh'tah master, phantasm summon, pink butterfly, yalahari, yalaharimonster.
+- Dropped: attacks without damage that only show an effect, the bleeding attack, the dwarf
+  henchman's drowning, and the loot Draken Boots and Shield of Care (not in the catalog).
+
+`monsters_860_tests.rs` checks that every spell, effect, outfit, corpse and summon is known
+and in the client's range, and lets each creature fight a player for a minute.
 
 ## Corpses, skinning and slime
 

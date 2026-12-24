@@ -223,20 +223,11 @@ impl GameWorld {
                     ConditionType::Fire => CombatType::FirePeriodic,
                     ConditionType::Energy => CombatType::EnergyPeriodic,
                     _ => {
-                        let cond = ActiveCondition {
-                            id: 0,
-                            sub_id: 0,
-                            ctype: *condition,
-                            data: ConditionData::Damage {
-                                total_rank: strength,
-                                factor_percent: 0,
-                            },
-                            timer_rounds_left: None,
-                            skill_count: 0,
-                            skill_max_count: 0,
-                            non_lethal: false,
-                            full_player_damage: false,
-                        };
+                        // The elements and their conditions came with 8.1.
+                        if strength <= 0 || !self.mechanics.profile.elemental_conditions {
+                            return;
+                        }
+                        let cond = crate::condition::elemental_from_total(*condition, strength);
                         let params = CombatParams {
                             origin: crate::combat::HitOrigin::Spell,
                             primary_type: CombatType::Physical,
