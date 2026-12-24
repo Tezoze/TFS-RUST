@@ -3,12 +3,7 @@
 pub mod support {
     pub use crate::test_support::*;
 
-    use std::collections::HashMap;
-
     use crate::creature::{MonsterAiConfig, MonsterSpell, SpellImpact, SpellShape};
-    use crate::event_dispatcher::EventDispatcher;
-
-    use crate::ids::CreatureId;
     use tfs_rust_common::enums::CombatType;
 
     /// Ranged spell fixture for 772 dist-idle tests (`ThrowPossible` / `DistanceFighting`).
@@ -40,34 +35,5 @@ pub mod support {
         };
         cfg.spells.push(dist_idle_ranged_spell());
         cfg
-    }
-
-    /// Test helper — counts `EventDispatcher::on_think` calls per creature.
-    #[derive(Debug, Default)]
-    pub struct CountingEventDispatcher {
-        think_calls: std::sync::Mutex<HashMap<CreatureId, u32>>,
-    }
-
-    impl CountingEventDispatcher {
-        pub fn total_think_calls(&self) -> u32 {
-            self.think_calls.lock().expect("lock").values().sum()
-        }
-    }
-
-    impl EventDispatcher for CountingEventDispatcher {
-        fn on_think(&self, creature: CreatureId, _interval_ms: u32) {
-            *self
-                .think_calls
-                .lock()
-                .expect("lock")
-                .entry(creature)
-                .or_insert(0) += 1;
-        }
-        fn as_any(&self) -> &dyn std::any::Any {
-            self
-        }
-        fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-            self
-        }
     }
 }

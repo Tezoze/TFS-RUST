@@ -1,0 +1,20 @@
+# 8.60 auto-stacking of skinned creature products (container_autostack_any_slot from 860;
+# TibiaWiki `Updates/8.60` rev 320953: "Items will automatically stack (food and money
+# from npcs, creature products skinned)"). The cut of sim_860_skinning_minotaur (same
+# seed and timing) gives minotaur leather, which joins the two below the rope in p1's
+# backpack instead of taking a slot of its own.
+name sim_860_autostack_skinned_product
+version 860
+seed 14
+beats 230
+arena 3
+player p1 0 0
+equip p1 left 5908
+equip p1 bag 2854
+stow p1 3003
+stow p1 5878 2
+item 4011 1 0
+at 220 p1 usewith 5908 left 4011 1 0
+expect 222 tile 1 0 has 4012
+expect 222 p1 carries 5878 3
+expect 222 p1 stacks 5878 1

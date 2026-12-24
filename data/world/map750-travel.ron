@@ -1,0 +1,30 @@
+// Where NPCs drop travellers on the 7.5 map. Its ships are smaller than the 7.72 ones the
+// NPC scripts were written for, and their deck and gangway are on floor 7, not 6, so those
+// positions are cabins, water, walls or empty air here. Port Hope's ship is still on 6.
+// `from` is the position in the script, `to` the one on this map.
+(
+    moved: [
+        // Thais
+        (from: (32312, 32211, 6), to: (32312, 32211, 7)),
+        // Carlin
+        (from: (32387, 31821, 6), to: (32387, 31821, 7)),
+        // Ab'Dendriel
+        (from: (32733, 31668, 6), to: (32733, 31668, 7)),
+        // Edron
+        (from: (33175, 31764, 6), to: (33175, 31764, 7)),
+        // Darashia
+        (from: (33290, 32481, 6), to: (33288, 32481, 7)),
+        // Ankrahmun
+        (from: (33091, 32883, 6), to: (33092, 32884, 7)),
+        // Venore
+        (from: (32954, 32023, 6), to: (32954, 32023, 7)),
+        // Cormaya, Pemaret's boat
+        (from: (33288, 31956, 6), to: (33288, 31956, 7)),
+        // Captain Jack's boat
+        (from: (32190, 31957, 6), to: (32188, 31958, 7)),
+        // Dalbrect's boat
+        (from: (32205, 31756, 6), to: (32205, 31756, 7)),
+        // Ghost ship, at the wheel
+        (from: (33330, 32172, 5), to: (33319, 32170, 6)),
+    ],
+)

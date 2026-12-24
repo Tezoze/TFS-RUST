@@ -1,0 +1,11 @@
+# The rat chases p1, who stands 10 squares off, leaves its home's range and logs out. The 60 s
+# home makes a new one after random(30, 60) whole seconds (StartMonsterhomeTimer,
+# crnonpl.cc:1293-1319), twice.
+name home_respawn_delay
+seed 40
+beats 2600
+arena 14
+home h1 60 1
+player p1 -10 0
+monster m1 rat 0 0 h1
+wire

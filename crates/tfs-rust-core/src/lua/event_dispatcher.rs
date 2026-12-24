@@ -9,18 +9,18 @@ use tfs_rust_common::ItemTypeId;
 
 use crate::actions::ActionRegistry;
 use crate::chat::hooks::{ChannelSpeakResult, ChatChannelHookRegistry};
-use crate::event_dispatcher::{
-    EventCylinder, EventDispatcher, TalkActionResult, TileMoveEventItem,
-};
+use crate::event_dispatcher::{EventDispatcher, TalkActionResult, TileMoveEventItem};
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use crate::talkactions::TalkActionRegistry;
 use slotmap::Key;
 use tfs_rust_common::Position;
+use tfs_rust_common::script_event::{
+    CallbackKind, CreatureHook, EventArg, EventReply, ScriptDamage,
+};
 use tfs_rust_lua::{
-    CallbackRef, CreatureEventKind, DeathEventArgs, EVENT_CALLBACK_ONSPAWN, LuaRuntime,
-    MoveEventKind, MoveEventsRegistry, MoveItemCylinder, load_all_talkaction_scripts,
-    load_scripts_interface,
+    CallbackRef, CreatureEventKind, DeathEventArgs, LuaRuntime, MoveEventKind, MoveEventsRegistry,
+    load_all_talkaction_scripts, load_scripts_interface,
 };
 
 /// Lua-based event dispatcher.
@@ -41,6 +41,43 @@ pub struct LuaEventDispatcher {
 }
 
 impl LuaEventDispatcher {
+    /// Run an action's `onUse`. `ids`: item type, action id and unique id; `way`: from and to.
+    #[allow(clippy::too_many_arguments)]
+    fn call_on_use(
+        &self,
+        entry: &crate::actions::ActionEntry,
+        player: CreatureId,
+        item: ItemId,
+        ids: (ItemTypeId, u16, u16),
+        way: (Position, Position),
+        target_item: Option<ItemId>,
+        target_creature: Option<CreatureId>,
+        is_hotkey: bool,
+    ) -> bool {
+        let (from, to) = way;
+        match self.runtime.call_action_on_use(
+            &entry.on_use,
+            player.data().as_ffi(),
+            item.data().as_ffi(),
+            (from.x, from.y, from.z),
+            target_item.map(|i| i.data().as_ffi()),
+            target_creature.map(|c| c.data().as_ffi()),
+            (to.x, to.y, to.z),
+            is_hotkey,
+        ) {
+            Ok(handled) => handled,
+            Err(e) => {
+                tracing::error!(
+                    ?player,
+                    item_type = %ids.0,
+                    action_id = ids.1,
+                    "Lua action onUse failed: {e}"
+                );
+                false
+            }
+        }
+    }
+
     pub fn new(runtime: LuaRuntime, move_events: MoveEventsRegistry) -> Self {
         Self {
             runtime,
@@ -271,6 +308,12 @@ impl LuaEventDispatcher {
     }
 }
 impl EventDispatcher for LuaEventDispatcher {
+    fn exec_chunk(&self, name: &str, chunk: &str) -> Result<(), String> {
+        self.runtime
+            .exec_chunk(name, chunk)
+            .map_err(|e| e.to_string())
+    }
+
     fn on_player_equip_check(
         &self,
         player: CreatureId,
@@ -507,6 +550,7 @@ impl EventDispatcher for LuaEventDispatcher {
     ) {
         let args = DeathEventArgs {
             corpse: death.corpse.map(|c| c.data().as_ffi()),
+            most_damage_killer: death.most_damage_killer.map(|c| c.data().as_ffi()),
             last_hit_unjustified: death.unjustified.last_hit,
             most_damage_unjustified: death.unjustified.most_damage,
         };
@@ -606,6 +650,30 @@ impl EventDispatcher for LuaEventDispatcher {
         }
     }
 
+    fn dispatch_on_cast_spell_at(
+        &self,
+        spell_words: &str,
+        creature: CreatureId,
+        target: CreatureId,
+    ) -> bool {
+        match self.runtime.call_on_cast_spell_keyed(
+            &spell_words.to_lowercase(),
+            creature.data().as_ffi(),
+            Some(target.data().as_ffi()),
+            None,
+        ) {
+            Ok(success) => success,
+            Err(e) => {
+                tracing::error!(
+                    ?creature,
+                    spell_words,
+                    "Lua onCastSpell (target) callback failed: {e}"
+                );
+                false
+            }
+        }
+    }
+
     fn dispatch_on_cast_rune(
         &self,
         rune_id: u16,
@@ -644,30 +712,20 @@ impl EventDispatcher for LuaEventDispatcher {
         to: Position,
         is_hotkey: bool,
     ) -> bool {
-        let Some(entry) = self.actions.get(item_type, action_id, unique_id) else {
-            return false;
-        };
-        match self.runtime.call_action_on_use(
-            &entry.on_use,
-            player.data().as_ffi(),
-            item.data().as_ffi(),
-            (from.x, from.y, from.z),
-            target_item.map(|i| i.data().as_ffi()),
-            target_creature.map(|c| c.data().as_ffi()),
-            (to.x, to.y, to.z),
-            is_hotkey,
-        ) {
-            Ok(handled) => handled,
-            Err(e) => {
-                tracing::error!(
-                    ?player,
-                    %item_type,
-                    action_id,
-                    "Lua action onUse failed: {e}"
-                );
-                false
-            }
-        }
+        self.actions
+            .get(item_type, action_id, unique_id)
+            .is_some_and(|entry| {
+                self.call_on_use(
+                    entry,
+                    player,
+                    item,
+                    (item_type, action_id, unique_id),
+                    (from, to),
+                    target_item,
+                    target_creature,
+                    is_hotkey,
+                )
+            })
     }
 
     fn has_use_action(&self, item_type: ItemTypeId, action_id: u16, unique_id: u16) -> bool {
@@ -920,80 +978,79 @@ impl EventDispatcher for LuaEventDispatcher {
     }
 
     fn has_monster_spawned_callback(&self) -> bool {
-        self.runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN)
+        self.has_callback(CallbackKind::Spawn)
     }
 
-    fn on_player_move_item(
+    fn has_callback(&self, kind: CallbackKind) -> bool {
+        self.runtime.has_event_callback(kind.id())
+    }
+
+    fn call_callback(&self, kind: CallbackKind, args: &[EventArg]) -> EventReply {
+        self.runtime.call_callback(kind, args).unwrap_or_else(|e| {
+            tracing::error!(?kind, "Lua EventCallback failed: {e}");
+            EventReply::None
+        })
+    }
+
+    fn has_creature_hook(&self, hook: CreatureHook) -> bool {
+        self.runtime.has_creature_hook(hook)
+    }
+
+    fn call_creature_hook(
         &self,
-        player: CreatureId,
-        item: ItemId,
-        count: u16,
-        from_pos: Position,
-        to_pos: Position,
-        from_cylinder: EventCylinder,
-        to_cylinder: EventCylinder,
-    ) -> Result<(), ReturnValue> {
-        let mut rv = Ok(());
-        match self.runtime.call_player_on_move_item(
-            player.data().as_ffi(),
-            item.data().as_ffi(),
-            count,
-            from_pos.x,
-            from_pos.y,
-            from_pos.z,
-            to_pos.x,
-            to_pos.y,
-            to_pos.z,
-            event_cyl_to_lua(from_cylinder),
-            event_cyl_to_lua(to_cylinder),
-        ) {
-            Ok(n) => rv = ReturnValue::from_script_int(n).into_result(),
-            Err(e) => {
-                tracing::error!(?player, ?item, "Lua EventCallback onMoveItem failed: {e}");
-            }
-        }
-
-        rv
+        hook: CreatureHook,
+        names: Option<&[String]>,
+        args: &[EventArg],
+    ) -> EventReply {
+        self.runtime
+            .call_creature_hook(hook, names, args)
+            .unwrap_or_else(|e| {
+                tracing::error!(?hook, "Lua CreatureEvent failed: {e}");
+                EventReply::None
+            })
     }
 
-    fn on_player_item_moved(
+    fn call_health_change(
         &self,
-        player: CreatureId,
-        item: ItemId,
-        count: u16,
-        from_pos: Position,
-        to_pos: Position,
-        from_cylinder: EventCylinder,
-        to_cylinder: EventCylinder,
-    ) {
-        if let Err(e) = self.runtime.call_player_on_item_moved(
-            player.data().as_ffi(),
-            item.data().as_ffi(),
-            count,
-            from_pos.x,
-            from_pos.y,
-            from_pos.z,
-            to_pos.x,
-            to_pos.y,
-            to_pos.z,
-            event_cyl_to_lua(from_cylinder),
-            event_cyl_to_lua(to_cylinder),
-        ) {
-            tracing::error!(?player, ?item, "Lua EventCallback onItemMoved failed: {e}");
+        names: &[String],
+        creature: CreatureId,
+        attacker: Option<CreatureId>,
+        damage: ScriptDamage,
+        origin: i32,
+    ) -> ScriptDamage {
+        self.runtime
+            .call_health_change(
+                names,
+                creature.data().as_ffi(),
+                attacker.map(|a| a.data().as_ffi()),
+                damage,
+                origin,
+            )
+            .unwrap_or_else(|e| {
+                tracing::error!("Lua CreatureEvent onHealthChange failed: {e}");
+                damage
+            })
+    }
+
+    fn has_timed_events(&self) -> bool {
+        self.runtime.has_timed_global_events()
+    }
+
+    fn due_timed_events(&self, now_ms: u64, local_seconds: i64) -> Vec<String> {
+        self.runtime.due_global_events(now_ms, local_seconds)
+    }
+
+    fn run_timed_event(&self, name: &str) {
+        if let Err(e) = self.runtime.fire_timed_global_event(name) {
+            tracing::error!(name, "Lua GlobalEvent failed: {e}");
         }
     }
 
-    fn on_player_report_bug(&self, player: CreatureId, message: &str, pos: Position, category: u8) {
-        if let Err(e) = self.runtime.call_player_on_report_bug(
-            player.data().as_ffi(),
-            message,
-            pos.x,
-            pos.y,
-            pos.z,
-            category,
-        ) {
-            tracing::error!(?player, "Lua EventCallback onReportBug failed: {e}");
+    fn reload_spells(&mut self) -> Option<Result<tfs_rust_lua::ReloadedSpells, String>> {
+        if self.data_dir.as_os_str().is_empty() {
+            return None;
         }
+        Some(self.runtime.reload_spell_scripts(&self.data_dir))
     }
 
     fn reload_npcs(
@@ -1016,7 +1073,9 @@ impl EventDispatcher for LuaEventDispatcher {
 
     fn reload_scripts(&mut self, reload_type: i32) {
         const ALL: i32 = 0;
+        const NPCS: i32 = crate::npc::RELOAD_TYPE_NPCS;
         const SCRIPTS: i32 = 13;
+        const SPELLS: i32 = crate::spell::reload::RELOAD_TYPE_SPELLS;
         const TALKACTIONS: i32 = 15;
         if self.data_dir.as_os_str().is_empty() {
             tracing::info!(reload_type, "Game.reload: no data dir; log-only");
@@ -1039,8 +1098,9 @@ impl EventDispatcher for LuaEventDispatcher {
         {
             tracing::warn!(error = %e, "Game.reload: scripts-interface failed");
         }
-        if reload_type != ALL && reload_type != SCRIPTS && reload_type != TALKACTIONS {
-            tracing::info!(reload_type, "Game.reload: type not implemented (ok)");
+        // NPCs and spells need the world: `lua/lend.rs`.
+        if ![ALL, NPCS, SCRIPTS, SPELLS, TALKACTIONS].contains(&reload_type) {
+            tracing::warn!(reload_type, "Game.reload: this needs a restart");
         }
     }
 
@@ -1143,21 +1203,5 @@ fn interpret_channel_speak(value: mlua::Value) -> ChannelSpeakResult {
             ChannelSpeakResult::Retype(n as u8)
         }
         _ => ChannelSpeakResult::Keep,
-    }
-}
-
-fn event_cyl_to_lua(cyl: EventCylinder) -> MoveItemCylinder {
-    match cyl {
-        EventCylinder::Tile(pos) => MoveItemCylinder::Tile {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-        },
-        EventCylinder::Container(id) => MoveItemCylinder::Container {
-            item: id.data().as_ffi(),
-        },
-        EventCylinder::Inventory(id) => MoveItemCylinder::Inventory {
-            player: id.data().as_ffi(),
-        },
     }
 }

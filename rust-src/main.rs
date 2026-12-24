@@ -1,3 +1,5 @@
+mod check;
+
 use anyhow::Context;
 
 /// Default I/O worker count. TVP uses one Asio `io_service` thread; decompile is
@@ -16,7 +18,20 @@ fn io_worker_threads() -> usize {
         .unwrap_or(DEFAULT_IO_WORKER_THREADS)
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<std::process::ExitCode> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["--check-data"] => return check::run(),
+        // A mistyped option must not start a server.
+        _ => anyhow::bail!(
+            "unknown option: {}\n\
+             tfs-rust               start the server\n\
+             tfs-rust --check-data  read the config and all content, report mistakes, change nothing\n\
+             Both read config.lua, or the file TFS_CONFIG names.",
+            args.join(" ")
+        ),
+    }
     // Log lines go to a queue that a writer thread drains, so a slow terminal, pipe or
     // container log driver cannot hold up the game thread. If the queue ever fills, new
     // lines are dropped rather than waited for. The guard flushes the queue on exit.
@@ -41,5 +56,6 @@ fn main() -> anyhow::Result<()> {
         .enable_all()
         .build()
         .context("io runtime")?;
-    rt.block_on(tfs_rust_core::run())
+    rt.block_on(tfs_rust_core::run())?;
+    Ok(std::process::ExitCode::SUCCESS)
 }

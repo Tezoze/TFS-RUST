@@ -257,7 +257,8 @@ impl GameWorld {
                 timer_rounds_left: None,
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
+                non_lethal: false,
+                full_player_damage: false,
             });
         }
         Self::recompute_speed_from_conditions(base);

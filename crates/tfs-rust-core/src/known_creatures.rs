@@ -244,6 +244,35 @@ impl GameWorld {
         out
     }
 
+    /// `AnnounceChangedCreature` for the clients that know `cid` but do not see it: its
+    /// next map block carries the changed data (`operate.c`, `KNOWNCREATURE_OUTDATED`).
+    pub(crate) fn mark_outdated_where_unseen(&mut self, cid: CreatureId) {
+        let Some(kind) = self.creatures.get(cid) else {
+            return;
+        };
+        let (wire_id, pos) = (creature_wire_id(cid, kind), kind.position());
+        let Some(conns) = self.sessions.conns_by_known_wire.get(&wire_id) else {
+            return;
+        };
+        let unseen: Vec<ConnId> = conns
+            .iter()
+            .copied()
+            .filter(|conn| {
+                !self.sessions.dead.contains(conn)
+                    && self
+                        .sessions
+                        .conn_to_creature
+                        .get(conn)
+                        .is_some_and(|&viewer| !self.can_see_position(viewer, pos))
+            })
+            .collect();
+        for conn in unseen {
+            if let Some(known) = self.sessions.known_creatures.get_mut(&conn) {
+                known.mark_outdated(wire_id);
+            }
+        }
+    }
+
     pub(crate) fn broadcast_to_knowers(
         &mut self,
         cid: CreatureId,
@@ -253,6 +282,7 @@ impl GameWorld {
     ) {
         // `AnnounceChangedCreature` skips connections not in game state (`operate.cc:72`),
         // so a player whose connection `Die()`d hears no more changes, his own included.
+        self.mark_outdated_where_unseen(cid);
         let conns = self.knower_conns_who_can_see(cid, pos, wire_id);
         for conn in conns {
             if self.sessions.dead.contains(&conn) {

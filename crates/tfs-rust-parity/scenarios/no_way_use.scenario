@@ -1,0 +1,12 @@
+# As no_way_move for a use packet. During a walk there are two snapbacks: `ToDoWait` drops the
+# steps, then `ToDoGo` finds no way.
+name no_way_use
+seed 5
+beats 60
+arena 8
+player p1 -1 -2
+item 2469 6 -3
+at 3 p1 path nw sw se
+at 11 p1 use 2469 6 -3
+at 40 p1 use 2469 6 -3
+wire

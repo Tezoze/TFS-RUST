@@ -1,0 +1,20 @@
+# 8.0 ice carving on 8.0 (also 8.60) (skinning.lua; TibiaWiki "Obsidian Knife" rev 128387 (2007-11): "it
+# is possible to carve Ice Sculptures when using it four times on an Ice cube successfully";
+# "Ice Mammoth" rev 319667: the first cut succeeds 30% of the time, else the cube breaks). The
+# first cube (7441) becomes "a rough shape of a head" (7442); the second cut on another cube
+# breaks it (this seed): the cube is gone.
+name sim_800_ice_carving
+version 800
+seed 4
+beats 60
+arena 3
+player p1 0 0
+equip p1 left 5908
+item 7441 1 0
+item 7441 -1 0
+at 2 p1 usewith 5908 left 7441 1 0
+at 30 p1 usewith 5908 left 7441 -1 0
+expect 4 tile 1 0 has 7442
+expect 4 tile 1 0 has 7441 0
+expect 32 tile -1 0 has 7441 0
+expect 32 tile -1 0 has 7442 0

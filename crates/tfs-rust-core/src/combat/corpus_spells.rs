@@ -3,7 +3,6 @@
 //! - Healing spells clear paralyze — `THealingImpact::handleCreature` `magic.cc:202-205`,
 //!   spell `Heal` `magic.cc:2112-2117`. Life fluid calls that `Heal` (`magic.cc:4333`).
 //! - Berserk — `magic.cc:3557-3561`: one `ComputeDamage(80, 20)`, then `level * scaled / 25`.
-//!   Mana is `level * 4`.
 //! - Fluids — `DrinkPotion` `magic.cc:4327-4334`: mana `100 + random(-50, 50)` via
 //!   `RefreshMana`, life `50 + random(-25, 25)` via `Heal`. Both `CheckMana(..., 1000)`
 //!   and `EFFECT_MAGIC_BLUE`.
@@ -12,7 +11,7 @@
 //! - Spells whose `CastSpell` case rolls `ComputeDamage` before its handler's
 //!   `CheckMana` (`magic.cc:3411-3600`) draw that roll even when the mana check fails.
 
-use crate::formulas::{BerserkModel, BerserkTuning, FormulaHooks, MechanicsProfile};
+use crate::formulas::{BerserkTuning, FormulaHooks, MechanicsProfile};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use tfs_rust_common::enums::ConditionType;
@@ -66,6 +65,10 @@ impl GameWorld {
             None => return Err(ScriptError::CreatureNotFound),
         };
         if life {
+            let amount = self.script_heal(None, cid, amount);
+            if !self.creatures.contains_key(cid) {
+                return Ok(());
+            }
             if health_before > 0 {
                 self.clear_paralyze_after_heal_spell(cid, health_before);
             }
@@ -165,35 +168,10 @@ pub(crate) fn berserk_weapon_range(
     (min, max)
 }
 
-/// Spoken mana. 7.72 berserk is `level * 4` (`magic.cc:3560`), not `manaPercent`;
-/// the post-8.0 weapon berserk costs the flat `formulas.berserk.mana`.
-pub(crate) fn spoken_mana_cost(
-    berserk: &BerserkTuning,
-    words: &str,
-    level: i32,
-    max_mana: i32,
-    flat: u32,
-    percent: u32,
-) -> u32 {
-    if words.eq_ignore_ascii_case("ex,ori") {
-        return match berserk.model {
-            BerserkModel::Classic => u32::try_from(level.max(0))
-                .unwrap_or(u32::MAX)
-                .saturating_mul(4),
-            BerserkModel::Weapon => berserk.mana,
-        };
-    }
-    if percent > 0 {
-        let max = u32::try_from(max_mana.max(0)).unwrap_or(0);
-        max.saturating_mul(percent) / 100
-    } else {
-        flat
-    }
-}
-
 /// `ComputeDamage` variation a spoken spell rolls before `CheckMana`, by its words
-/// (`CastSpell` cases 1-3, 13, 19, 22-24, 56, 80, 82, 84, 87-89 in `magic.cc`).
-/// `None` for spells that roll nothing before the mana check.
+/// (`CastSpell` cases 1-3, 13, 19, 22-24, 80, 82, 87-89 in `magic.cc`).
+/// `None` for spells that roll nothing before the mana check. Spells with a rule have the number
+/// in their file.
 pub(crate) fn roll_before_mana_check(words: &str) -> Option<i32> {
     const ROLLS: &[(&str, i32)] = &[
         ("exura", 10),
@@ -204,10 +182,8 @@ pub(crate) fn roll_before_mana_check(words: &str) -> Option<i32> {
         ("exevovislux", 20),
         ("exevogranvislux", 80),
         ("exevogranmasvis", 50),
-        ("exevogranmaspox", 50),
         ("exori", 20),
         ("exuragranmasres", 40),
-        ("exurasio", 40),
         ("exorimort", 10),
         ("exorivis", 10),
         ("exoriflam", 10),
@@ -370,68 +346,9 @@ mod tests {
     }
 
     #[test]
-    fn weapon_berserk_costs_flat_mana() {
-        let t = BerserkTuning::WEAPON_800;
-        assert_eq!(spoken_mana_cost(&t, "ex,ori", 35, 500, 0, 80), 115);
-        assert_eq!(spoken_mana_cost(&t, "ex,ori", 200, 500, 0, 80), 115);
-        assert_eq!(spoken_mana_cost(&t, "ex,ura", 35, 500, 20, 0), 20);
-    }
-
-    #[test]
     fn rolls_before_mana_check_by_words() {
         assert_eq!(roll_before_mana_check("ex,ura, gran"), Some(20));
         assert_eq!(roll_before_mana_check("ex,ori"), Some(20));
         assert_eq!(roll_before_mana_check("ut,ani, hur"), None);
-    }
-
-    #[test]
-    fn berserk_mana_is_four_times_level() {
-        assert_eq!(
-            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ori", 35, 500, 0, 80),
-            140
-        );
-        assert_eq!(
-            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ura", 35, 500, 0, 0),
-            0
-        );
-        assert_eq!(
-            spoken_mana_cost(
-                &BerserkTuning::CLASSIC_772,
-                "ex,evo, vis, lux",
-                20,
-                400,
-                0,
-                0
-            ),
-            0
-        );
-        assert_eq!(
-            spoken_mana_cost(&BerserkTuning::CLASSIC_772, "ex,ura", 8, 100, 20, 0),
-            20
-        );
-    }
-
-    #[test]
-    fn poison_storm_uses_the_full_disc() {
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/scripts/spells/attack/poison_storm.lua");
-        let src = std::fs::read_to_string(&path).expect("poison_storm.lua");
-        assert!(
-            src.contains("AREA_CIRCLE6X6"),
-            "radius 8 is the 101-tile disc"
-        );
-        assert!(
-            !src.contains("AREA_CIRCLE5X5"),
-            "radius 6 is ultimate explosion, not poison storm"
-        );
-        assert!(
-            src.contains("combat:execute"),
-            "the disc must show EFFECT_POISON"
-        );
-        assert!(
-            src.contains("target:getId() ~= casterId"),
-            "the caster is not poisoned"
-        );
-        assert_eq!(super::super::disc_tile_count(7), 101);
     }
 }

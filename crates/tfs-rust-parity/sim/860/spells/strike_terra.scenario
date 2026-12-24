@@ -1,0 +1,23 @@
+# 8.1 Terra Strike (exori tera, TibiaWiki "Terra Strike" rev 277954): level 13, 20 mana,
+# sorcerers and druids. Earth damage floor(level/5) + ml*1.403 + 8 to + ml*2.203 + 13
+# ("Formulae" rev 322095): level 20, magic level 15 gives 33 to 50 on the 7.72 yeti.
+name sim_860_strike_terra
+version 860
+seed 12
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 20
+hp p1 2000 2000
+mana p1 300 300
+skill p1 magic 15
+learn p1 exori tera
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori tera
+expect 2 p1 mana delta = -20
+expect 2 m1 hp delta <= -33
+expect 2 m1 hp delta >= -50
+expect 2 p1 got 0x83

@@ -1,0 +1,37 @@
+# 8.4 knight stances (buff_spells from 840; spell/buff_840.rs): Blood Rage (utito tempo,
+# TibiaWiki rev 263001): level 60, 290 mana, the melee skill of the weapon in hand +35 % for
+# 10 s. Protector (utamo tempo, rev 264550): level 55, 200 mana, shielding to 220 % for 10 s,
+# no spells meanwhile ("Sorry, not possible.", no mana). The two "can't be used at the same
+# time": Protector replaces Blood Rage. Support spells are group 2 (1 s exhaust).
+name sim_860_blood_rage_protector
+version 860
+seed 37
+beats 280
+arena 5
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+mana p1 1000 1000
+skill p1 sword 60
+skill p1 shielding 50
+learn p1 utito tempo
+learn p1 utamo tempo
+learn p1 exura
+equip p1 right 3264
+at 2 p1 say utito tempo
+at 30 p1 say utamo tempo
+at 60 p1 say exura
+expect 2 p1 mana delta = -290
+expect 2 p1 shownsword = 81
+expect 2 p1 shownshielding = 50
+expect 2 p1 got 0xa2
+expect 30 p1 mana delta = -200
+expect 30 p1 shownsword = 60
+expect 30 p1 shownshielding = 110
+expect 60 p1 mana delta = 0
+expect 60 p1 hears Sorry, not possible.
+# Protector cast at beat 30 runs out 10 s (200 beats) later, counted in whole rounds of the
+# server second, so it is gone by beat 235.
+expect 215 p1 shownshielding = 110
+expect 235 p1 shownshielding = 50

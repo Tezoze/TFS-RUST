@@ -1,0 +1,19 @@
+# 8.0 has no element modifiers (monster_element_modifiers is from 8.1) and keeps the 7.72 black
+# knight, which is immune to energy: a wand of vortex does nothing to it. On 8.60 it takes 20%
+# (sim/860/monsters/element_energy_black_knight.scenario).
+name sim_800_element_energy_black_knight
+version 800
+seed 17
+beats 300
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+hp p1 3000 3000
+mana p1 500 500
+equip p1 right 3074
+monster m1 black_knight 2 0
+at 2 p1 attack m1
+expect 0 m1 maxhp = 1800
+expect 300 m1 hp = 1800
+expect 2..300 p1 mana delta < 0

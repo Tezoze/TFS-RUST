@@ -7,7 +7,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::combat_scripts::collect_lua_files;
 use crate::runtime::{LuaError, LuaRuntime, PendingTalkAction};
 
 /// Talkaction definition loaded from Lua scripts.
@@ -101,10 +100,7 @@ pub fn load_all_talkaction_scripts(
         tracing::warn!("Failed to load spells/areas.lua before talkactions: {e}");
     }
 
-    let mut files = Vec::new();
-    collect_lua_files(&dir, &mut files);
-    files.sort();
-    for path in files {
+    for path in runtime.lua_files_in(&dir, true) {
         let path_string = path.display().to_string();
         if let Err(e) = runtime.load_talkaction_script(&path_string) {
             tracing::warn!("Failed to load talkaction script {}: {e}", path.display());

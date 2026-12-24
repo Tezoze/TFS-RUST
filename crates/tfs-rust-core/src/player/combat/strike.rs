@@ -14,6 +14,7 @@
 //! (`tfs-code-hygiene.md`). Era knobs flow through `MechanicsProfile`/`FormulaHooks`;
 //! per-vocation `formula.melee_damage` from the cached `VocationProfile` snapshot.
 
+use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::CombatType;
 
 use crate::combat::math::player_weapon_damage;
@@ -76,7 +77,14 @@ impl GameWorld {
         }
 
         // `ProbeValue(..., Increase)` — Increase(1) **before** Get() (`crskill.cc:535-544`).
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = if learning_active {
+            self.natural_skill_tries(cid, atk_skill_nr)
+        } else {
+            0
+        };
+        if !self.fight_goes_on(cid, target_id) {
+            return;
+        }
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
         let attack_roll = {
@@ -156,6 +164,7 @@ impl GameWorld {
                 secondary: (CombatType::Physical, 0),
             },
             &CombatParams {
+                origin: crate::combat::HitOrigin::Melee,
                 armor: Some(defense_snap.armor),
                 ..CombatParams::default()
             },
@@ -164,7 +173,39 @@ impl GameWorld {
         // Damage`), including mana-shield absorb and the remaining-HP clamp (`crmain.cc:690-693`).
         // Use it for `ActivateLearning` and damage text instead of the HP delta (which is 0 when
         // mana absorbs everything).
-        let damage_done = damage_scalar;
+        let mut damage_done = damage_scalar;
+        // 8.1 elemental weapon (TFS 8.60 `WeaponMelee`): a second hit of the weapon's element,
+        // rolled with the same melee formula on the element attack value. Shield and armor do
+        // not block it; absorbs and immunities do. It lands even when the physical part was
+        // blocked.
+        if let Some((element, element_attack)) = self.player_weapon_element(cid)
+            && !self.creature_is_dead(target_id)
+            && let Some(CreatureKind::Player(p)) = self.creatures.get(cid)
+        {
+            let skill = p.skill_level_profile(atk_skill_nr, &profile);
+            let roll = player_weapon_damage(
+                &profile,
+                &self.mechanics.hooks,
+                skill,
+                element_attack,
+                mode,
+                level,
+                false,
+                &self.parity_rng,
+            );
+            let element_damage = (f64::from(roll) * melee_mult).floor() as i32;
+            if element_damage > 0 {
+                damage_done += self.combat_execute_with_stimulus(
+                    Some(cid),
+                    target_id,
+                    &CombatDamage {
+                        primary: (element, -element_damage),
+                        secondary: (element, 0),
+                    },
+                    &CombatParams::default(),
+                );
+            }
+        }
         // `combat_execute_with_stimulus` calls `mark_dead` when HP ≤ 0; the body stays
         // until ProcessCreatures. `IsDead` still fires `StopAttack` (`crcombat.cc:656`).
         let target_alive = !self.creature_is_dead(target_id);
@@ -213,7 +254,7 @@ impl GameWorld {
     /// weapons model remaining uses via `count`). No-op for standard weapons (`charges == 0`).
     /// When `count` would reach 0, remove and destroy the item (772 `WearOutTarget` transform
     /// is unavailable in the TFS data pack — Delete is the domain-shaped outcome).
-    fn player_strike_weapon_wearout(&mut self, cid: CreatureId) {
+    pub(crate) fn player_strike_weapon_wearout(&mut self, cid: CreatureId) {
         let Some(weapon_iid) = self.player_get_weapon(cid, true) else {
             return;
         };
@@ -232,15 +273,24 @@ impl GameWorld {
     }
 
     /// Shared chargeable wearout — decrement `count`, or destroy when the last charge is spent.
+    /// A charged type with a `decay_to` (only the 8.60 enchanted weapons) turns back into
+    /// that type instead: the spent gem is gone, the weapon stays (TibiaWiki "Holy Shrines"
+    /// rev 264379).
     fn player_chargeable_item_wearout(&mut self, cid: CreatureId, iid: ItemId) {
-        let has_charges = {
+        let (has_charges, worn_to) = {
             let Some(item) = self.items.get(iid) else {
                 return;
             };
             let Some(it) = self.items_db.items.get(&item.item_type) else {
                 return;
             };
-            it.charges > 0
+            (
+                it.charges > 0,
+                u16::try_from(it.decay_to)
+                    .ok()
+                    .filter(|&t| t != 0)
+                    .map(ItemTypeId),
+            )
         };
         if !has_charges {
             return;
@@ -259,7 +309,10 @@ impl GameWorld {
         let Some(slot) = slot else {
             return;
         };
-        if destroy {
+        if destroy && let Some(to) = worn_to {
+            self.transform_item(iid, to, -1).log_refused();
+            self.player_check_combat_values(cid);
+        } else if destroy {
             self.internal_remove_item_from_inventory_slot(cid, slot, iid)
                 .log_refused();
             self.items.remove(iid);
@@ -282,8 +335,15 @@ impl GameWorld {
         if !has_shield {
             return;
         }
+        let learning = self
+            .creatures
+            .player(cid)
+            .is_some_and(|p| p.base.learning_points > 0);
+        if !learning {
+            return;
+        }
         let profile = self.mechanics.profile;
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = self.natural_skill_tries(cid, crate::player::combat::SkillNr::Shielding);
         let hooks = &self.mechanics.hooks;
         let mut skill_trained = false;
         let mut levels_gained = 0u32;

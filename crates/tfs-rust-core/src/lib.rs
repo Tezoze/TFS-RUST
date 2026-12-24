@@ -18,11 +18,13 @@ mod actions;
 mod aid_move_events;
 pub mod analytics;
 mod attack_wave_queue;
+mod bank;
 mod bed;
 mod bed_use_772;
 mod blessing;
 mod carry_and_walk_772;
 pub mod chat;
+mod check_data;
 mod clear_field;
 pub mod combat;
 mod communication_log;
@@ -37,34 +39,45 @@ mod create_at_creature;
 pub mod creature;
 mod creature_collision_772;
 mod creature_move_772;
+#[cfg(test)]
+mod creature_tools_860_tests;
 pub mod cylinder;
 mod damage_notify;
 #[cfg(test)]
 mod data_pack_lua_tests;
 mod death;
 mod decay;
+#[cfg(test)]
+mod def_fields_tests;
 mod delete_at_creature;
 mod depot_append;
 mod doors;
+#[cfg(test)]
+mod edited_pack_tests;
 pub mod event_dispatcher;
 mod exhaust;
-mod fluid_use_772;
 mod food_772;
+mod foods;
 pub mod formulas;
 pub mod game_loop;
 mod game_map_helpers;
 mod game_state;
 pub mod game_world;
 pub mod guild;
+#[cfg(test)]
+mod hotkey_fluid_860_tests;
 mod hotkey_use;
 pub mod house;
 mod house_trade_check;
+#[cfg(test)]
+mod houses_860_tests;
 mod idle_stimulus;
 pub mod ids;
 pub mod inventory;
 mod io_runtime;
 pub mod item;
 mod item_collision_772;
+mod kept_push_740;
 mod known_creatures;
 pub mod login;
 mod login_burst_772;
@@ -78,6 +91,8 @@ mod map_live;
 mod map_point;
 pub mod matrix_area;
 mod monster;
+#[cfg(test)]
+mod monsters_860_tests;
 mod move_bound_772;
 mod movement_event;
 mod moveuse_damage_772;
@@ -91,6 +106,7 @@ mod npc_reload_tests;
 pub mod obs;
 mod one_account_772;
 pub mod output_queue;
+mod overspawn_740;
 mod packet_visibility_772;
 pub mod parity_trace;
 pub mod party;
@@ -98,26 +114,37 @@ pub mod pathfinding;
 pub mod persistence;
 mod player;
 mod player_reach_after_move;
+#[cfg(test)]
+mod potions_860_tests;
 mod process_skills;
+mod protection_level;
 pub mod protocol_hooks;
+mod pvp_rules;
+#[cfg(test)]
+mod quest_chest_tests;
 mod quest_log;
 pub mod raid_waves;
 pub mod receive_order;
 mod receiving;
 mod refused;
 pub mod return_value;
+mod rope_spot_740;
 mod rule_request_772;
 mod rule_violation;
 mod run_server;
 mod rune;
 pub mod scheduler;
 pub mod script_env;
+mod script_events;
 mod sector_refresh;
+mod server_status;
 pub mod sessions;
 mod shop;
 #[cfg(test)]
 mod shop_lua_tests;
 mod shop_purchase;
+#[cfg(test)]
+mod shrines_swimming_860_tests;
 mod shutdown;
 mod sim_glibc_rand;
 mod skill_timer;
@@ -129,6 +156,8 @@ mod stamina;
 mod stepping_tiles;
 mod subsystem_counters;
 pub mod talkactions;
+#[cfg(test)]
+pub(crate) mod test_pack;
 /// Unit-test `GameWorld` fixtures.
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -185,6 +214,7 @@ pub(crate) use player::ping as player_ping;
 pub(crate) use player::stats as game_world_player;
 
 pub use aid_move_events::NativeAidMoveRegistry;
+pub use check_data::check_data;
 pub use combat::{
     CombatDamage, CombatDenyReason, CombatListCredit, CombatParams, PlayerPvpSnapshot,
     apply_condition, can_player_attack_player, execute, execute_with_credit, is_in_pvp_zone,
@@ -198,7 +228,7 @@ pub use config::ConfigManager;
 pub use container::{Container, ContainerError, ContainerRegistry, ContainerType, OpenContainer};
 pub use creature::{
     ChaseMode, CombatList, CombatListEntry, CreatureBase, CreatureKind, DamageMap, LightInfo,
-    Monster, MonsterAiPhase, Npc, Outfit, Player, PlayerEconomy, PlayerInventory,
+    LightMix, Monster, MonsterAiPhase, Npc, Outfit, Player, PlayerEconomy, PlayerInventory,
     PlayerPersistBaseline, PlayerSkills, PlayerSocial,
 };
 pub use cylinder::{
@@ -206,12 +236,11 @@ pub use cylinder::{
     INDEX_WHEREEVER, VirtualCylinder,
 };
 pub use doors::load_from_data_dir as load_door_ids;
-pub use event_dispatcher::{EventCylinder, EventDispatcher, NullEventDispatcher, TalkActionResult};
+pub use event_dispatcher::{EventDispatcher, NullEventDispatcher, TalkActionResult};
 pub use formulas::{
-    ArmorReduction, ConditionTicks, DeathPenaltyModel, DestroyableStoneTuning, DistanceKeep,
-    FightModes, FishingSuccessModel, FishingTuning, FormulaHooks, LevelExpModel, Mechanics,
-    MechanicsProfile, NpcTuning, PathCostModel, PathSearchModel, SpawnNearPlayer, SpellCoeff,
-    TickSpec, WeakestTargetMetric, load_mechanics,
+    ArmorReduction, ConditionTicks, DeathPenaltyModel, DistanceKeep, FightModes, FormulaHooks,
+    LevelExpModel, Mechanics, MechanicsProfile, NpcTuning, PathCostModel, PathSearchModel,
+    SpawnNearPlayer, SpellCoeff, TickSpec, WeakestTargetMetric, load_mechanics,
 };
 pub use game_loop::{ShutdownSignal, graceful_shutdown, run_game_loop, wait_for_shutdown_signal};
 pub use game_world::GameWorld;

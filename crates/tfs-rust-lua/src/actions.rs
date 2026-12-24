@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::combat_scripts::collect_lua_files;
 use crate::runtime::{LuaError, LuaRuntime, PendingAction};
 
 /// Action definition loaded from a revscript (`Action():id(…):register()`).
@@ -34,9 +33,8 @@ impl From<PendingAction> for ActionDef {
     }
 }
 
-/// Inject `actionIds` + tool ID tables from `data/defs/tools.lua`, plus
-/// `table.contains` and `getPlayerFlagValue` from `data/global.lua` without
-/// loading `lib.lua` or `compat.lua`.
+/// Inject `actionIds` + tool ID tables from `data/defs/tools.lua` (once `data/global.lua`, hence
+/// the name), plus `getPlayerFlagValue`.
 ///
 /// `getFormattedWorldTime` is a native global (`LuaRuntime::new`).
 /// Enables tools scripts that read `actionIds.*`, `Fields`, `ropeSpots`, and [`watch.lua`].
@@ -44,7 +42,7 @@ pub fn inject_door_tables_from_global(
     runtime: &LuaRuntime,
     data_dir: &Path,
 ) -> Result<(), LuaError> {
-    let tools_path = data_dir.join("defs/tools.lua");
+    let tools_path = runtime.data_file(data_dir, "defs/tools.lua");
     let tools_src = std::fs::read_to_string(&tools_path)
         .map_err(|e| LuaError::ScriptIo(tools_path.display().to_string(), e.to_string()))?;
     let tools_val: mlua::Value = runtime
@@ -75,62 +73,134 @@ pub fn inject_door_tables_from_global(
         globals.set(key, v).map_err(LuaError::Init)?;
     }
 
-    let path = data_dir.join("global.lua");
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| LuaError::ScriptIo(path.display().to_string(), e.to_string()))?;
-    // Windows Git (`core.autocrlf=true` with `* text=auto`) checks this file
-    // out as CRLF. The closer search below is `\nend\n`, which does not match
-    // `\r\nend\r\n`, so `table.contains` never lands and boot aborts.
-    let text = normalize_lua_newlines(&text);
-
-    let contains_start = text.find("table.contains = function").ok_or_else(|| {
-        LuaError::ScriptIo(
-            path.display().to_string(),
-            "missing table.contains in global.lua".into(),
-        )
-    })?;
-    let contains_rest = &text[contains_start..];
-    let contains_end = contains_rest.find("\nend\n").ok_or_else(|| {
-        LuaError::ScriptIo(
-            path.display().to_string(),
-            "unterminated table.contains in global.lua".into(),
-        )
-    })?;
-    let contains = &contains_rest[..=contains_end + 3];
-
     let flag_helper = "function getPlayerFlagValue(cid, flag) local p = Player(cid) return p ~= nil and p:hasFlag(flag) or false end";
-
-    let chunk = format!("{contains}\n\n{flag_helper}\n");
-    runtime.exec_chunk("door_tables_from_global", &chunk)
+    runtime.exec_chunk("player_flag_helper", flag_helper)
 }
 
-/// LF-normalize Lua source so line-oriented slices match Windows checkouts.
-fn normalize_lua_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// Load `data/formulas/<clientVersion>.lua` into the **game** Lua VM so action
-/// scripts can read era knobs (`formulas.fishing`, `formulas.destroyableStone`).
+/// Load `data/formulas/<mechanicsVersion>.lua` into the **game** Lua VM so scripts can read
+/// the era's `formulas` and `rules` tables.
 ///
 /// Same source file the core `load_mechanics` parser uses (separate VM for
-/// Tier-1/Tier-2 hooks). Missing file is an error — tools scripts must not
-/// fall back to hardcoded parity numbers.
+/// Tier-1/Tier-2 hooks). Missing file is an error.
 pub fn inject_era_formulas(
     runtime: &LuaRuntime,
     data_dir: &Path,
-    client_version: u16,
+    version: u16,
 ) -> Result<(), LuaError> {
-    let path = data_dir
-        .join("formulas")
-        .join(format!("{client_version}.lua"));
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| LuaError::ScriptIo(path.display().to_string(), e.to_string()))?;
-    runtime.exec_chunk(&path.display().to_string(), &text)
+    let path = era_formulas_path(data_dir, version);
+    if let Err(e) = std::fs::metadata(&path) {
+        return Err(LuaError::ScriptIo(
+            path.display().to_string(),
+            e.to_string(),
+        ));
+    }
+    runtime.sync_instruction_budget();
+    crate::instruction_budget::with_lua_instruction_budget(&runtime.lua, || {
+        exec_era_formulas(&runtime.lua, data_dir, version)
+    })
+    .map_err(LuaError::Init)
+}
+
+fn era_formulas_path(data_dir: &Path, version: u16) -> std::path::PathBuf {
+    data_dir.join("formulas").join(format!("{version}.lua"))
+}
+
+/// Longest `formulas.base` chain [`exec_era_formulas`] follows.
+const MAX_ERA_BASE_DEPTH: u8 = 8;
+
+/// Lays a file's `formulas` and `rules` over those of its base. Tables merge key by key;
+/// lists and every other value replace the base's.
+const MERGE_ERA_TABLES: &str = r"
+local baseFormulas, baseRules = ...
+local function merge(base, over)
+  for key, value in pairs(over) do
+    local under = base[key]
+    if type(value) == 'table' and type(under) == 'table' and value[1] == nil and under[1] == nil then
+      merge(under, value)
+    else
+      base[key] = value
+    end
+  end
+  return base
+end
+if type(baseFormulas) == 'table' and type(formulas) == 'table' then
+  formulas = merge(baseFormulas, formulas)
+elseif formulas == nil then
+  formulas = baseFormulas
+end
+if type(baseRules) == 'table' and type(rules) == 'table' then
+  rules = merge(baseRules, rules)
+elseif rules == nil then
+  rules = baseRules
+end
+if type(formulas) == 'table' then
+  formulas.base = nil
+end
+";
+
+/// Run `data/formulas/<version>.lua` in `lua`, leaving its `formulas` and `rules` globals set.
+///
+/// A file whose `formulas.base` names another version builds on that file: the base runs
+/// first, then this file's tables are laid over the base's, so it only lists what it changes.
+/// Global functions follow the same order, the later file winning.
+pub fn exec_era_formulas(lua: &mlua::Lua, data_dir: &Path, version: u16) -> mlua::Result<()> {
+    exec_era_layer(lua, data_dir, version, 0)
+}
+
+/// The `formulas` and `rules` globals.
+fn era_tables(lua: &mlua::Lua) -> mlua::Result<(mlua::Value, mlua::Value)> {
+    Ok((lua.globals().get("formulas")?, lua.globals().get("rules")?))
+}
+
+fn merge_era_tables(lua: &mlua::Lua, below: (mlua::Value, mlua::Value)) -> mlua::Result<()> {
+    lua.load(MERGE_ERA_TABLES)
+        .set_name("merge era formulas")
+        .call::<()>(below)
+}
+
+fn run_era_file(lua: &mlua::Lua, path: &Path) -> mlua::Result<()> {
+    let name = path.display().to_string();
+    let text =
+        std::fs::read_to_string(path).map_err(|e| mlua::Error::runtime(format!("{name}: {e}")))?;
+    // A file may set no `rules`; do not leave another file's behind.
+    lua.globals().set("formulas", mlua::Value::Nil)?;
+    lua.globals().set("rules", mlua::Value::Nil)?;
+    lua.load(&text).set_name(name.as_str()).exec()
+}
+
+fn exec_era_layer(lua: &mlua::Lua, data_dir: &Path, version: u16, depth: u8) -> mlua::Result<()> {
+    let path = era_formulas_path(data_dir, version);
+    if depth > MAX_ERA_BASE_DEPTH {
+        let name = path.display();
+        return Err(mlua::Error::runtime(format!(
+            "{name}: formulas.base chain is too long (does a file build on itself?)"
+        )));
+    }
+    run_era_file(lua, &path)?;
+    let base = match lua.globals().get::<mlua::Value>("formulas")? {
+        mlua::Value::Table(formulas) => match formulas.get::<mlua::Value>("base")? {
+            mlua::Value::Integer(v) => u16::try_from(v).ok(),
+            mlua::Value::Number(v) if v.fract() == 0.0 && (0.0..=65535.0).contains(&v) => {
+                Some(v as u16)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(base) = base else {
+        return Ok(());
+    };
+
+    // The base goes first so this file's global functions replace the base's; then this file
+    // runs again and its tables are laid over the base's.
+    exec_era_layer(lua, data_dir, base, depth + 1)?;
+    let below = era_tables(lua)?;
+    run_era_file(lua, &path)?;
+    merge_era_tables(lua, below)
 }
 
 /// Load the data-pack lib stage into the runtime: `data/lib/core/**/*.lua`
-/// (replicating TVP's `data/global.lua` → `dofile('data/lib/lib.lua')` →
-/// `core.lua` dofile chain), then `data/scripts/lib/**/*.lua` (matching TVP's
+/// (what TVP's `data/global.lua` does through its `lib.lua` and `core.lua`), then `data/scripts/lib/**/*.lua` (matching TVP's
 /// `loadScripts("scripts/lib", true, false)`), then top-level
 /// `data/scripts/*.lua` (part of TVP's `loadScripts("scripts", false, false)`
 /// recursive scan — the per-subsystem loaders cover the subdirectories).
@@ -139,17 +209,14 @@ pub fn inject_era_formulas(
 /// (lib stage) + `script.cpp` `Scripts::loadScripts` (recursive sorted scan).
 ///
 /// No file names are hardcoded — the scan picks up whatever the data pack
-/// contains. `data/lib/compat/` and `data/lib/debugging/` are skipped (only
-/// `data/lib/core/` is scanned; minimal blast radius per
-/// `tasks/tools-actions/decisions.md` resolved decision #3). `core.lua` and
-/// `lib.lua` are skipped as `dofile` dispatchers: they double-load every core
-/// file under a recursive scan, and their CWD-relative `dofile` fails outside
-/// the repo root. (Step 11 may replace this scan with the Lua `dofile` chain.)
+/// contains. Of `data/lib/` only `core/` is scanned. A `core.lua` or `lib.lua`
+/// there (from another TFS pack) is skipped as a `dofile` dispatcher: it would
+/// load every core file twice, and its CWD-relative `dofile` fails outside the
+/// repo root.
 ///
 /// Load order is alphabetical (sorted `PathBuf`), matching TVP's `sort(v.begin(),
-/// v.end())`. No `data/lib/core/*.lua` file references another at load time
-/// (the `storages.lua`-first convention in `core.lua` is for script consumers,
-/// not core-file cross-deps), so alphabetical order is safe. The Gap 5
+/// v.end())`. No `data/lib/core/*.lua` file references another at load time,
+/// so alphabetical order is safe. The Gap 5
 /// assertion ([`assert_required_data_globals`]) is a cheap extra guard on the
 /// tools contract; the load itself is the primary defense.
 ///
@@ -170,29 +237,23 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
 
     let mut failures: Vec<(String, String)> = Vec::new();
 
-    // `data/lib/core/**/*.lua` — replicates `data/lib/lib.lua` → `core.lua`
-    // dofile chain. Recursive scan, sorted (matches TVP's `sort`).
+    // `data/lib/core/**/*.lua`. Recursive scan, sorted (matches TVP's `sort`).
     let core_dir = data_dir.join("lib/core");
     if core_dir.exists() {
-        let mut files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(&core_dir, &mut files);
+        let mut files = runtime.lua_files_in(&core_dir, true);
         files.retain(|p| !is_dofile_dispatcher(p));
-        files.sort();
         exec_lib_stage_files(runtime, &files, "lib_core", &mut failures);
     } else {
         tracing::warn!("data/lib/core not found: {}", core_dir.display());
     }
 
     // `data/scripts/lib/**/*.lua` — TVP's `loadScripts("scripts/lib", true,
-    // false)`: revscript lib files (`create_functions.lua`,
-    // `defaults_move_event.lua`, `event_callbacks.lua`,
-    // `helper_constructors.lua`, `register_monster_type.lua`). Recursive scan,
+    // false)`: revscript lib files (`defaults_move_event.lua`,
+    // `event_callbacks.lua`, `helper_constructors.lua`). Recursive scan,
     // sorted. No cross-file load-time deps.
     let scripts_lib_dir = data_dir.join("scripts/lib");
     if scripts_lib_dir.exists() {
-        let mut files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(&scripts_lib_dir, &mut files);
-        files.sort();
+        let files = runtime.lua_files_in(&scripts_lib_dir, true);
         exec_lib_stage_files(runtime, &files, "scripts_lib", &mut failures);
     } else {
         tracing::warn!("data/scripts/lib not found: {}", scripts_lib_dir.display());
@@ -206,20 +267,8 @@ pub fn load_data_lib(runtime: &LuaRuntime, data_dir: &Path) -> Result<(), LuaErr
     // helper bodies (deferred to use-time), so alphabetical order is safe.
     let scripts_dir = data_dir.join("scripts");
     if scripts_dir.exists() {
-        match std::fs::read_dir(&scripts_dir) {
-            Ok(entries) => {
-                let mut top_level: Vec<PathBuf> = entries
-                    .filter_map(std::result::Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| p.extension().is_some_and(|ext| ext == "lua"))
-                    .collect();
-                top_level.sort();
-                exec_lib_stage_files(runtime, &top_level, "data_scripts_top", &mut failures);
-            }
-            Err(e) => {
-                failures.push((scripts_dir.display().to_string(), e.to_string()));
-            }
-        }
+        let top_level = runtime.lua_files_in(&scripts_dir, false);
+        exec_lib_stage_files(runtime, &top_level, "data_scripts_top", &mut failures);
     }
 
     if failures.is_empty() {
@@ -256,8 +305,10 @@ fn exec_lib_stage_files(
             .unwrap_or(fallback_chunk_name);
         match std::fs::read_to_string(path) {
             Ok(src) => {
-                if let Err(e) = runtime.exec_chunk(name, &src) {
-                    failures.push((path.display().to_string(), e.to_string()));
+                let file = path.display().to_string();
+                // Library code: nothing a script registers here is used.
+                if let Err(e) = runtime.exec_script_file(&file, name, &src, &[]) {
+                    failures.push((file, e.to_string()));
                 }
             }
             Err(e) => {
@@ -280,12 +331,13 @@ enum GlobalKind {
 /// surfacing as a `nil` global inside a rope/shovel click hours later.
 ///
 /// See `tasks/tools-actions/gaps-load.md` Gap 5. `table.contains` is dotted — it lives
-/// on the standard `table` library, injected by `inject_door_tables_from_global`.
+/// on the standard `table` library, added by `LuaRuntime::new`.
 const REQUIRED_DATA_GLOBALS: &[(&str, GlobalKind)] = &[
     ("onUseRope", GlobalKind::Function),
     ("onUsePick", GlobalKind::Function),
     ("onUseShovel", GlobalKind::Function),
     ("onUseScythe", GlobalKind::Function),
+    ("onUseFishingRod", GlobalKind::Function),
     ("onUseMachete", GlobalKind::Function),
     ("onUseKnife", GlobalKind::Function),
     ("destroyItem", GlobalKind::Function),
@@ -293,8 +345,6 @@ const REQUIRED_DATA_GLOBALS: &[(&str, GlobalKind)] = &[
     ("table.contains", GlobalKind::Function),
     ("actionIds", GlobalKind::Table),
     ("formulas", GlobalKind::Table),
-    ("formulas.fishingSuccess", GlobalKind::Function),
-    ("formulas.destroyableStone", GlobalKind::Table),
 ];
 
 /// Assert that every global in [`REQUIRED_DATA_GLOBALS`] is present and of the
@@ -304,7 +354,7 @@ const REQUIRED_DATA_GLOBALS: &[(&str, GlobalKind)] = &[
 /// Cheap extra guard on the tools contract; Gap 5a made the load itself the
 /// primary defense (`LuaError::LibStageFailures`). Call immediately after
 /// `load_data_lib` (and `inject_door_tables_from_global`, which supplies
-/// `table.contains`) — before any action/spell script load that depends on
+/// `actionIds`) — before any action/spell script load that depends on
 /// these globals.
 pub fn assert_required_data_globals(runtime: &LuaRuntime) -> Result<(), LuaError> {
     let globals = runtime.lua.globals();
@@ -352,9 +402,8 @@ pub fn load_action_scripts(
         return Ok(Vec::new());
     }
 
-    let mut lua_files: Vec<PathBuf> = Vec::new();
-    collect_lua_files(&dir, &mut lua_files);
-    lua_files.sort();
+    let mut lua_files: Vec<PathBuf> = runtime.files_in(&dir, true);
+    lua_files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
 
     for path in &lua_files {
         let path_string = path.display().to_string();
@@ -362,7 +411,6 @@ pub fn load_action_scripts(
             tracing::warn!("Failed to load action script {path_string}: {e}");
         }
     }
-
     let pending = runtime.drain_pending_actions();
     let actions: Vec<ActionDef> = pending.into_iter().map(Into::into).collect();
     tracing::info!(

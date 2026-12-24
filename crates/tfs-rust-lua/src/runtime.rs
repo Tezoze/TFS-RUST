@@ -28,6 +28,7 @@ use crate::context::{CreatureRef, ItemRef};
 use crate::event_callback::EventCallbackRegistry;
 use crate::npc_dialogue::register_npc_dialogue;
 use crate::npc_type::register_npc_type;
+use crate::script_watch::{ScriptType, add_register};
 use crate::timer_events::{TimerEvents, execute_timer_event, register_add_event_stop_event};
 use crate::userdata::PositionRef;
 use crate::userdata::{
@@ -102,11 +103,21 @@ pub struct LuaRuntime {
     /// `EventCallback:clear()` and would wipe scripts-interface registrations.
     data_lib_loaded: Cell<bool>,
     /// `data/scripts/spells/areas.lua` already exec'd (`AREA_*` matrices).
-    spell_areas_loaded: Cell<bool>,
+    /// The names it gave, or `None` before that.
+    spell_areas_loaded: RefCell<Option<Vec<String>>>,
+    /// Version overlays (`data/versions/<v>/`) the script loaders list files through.
+    /// `None`: the data folder alone.
+    data_paths: RefCell<Option<tfs_rust_common::DataPaths>>,
+    /// The file each spell and step script came from.
+    pub(crate) script_files: RefCell<crate::script_files::ScriptFiles>,
+    /// NPC destinations of the running map, for every NPC load and `/reload npcs`.
+    npc_travel: RefCell<tfs_rust_content::npcs::TravelMoves>,
     /// Revscript `CreatureEvent` registry (name → callback). Replaced wholesale
     /// by [`LuaRuntime::install_pending_creature_events`] (reload stance a).
     pub(crate) creature_events:
         RefCell<HashMap<String, crate::creature_events::RegisteredCreatureEvent>>,
+    /// One bit per `CreatureHook` that some script has.
+    pub(crate) creature_hooks: Cell<u8>,
     /// Revscript `GlobalEvent` registry (name → callback). Replaced wholesale
     /// by [`LuaRuntime::install_pending_global_events`] (reload stance a).
     pub(crate) global_events: RefCell<HashMap<String, crate::global_events::RegisteredGlobalEvent>>,
@@ -183,6 +194,9 @@ pub struct PendingMoveEvent {
     pub callback: Option<mlua::RegistryKey>,
 }
 
+/// [`LuaRuntime::copy_globals`]: tables and what was in them.
+pub(crate) struct GlobalsCopy(Vec<(mlua::Table, mlua::Table)>);
+
 impl LuaRuntime {
     /// Create a new Lua runtime with minimal global functions registered.
     ///
@@ -196,6 +210,7 @@ impl LuaRuntime {
         // is registered here, before any data-pack load.
         let lua =
             crate::stdlib_allowlist::create_allowlisted_lua().map_err(LuaError::Registration)?;
+        crate::script_watch::install(&lua);
 
         // VM hardening pillar 4 — `set_memory_limit`
         // (tasks/tools-actions/vm-hardening.md). Applied before any data-pack allocation so a runaway script
@@ -266,6 +281,7 @@ impl LuaRuntime {
         crate::combat_enums::register_combat_enums(&lua).map_err(LuaError::Registration)?;
         register_do_challenge_creature(&lua).map_err(LuaError::Registration)?;
         register_do_target_combat(&lua).map_err(LuaError::Registration)?;
+        crate::userdata::area_combat::register(&lua).map_err(LuaError::Registration)?;
 
         // NPC-1: NpcType / NpcDialogue definition builders (no GameWorld).
         register_npc_dialogue(&lua).map_err(LuaError::Registration)?;
@@ -300,8 +316,17 @@ impl LuaRuntime {
         lua.globals().set("_pending_npcs", lua.create_table()?)?;
         lua.globals()
             .set("_pending_npc_action_callbacks", lua.create_table()?)?;
-        lua.globals()
-            .set("_pending_npc_predicate_callbacks", lua.create_table()?)?;
+        // A script in the wrong folder may register any type, so every table exists from the start.
+        for pending in [
+            "_pending_npc_predicate_callbacks",
+            "_pending_npc_lifecycle_callbacks",
+            "_pending_spells",
+            "_pending_spell_callbacks",
+            "_pending_weapons",
+            "_pending_weapon_callbacks",
+        ] {
+            lua.globals().set(pending, lua.create_table()?)?;
+        }
 
         // `addEvent` / `stopEvent` globals (C++ `luascript.cpp:1126-1130`).
         // The `TimerScheduler` thread-local is set later from `run_server.rs`;
@@ -329,11 +354,76 @@ impl LuaRuntime {
             scripts_interface,
             load_test_scripts: Cell::new(false),
             data_lib_loaded: Cell::new(false),
-            spell_areas_loaded: Cell::new(false),
+            spell_areas_loaded: RefCell::new(None),
+            data_paths: RefCell::new(None),
+            script_files: RefCell::default(),
+            npc_travel: RefCell::default(),
             creature_events: RefCell::new(HashMap::new()),
+            creature_hooks: Cell::new(0),
             global_events: RefCell::new(HashMap::new()),
             event_callbacks: RefCell::new(EventCallbackRegistry::default()),
         })
+    }
+
+    /// Load scripts through the version overlays of `paths` and set the globals for
+    /// scripts with small per-version differences: `MECHANICS_VERSION` (rules, e.g. 740) and
+    /// `CLIENT_VERSION` (packets, e.g. 772). They differ only for 7.4 rules.
+    pub fn set_data_paths(&self, paths: tfs_rust_common::DataPaths) -> Result<(), LuaError> {
+        let version = paths.version();
+        let globals = self.lua.globals();
+        globals
+            .set("CLIENT_VERSION", i64::from(version.client().raw()))
+            .map_err(LuaError::Init)?;
+        globals
+            .set("MECHANICS_VERSION", i64::from(version.raw()))
+            .map_err(LuaError::Init)?;
+        *self.data_paths.borrow_mut() = Some(paths);
+        Ok(())
+    }
+
+    /// Send NPC travellers to the spots of this map (`{map}-travel.ron`). Set it before
+    /// [`Self::load_npc_definitions`].
+    pub fn set_npc_travel(&self, moves: tfs_rust_content::npcs::TravelMoves) {
+        *self.npc_travel.borrow_mut() = moves;
+    }
+
+    /// The file each spell and step script came from, for the native compile passes.
+    pub fn script_files(&self) -> crate::script_files::ScriptFiles {
+        self.script_files.borrow().clone()
+    }
+
+    pub(crate) fn npc_travel(&self) -> tfs_rust_content::npcs::TravelMoves {
+        self.npc_travel.borrow().clone()
+    }
+
+    /// Files under `dir`. When `dir` is inside the data folder set by
+    /// [`Self::set_data_paths`], the version overlays are merged in (a staging copy
+    /// elsewhere gets none). Sorted by the path relative to `dir`.
+    pub fn files_in(&self, dir: &std::path::Path, recursive: bool) -> Vec<std::path::PathBuf> {
+        let paths = self.data_paths.borrow();
+        if let Some(p) = paths.as_ref()
+            && let Ok(rel) = dir.strip_prefix(p.root())
+        {
+            return p.files(rel, recursive);
+        }
+        tfs_rust_common::DataPaths::base(dir, tfs_rust_common::ProtocolVersion::V772)
+            .files("", recursive)
+    }
+
+    /// The `.lua` files among [`Self::files_in`].
+    pub(crate) fn lua_files_in(&self, dir: &Path, recursive: bool) -> Vec<std::path::PathBuf> {
+        let mut files = self.files_in(dir, recursive);
+        files.retain(|p| p.extension().is_some_and(|ext| ext == "lua"));
+        files
+    }
+
+    /// The most specific copy of `data_dir/rel`, through the overlays when `data_dir` is the
+    /// data folder given to [`Self::set_data_paths`].
+    pub(crate) fn data_file(&self, data_dir: &Path, rel: &str) -> std::path::PathBuf {
+        match self.data_paths.borrow().as_ref() {
+            Some(p) if p.root() == data_dir => p.file(rel),
+            _ => data_dir.join(rel),
+        }
     }
 
     /// Allow the load-test scripts on the next scripts-interface load (`loadTestScripts`).
@@ -385,18 +475,96 @@ impl LuaRuntime {
     /// with the spell lib; we share it so talkaction boot does not depend on
     /// spell-scan order.
     pub fn load_spell_areas(&self, data_dir: &Path) -> Result<(), String> {
-        if self.spell_areas_loaded.get() {
+        if self.spell_areas_loaded.borrow().is_some() {
             return Ok(());
         }
-        let areas_path = data_dir.join("scripts/spells/areas.lua");
+        let globals = self.lua.globals();
+        let before = self.copy_table(&globals).map_err(|e| e.to_string())?;
+        let areas_path = self.data_file(data_dir, "scripts/spells/areas.lua");
         if areas_path.exists() {
             let path_str = areas_path.display().to_string();
             let src = std::fs::read_to_string(&areas_path).map_err(|e| e.to_string())?;
             self.exec_chunk(&path_str, &src)
                 .map_err(|e| e.to_string())?;
         }
-        self.spell_areas_loaded.set(true);
+        let mut names = Vec::new();
+        for pair in globals.pairs::<mlua::Value, mlua::Value>() {
+            let (key, value) = pair.map_err(|e| e.to_string())?;
+            let old: mlua::Value = before.raw_get(&key).map_err(|e| e.to_string())?;
+            if let mlua::Value::String(name) = &key
+                && value != old
+            {
+                names.push(name.to_string_lossy());
+            }
+        }
+        self.spell_areas_loaded.replace(Some(names));
         Ok(())
+    }
+
+    /// Take the areas out, as before the first [`Self::load_spell_areas`], which then reads the
+    /// file again. Returns what [`Self::restore_spell_areas`] needs.
+    pub(crate) fn forget_spell_areas(&self) -> mlua::Result<Option<Vec<String>>> {
+        let names = self.spell_areas_loaded.take();
+        for name in names.iter().flatten() {
+            self.lua
+                .globals()
+                .raw_set(name.as_str(), mlua::Value::Nil)?;
+        }
+        Ok(names)
+    }
+
+    /// The areas themselves come back with [`Self::restore_globals`].
+    pub(crate) fn restore_spell_areas(&self, names: Option<Vec<String>>) {
+        self.spell_areas_loaded.replace(names);
+    }
+
+    /// The data folder with its version overlays.
+    pub(crate) fn paths_for(&self, data_dir: &Path) -> tfs_rust_common::DataPaths {
+        match self.data_paths.borrow().as_ref() {
+            Some(paths) if paths.root() == data_dir => paths.clone(),
+            _ => tfs_rust_common::DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772),
+        }
+    }
+
+    /// Every global and, for a global table such as `Player`, every entry in it.
+    pub(crate) fn copy_globals(&self) -> mlua::Result<GlobalsCopy> {
+        let globals = self.lua.globals();
+        let mut tables = Vec::new();
+        for pair in globals.pairs::<mlua::Value, mlua::Value>() {
+            if let (_, mlua::Value::Table(table)) = pair?
+                && table != globals
+            {
+                tables.push((table.clone(), self.copy_table(&table)?));
+            }
+        }
+        tables.push((globals.clone(), self.copy_table(&globals)?));
+        Ok(GlobalsCopy(tables))
+    }
+
+    /// Undo what scripts did to the globals since [`Self::copy_globals`].
+    pub(crate) fn restore_globals(&self, copy: &GlobalsCopy) -> mlua::Result<()> {
+        for (table, before) in &copy.0 {
+            for pair in self.copy_table(table)?.pairs::<mlua::Value, mlua::Value>() {
+                let (key, _) = pair?;
+                if before.raw_get::<mlua::Value>(&key)?.is_nil() {
+                    table.raw_set(key, mlua::Value::Nil)?;
+                }
+            }
+            for pair in before.pairs::<mlua::Value, mlua::Value>() {
+                let (key, value) = pair?;
+                table.raw_set(key, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn copy_table(&self, table: &mlua::Table) -> mlua::Result<mlua::Table> {
+        let copy = self.lua.create_table()?;
+        for pair in table.pairs::<mlua::Value, mlua::Value>() {
+            let (key, value) = pair?;
+            copy.raw_set(key, value)?;
+        }
+        Ok(copy)
     }
 
     /// Set the Lua VM memory limit (in bytes). Returns the previous limit.
@@ -484,7 +652,7 @@ impl LuaRuntime {
             .set("_pending_channels", self.lua.create_table()?)?;
 
         // Execute the script
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::Channel])?;
 
         // Drain pending channels into our buffer
         let pending: mlua::Table = self.lua.globals().get("_pending_channels")?;
@@ -560,7 +728,7 @@ impl LuaRuntime {
             .set("_pending_talkactions", self.lua.create_table()?)?;
 
         // Execute the script
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::TalkAction])?;
 
         // Drain pending talkactions into our buffer
         let pending: mlua::Table = self.lua.globals().get("_pending_talkactions")?;
@@ -613,7 +781,7 @@ impl LuaRuntime {
             .globals()
             .set("_pending_actions", self.lua.create_table()?)?;
 
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::Action])?;
 
         let pending: mlua::Table = self.lua.globals().get("_pending_actions")?;
         for i in 1..=pending.len()? {
@@ -683,7 +851,7 @@ impl LuaRuntime {
             .globals()
             .set("_pending_move_events", self.lua.create_table()?)?;
 
-        self.exec_chunk(path, &chunk)?;
+        self.exec_script_file(path, path, &chunk, &[ScriptType::MoveEvent])?;
 
         let pending: mlua::Table = self.lua.globals().get("_pending_move_events")?;
         for i in 1..=pending.len()? {
@@ -1229,6 +1397,23 @@ impl LuaRuntime {
         self.weapon_callbacks.insert(item_id, key);
     }
 
+    pub(crate) fn forget_weapon_callback(&mut self, item_id: u16) {
+        self.weapon_callbacks.remove(&item_id);
+    }
+
+    pub(crate) fn forget_spell_callback(&mut self, words: &str) {
+        self.spell_callbacks.remove(&words.to_lowercase());
+    }
+
+    /// Take every `onCastSpell` out, to load the spells again.
+    pub(crate) fn take_spell_callbacks(&mut self) -> HashMap<String, RegistryKey> {
+        std::mem::take(&mut self.spell_callbacks)
+    }
+
+    pub(crate) fn restore_spell_callbacks(&mut self, callbacks: HashMap<String, RegistryKey>) {
+        self.spell_callbacks = callbacks;
+    }
+
     /// Whether an `onUseWeapon` script is registered for this item.
     pub fn has_weapon_callback(&self, item_id: u16) -> bool {
         self.weapon_callbacks.contains_key(&item_id)
@@ -1508,15 +1693,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         )?;
         // `channel:register()` — push the channel table into the loader's pending buffer;
         // `load_channel_script` drains it and reads id/name/_public + hook fields.
-        ch.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_channels")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ch, ScriptType::Channel, "_pending_channels")?;
         Ok(ch)
     })?;
     crate::class_registry::register_class(lua, "Channel", Some(channel_constructor))?;
@@ -1544,11 +1721,8 @@ pub(crate) fn register_event_script_bootstrap_with(
     // C++ reference: `luascript.cpp` `luaItemTypeCreate` — `items.h`.
     register_item_type_constructor(lua)?;
 
-    // `string.splitTrimmed(sep)` and `string.trim()` — TFS Lua extensions
-    // normally defined in `data/global.lua`. Defined here in the bootstrap so
-    // talkaction scripts can use them without loading `global.lua` (which has
-    // `dofile`/`os.time` dependencies not yet wired).
-    // C++ reference: `data/global.lua:111-129` (TFS data pack).
+    // `string.split`, `string.splitTrimmed`, `string.trim` and `table.contains`: the helpers TFS
+    // packs define in their `data/global.lua`.
     lua.load(
         r#"
         string.trim = function(str)
@@ -1568,9 +1742,17 @@ pub(crate) fn register_event_script_bootstrap_with(
             end
             return res
         end
+        table.contains = function(array, value)
+            for _, targetColumn in pairs(array) do
+                if targetColumn == value then
+                    return true
+                end
+            end
+            return false
+        end
         "#,
     )
-    .set_name("string_extensions")
+    .set_name("string_and_table_extensions")
     .exec()?;
 
     // `TalkAction(words)` — self-registering talkaction constructor (CH-6).
@@ -1621,15 +1803,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         // `talkaction:register()` — push the talkaction table into the loader's
         // pending buffer; `load_talkaction_script` drains it and reads
         // words/_separator + onSay.
-        ta.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_talkactions")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ta, ScriptType::TalkAction, "_pending_talkactions")?;
         Ok(ta)
     })?;
     crate::class_registry::register_class(lua, "TalkAction", Some(talkaction_constructor))?;
@@ -1705,15 +1879,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(true)
             })?,
         )?;
-        action.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_actions")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &action, ScriptType::Action, "_pending_actions")?;
         Ok(action)
     })?;
     crate::class_registry::register_class(lua, "Action", Some(action_constructor))?;
@@ -1823,15 +1989,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        me.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_move_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &me, ScriptType::MoveEvent, "_pending_move_events")?;
         Ok(me)
     })?;
     crate::class_registry::register_class(lua, "MoveEvent", Some(moveevent_constructor))?;
@@ -1853,14 +2011,11 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        ev.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_creature_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
+        add_register(
+            lua,
+            &ev,
+            ScriptType::CreatureEvent,
+            "_pending_creature_events",
         )?;
         Ok(ev)
     })?;
@@ -1896,15 +2051,7 @@ pub(crate) fn register_event_script_bootstrap_with(
                 Ok(this)
             })?,
         )?;
-        ev.set(
-            "register",
-            lua.create_function(|lua, this: mlua::Table| {
-                let pending: mlua::Table = lua.globals().get("_pending_global_events")?;
-                let len = pending.len()?;
-                pending.set(len + 1, this)?;
-                Ok(())
-            })?,
-        )?;
+        add_register(lua, &ev, ScriptType::GlobalEvent, "_pending_global_events")?;
         Ok(ev)
     })?;
     crate::class_registry::register_class(lua, "GlobalEvent", Some(globalevent_constructor))?;
@@ -2019,6 +2166,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         _ => Ok(mlua::Value::Nil),
     })?;
     crate::class_registry::register_class(lua, "Creature", Some(creature_ctor))?;
+    crate::monster_npc_ctors::register_monster_npc_constructors(lua)?;
 
     let globals = lua.globals();
 
@@ -2056,10 +2204,7 @@ pub(crate) fn register_event_script_bootstrap_with(
         "hasEventCallback",
         lua.create_function(|_, _: i32| Ok(false))?,
     )?;
-    globals.set(
-        "EventCallback",
-        lua.create_function(|_, _: mlua::MultiValue| Ok(false))?,
-    )?;
+    crate::script_watch::register_event_callback_stub(lua)?;
     // TFS `LuaScriptInterface::isScriptsInterface` — true only while the
     // scripts-interface pass is running. `data/scripts/lib/event_callbacks.lua`
     // gates `EventCallback:register` / `__newindex` on it; outside the pass a
@@ -2337,6 +2482,7 @@ fn register_game_api(lua: &Lua) -> Result<(), mlua::Error> {
         lua.create_function(|_, name: String| call_start_raid(name).map_err(mlua::Error::runtime))?,
     )?;
     crate::lua_game::register_game_admin_api(lua, &game)?;
+    crate::lua_game_world::register_game_world_reads(lua, &game)?;
     // `Game.createItem(itemId[, count[, position]])` — `luaGameCreateItem`
     // + `setItemMetatable` (R2: container types return Container userdata).
     game.set(
@@ -2559,11 +2705,11 @@ impl RegisterLuaFunctions for MinimalGlobalFunctions {
             lua.create_function(|_, key: mlua::Value| {
                 let name = config_key_to_lua_number(&key);
                 let Some(name) = name else {
-                    return Ok(Some(0i64));
+                    return Ok(Some(0.0));
                 };
                 Ok(Some(
-                    crate::context::current_ctx(|ctx| ctx.get_config_number(name).unwrap_or(0))
-                        .unwrap_or(0),
+                    crate::context::current_ctx(|ctx| ctx.get_config_number(name).unwrap_or(0.0))
+                        .unwrap_or(0.0),
                 ))
             })?,
         )?;
@@ -2679,6 +2825,7 @@ fn config_key_to_lua_number(key: &mlua::Value) -> Option<&'static str> {
             "rateSkill" | "RATE_SKILL" => Some("rateSkill"),
             "rateLoot" | "RATE_LOOT" => Some("rateLoot"),
             "rateMagic" | "RATE_MAGIC" => Some("rateMagic"),
+            "rateSpawn" | "RATE_SPAWN" => Some("rateSpawn"),
             "killsDayRedSkull" | "KILLS_DAY_RED_SKULL" => Some("killsDayRedSkull"),
             "killsWeekRedSkull" | "KILLS_WEEK_RED_SKULL" => Some("killsWeekRedSkull"),
             "killsMonthRedSkull" | "KILLS_MONTH_RED_SKULL" => Some("killsMonthRedSkull"),
@@ -2692,6 +2839,7 @@ fn config_key_to_lua_number(key: &mlua::Value) -> Option<&'static str> {
             4 => Some("rateSkill"),
             5 => Some("rateLoot"),
             6 => Some("rateMagic"),
+            7 => Some("rateSpawn"),
             // TVP `integer_config_t::HOUSE_PRICE`
             8 => Some("housePriceEachSQM"),
             30 => Some("killsDayRedSkull"),
@@ -2856,55 +3004,6 @@ mod tests {
         let trade = channels.iter().find(|c| c.id == 5).expect("trade");
         assert_eq!(trade.name, "Trade");
         assert!(trade.on_speak.is_some());
-    }
-
-    /// Gap 7 probe: does `data/global.lua` load via the native LuaJIT `dofile`
-    /// chain when CWD is the repo root? `global.lua` calls
-    /// `dofile('data/lib/lib.lua')` → `core.lua` → all `data/lib/core/*.lua`.
-    ///
-    /// **Current status (2026-08-10):** `dofile` and `os.time` both work (the
-    /// stale comment at line 1294 was wrong). The dofile chain resolves
-    /// correctly but fails at `data/lib/core/combat.lua:1` because `Combat` is
-    /// registered as a bare function, not a class table — `function
-    /// Combat:getPositions(...)` can't index a function value. See
-    /// `tasks/tools-actions/gap7-class-globals.md`.
-    ///
-    /// Once `Combat`/`Spell`/`Weapon`/`Condition` are converted to tables with
-    /// `__call` (TVP `registerClass` pattern), this test should pass and we can
-    /// replace `inject_door_tables_from_global` + the `data/lib/core/` recursive
-    /// scan with a single `exec_chunk("global.lua", src)` call.
-    #[test]
-    fn global_lua_loads_via_dofile_chain() {
-        let data_root = workspace_data_root();
-        let global_path = data_root.join("global.lua");
-        if !global_path.exists() {
-            eprintln!("data/global.lua not found — skipping");
-            return;
-        }
-
-        // `dofile` resolves relative to process CWD. `global.lua` calls
-        // `dofile('data/lib/lib.lua')` — needs CWD = workspace root.
-        let workspace_root = data_root.parent().expect("data/ has a parent");
-        let prev_cwd = std::env::current_dir().ok();
-        std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
-
-        let runtime = LuaRuntime::new().expect("runtime init");
-        let src = std::fs::read_to_string(&global_path).expect("read global.lua");
-        let result = runtime.exec_chunk("global.lua", &src);
-
-        // Restore CWD regardless of outcome.
-        if let Some(prev) = prev_cwd {
-            let _ = std::env::set_current_dir(prev);
-        }
-
-        match &result {
-            Ok(()) => println!("global.lua loaded via dofile chain — OK"),
-            Err(e) => println!("global.lua dofile chain failed: {e}"),
-        }
-        // Don't hard-fail yet — this is a Gap 7 probe. The error output tells
-        // us what's still missing. Once Gap 7 is fixed, flip to
-        // `assert!(result.is_ok())`.
-        let _ = result;
     }
 
     /// VM hardening pillar 4 — `set_memory_limit`

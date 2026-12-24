@@ -177,6 +177,10 @@ pub(crate) fn build_add_creature_wire(
 ) -> AddCreatureWire {
     let mut wire = build_add_creature_wire_raw(world, cid, viewer);
     wire.outfit.look_type_ex = wire_look_type_ex(world, wire.outfit.look_type_ex);
+    // 8.54: the client walks into a creature only when this byte says it may.
+    if world.creature_passable_for(viewer, cid) {
+        wire.walkthrough_blocked = 0;
+    }
     wire
 }
 
@@ -608,10 +612,18 @@ pub(crate) fn map_tile_content_into(
                         party_shield,
                     );
                     slot.outfit.look_type_ex = wire_look_type_ex(world, slot.outfit.look_type_ex);
+                    // 8.54 unpassable byte, as `build_add_creature_wire` and the direct
+                    // encoder set it.
+                    if world.creature_passable_for(ctx.self_cid, ocid) {
+                        slot.walkthrough_blocked = 0;
+                    }
                 }
                 Some(CreatureKind::Monster(m)) => {
                     let slot = out.creature_slot();
                     fill_monster_wire(slot, ocid, m, &world.mechanics);
+                    if world.creature_passable_for(ctx.self_cid, ocid) {
+                        slot.walkthrough_blocked = 0;
+                    }
                 }
                 Some(CreatureKind::Npc(n)) => {
                     let slot = out.creature_slot();

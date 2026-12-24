@@ -18,6 +18,7 @@ use super::HouseManager;
 use super::access::{GUEST_LIST, SUBOWNER_LIST};
 use super::auction::{AuctionOutcome, decide_auction};
 use super::depot_cash::{deduct_depot_records, depot_records_money};
+use super::registry::HouseRentPeriod;
 use super::rent::{RentAction, decide_rent};
 use tfs_rust_common::PlayerGuid;
 
@@ -195,7 +196,7 @@ impl GameWorld {
         self.settle_offline_auctions(now).await?;
         self.run_house_policy_scan().await;
         self.process_house_rents_online(now, period, grace);
-        self.collect_offline_rents(now, grace).await
+        self.collect_offline_rents(now, period, grace).await
     }
 
     async fn persist_houses_inner(&mut self, force_save: bool) -> Result<()> {
@@ -230,7 +231,15 @@ impl GameWorld {
         Ok(())
     }
 
-    async fn collect_offline_rents(&mut self, now: u32, grace_secs: u32) -> Result<()> {
+    async fn collect_offline_rents(
+        &mut self,
+        now: u32,
+        period: HouseRentPeriod,
+        grace_secs: u32,
+    ) -> Result<()> {
+        if period == HouseRentPeriod::Never {
+            return Ok(());
+        }
         for id in self.houses.list_ids() {
             self.collect_one_offline_rent(id, now, grace_secs).await?;
         }
@@ -592,5 +601,41 @@ mod settlement_tests {
                 .is_some_and(|c| c.items.contains(&gold))
         );
         assert_eq!(depot_letters(&mut world, cid).len(), 1);
+    }
+
+    /// `houseRentPeriod = "never"`: the start that settles the houses finds every owner
+    /// offline, and must not charge or evict them either.
+    ///
+    /// `TFS_TEST_DATABASE_URL=mysql://… cargo test -p tfs-rust-core offline_owner -- --ignored`
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "needs an empty scratch MariaDB"]
+    async fn rent_period_never_leaves_an_offline_owner_alone() {
+        let url = std::env::var("TFS_TEST_DATABASE_URL").expect("TFS_TEST_DATABASE_URL");
+        let pool = tfs_rust_db::pool::DbPool::connect(&url, &Default::default())
+            .await
+            .expect("connect");
+        let dir = tfs_rust_db::resolve_migrations_dir().expect("migrations dir");
+        tfs_rust_db::run_migrations(&pool, &dir)
+            .await
+            .expect("migrations");
+        let (mut world, _) = world_with_player(0);
+        world.save_db = pool;
+        let offline = PlayerGuid::new(9321);
+        for (period, owner) in [
+            (HouseRentPeriod::Never, Some(offline)),
+            (HouseRentPeriod::Monthly, None),
+        ] {
+            world.houses.set_owner(HOUSE, offline);
+            if let Some(rec) = world.houses.records.get_mut(&HOUSE) {
+                rec.paid_until = 1;
+                rec.warnings = 99;
+            }
+            world
+                .collect_offline_rents(NOW, period, HOUSE_GRACE_SECS)
+                .await
+                .expect("rents");
+            let now = world.houses.houses.get(&HOUSE).and_then(|a| a.owner_guid);
+            assert_eq!(now.filter(|g| g.get() != 0), owner, "{period:?}");
+        }
     }
 }

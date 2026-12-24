@@ -237,7 +237,7 @@ fn forceuse_effect_writeonce_and_bed_xml_to_itemtype() {
 fn pack_xml_wires_forceuse_effect_writeonce_and_beds() {
     use std::path::Path;
 
-    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     let ladder = db.items.get(&ItemTypeId(1948)).expect("1948");
@@ -275,7 +275,7 @@ fn pack_xml_wires_forceuse_effect_writeonce_and_beds() {
 fn pack_xml_772_objects_srv_jewelry_absorbs() {
     use std::path::Path;
 
-    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     let absorb = |id: u16, ct: CombatType| -> i16 {
@@ -782,7 +782,7 @@ fn inventory_client_ids_matches_cpp_predicate() {
 fn ground_tile_speeds_come_from_otb_without_objects_srv_overlay() {
     use std::path::Path;
 
-    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     // Canonical ids from `data/items/items.xml` (not name lookup — many grass variants).
@@ -804,7 +804,7 @@ fn ground_tile_speeds_come_from_otb_without_objects_srv_overlay() {
 fn destroyto_and_fluidsource_match_items_xml_rows() {
     use std::path::Path;
 
-    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     let statue = db.items.get(&ItemTypeId(2025)).expect("statue 2025");
@@ -836,7 +836,7 @@ fn destroyto_and_fluidsource_match_items_xml_rows() {
 fn r1_name_article_plural_weight_container_match_items_xml_rows() {
     use std::path::Path;
 
-    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+    let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
     let db = ItemDatabase::load_ron(&ron).expect("772 items.ron");
 
     let gold = db.items.get(&ItemTypeId(3031)).expect("gold coin 3031");

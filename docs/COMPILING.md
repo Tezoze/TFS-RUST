@@ -66,6 +66,25 @@ and upgraded in place.
 `schema.sql` in the repository root is the TFS baseline and is optional. If you import
 it first, the server adopts it and runs the later migrations on top.
 
+### One database per server
+
+A running server locks its database. A second one waits 15 seconds, in case the first is just
+stopping, and then ends without having changed anything. Two worlds need two databases, also
+when they run from one checkout.
+
+A database belongs to its map and rules. Started with another `mapName`, `clientVersion` or
+`mechanicsVersion`, or without items you added yourself, the server may find saved house items
+it has no place for. The next house save would delete them, so it does not start and lists the
+houses and item types instead. Nothing is written before that check, apart from migrations.
+Correct the config and start again.
+
+To lose those items on purpose, back up the database and start once with
+`TFS_ACCEPT_HOUSE_LOSS` set to the number in the message. Another number is not accepted, so a
+value left behind does not cover a later mistake. In Docker, a refused server restarts and is
+refused again until you act: see `docker compose logs tfs`.
+
+Things on characters are kept, contents of unknown bags included, with a warning in the log.
+
 ## Configure
 
 ```bash
@@ -82,8 +101,15 @@ mysqlDatabase = "forgottenserver"
 mysqlPort = 3306
 ```
 
-`clientVersion` selects the protocol: `772` (default) or `800`. Every other key is
-documented in `config.lua.dist`.
+`clientVersion` selects the protocol: `772` (in the template), `800`, `860` or `1098`.
+`mechanicsVersion` selects the rules when they differ from the client (`740` on `772`). Every key
+is documented in `config.lua.dist`.
+
+The server does not start when a key has a value it cannot use, such as an unknown `worldType` or
+`serverSaveTime`, and says which one. It warns about a key that looks misspelled and about old keys
+that do nothing. `tfs-rust --check-data` shows the same without a start.
+
+To change scripts, monsters, items and rules, edit `data/`: [OWN_CONTENT.md](OWN_CONTENT.md).
 
 Environment variables override the config file:
 
@@ -98,6 +124,7 @@ Environment variables override the config file:
 | `TFS_PUBLIC_IP`, `TFS_GAME_PORT` | Game server address sent to clients after login |
 | `TFS_SERVER_NAME`, `TFS_MOTD` | Override `serverName` and `motd` |
 | `TFS_MIGRATIONS_DIR` | Migrations directory |
+| `TFS_ACCEPT_HOUSE_LOSS` | Start although that many house items are lost ([above](#one-database-per-server)) |
 | `TFS_IO_WORKER_THREADS` | Tokio I/O workers (default 2) |
 | `RUST_LOG` | Log filter, e.g. `info,tfs_rust_core=debug` |
 
@@ -124,7 +151,7 @@ per vocation.
 ### The daily save stops the server
 
 With `serverSaveShutdown = true` (the default, like the 7.72 daily reboot) the server
-saves and exits at `serverSaveTime`. Docker Compose restarts it. When you run the binary
+saves and exits at `serverSaveTime` (`"4:30"`, `"04:30"` or `"04:30:00"`). Docker Compose restarts it. When you run the binary
 yourself, run it under something that starts it again, for example a systemd unit:
 
 ```ini
@@ -147,7 +174,8 @@ TimeoutStopSec=180
 - Give the database user a real password and keep port 3306 closed to the internet.
 - Generate your own `key.pem` if your players use a client patched with your key.
 - Set `ip` to the address clients reach, and review `rateExp`, `rateSkill`, `rateLoot`
-  and `rateMagic`: `config.lua.dist` ships them above 1, and 7.72 is 1 for all four.
+  `rateMagic` and `rateSpawn`: 7.72 is 1 for all five, and `config.lua.dist` ships
+  `rateExp` 5 and `rateMagic` 3.
 - Leave `onePlayerOnlinePerAccount = true` unless you want several characters of one
   account online together.
 - Analytics rows are deleted after `analyticsRetentionDays` and
@@ -183,7 +211,9 @@ cargo sqlx prepare --workspace -- --workspace
 | Problem | Fix |
 |---------|-----|
 | `cannot read RSA PEM` | Run from the repository root or set `TFS_RSA_PEM`. |
+| A script, monster or map does not load | `tfs-rust --check-data` reads all content without a database and prints what is wrong. |
 | `database connect` fails | Check MariaDB is running and the credentials, or set `DATABASE_URL`. |
 | LuaJIT fails to compile | Install a C compiler and `make` (MSVC tools on Windows). |
+| `config.lua: ... must be` or `is ...: write` | A key has a value the server cannot use. The message names the keys and what may stand there. |
 | Port 7171 or 7172 in use | Stop the other server: `ss -tlnp \| grep -E '7171\|7172'`. |
 | Client times out after login | Set `ip` in `config.lua` (or `TFS_PUBLIC_IP`) to an address the client can reach. Under WSL, Windows and Linux `127.0.0.1` differ. |

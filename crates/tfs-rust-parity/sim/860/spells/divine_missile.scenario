@@ -1,0 +1,23 @@
+# 8.1 Divine Missile (exori san, TibiaWiki "Divine Missile" rev 277909): paladins, level 40,
+# 20 mana, premium, range 4. Holy damage floor(level/5) + ml*1.79 + 11 to + ml*3 + 18
+# ("Formulae" rev 322095): level 40, magic level 10 gives 8 + 17.9 + 11 = 36 to 8 + 30 + 18 = 56.
+name sim_860_divine_missile
+version 860
+seed 12
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 paladin
+level p1 40
+hp p1 2000 2000
+mana p1 300 300
+skill p1 magic 10
+learn p1 exori san
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori san
+expect 2 p1 mana delta = -20
+expect 2 m1 hp delta <= -36
+expect 2 m1 hp delta >= -56
+expect 2 p1 got 0x83

@@ -6,10 +6,9 @@
 //! `MoveEvents::registerLuaEvent`, `MoveEvents::getEvent(Item*)`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use crate::combat_scripts::collect_lua_files;
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime, PendingMoveEvent};
 
 /// `MoveEvent_t` — `movement.h`.
@@ -275,7 +274,8 @@ impl MoveEventsRegistry {
     }
 }
 
-/// Load all revscript MoveEvents from `data/scripts/movements/**/*.lua`.
+/// Load all revscript MoveEvents from `data/scripts/movements/**/*.lua` and the version
+/// overlays of that folder.
 ///
 /// C++ reference: `MoveEvents::registerLuaEvent` (adapted to revscript scan).
 pub fn load_move_event_scripts(
@@ -288,19 +288,27 @@ pub fn load_move_event_scripts(
         return Ok(Vec::new());
     }
 
-    let mut lua_files: Vec<PathBuf> = Vec::new();
-    collect_lua_files(&dir, &mut lua_files);
-    lua_files.sort();
+    // Version overlays merge in (`data/versions/<v>/scripts/movements`), as for actions.
+    let lua_files = runtime.lua_files_in(&dir, true);
+    runtime.script_files.get_mut().forget_moves();
 
+    let mut defs: Vec<MoveEventDef> = Vec::new();
     for path in &lua_files {
         let path_string = path.display().to_string();
         if let Err(e) = runtime.load_move_event_script(&path_string) {
             tracing::warn!("Failed to load movement script {path_string}: {e}");
         }
+        for event in runtime.drain_pending_move_events() {
+            let def = MoveEventDef::from(event);
+            if def.callback.is_some() {
+                let files = runtime.script_files.get_mut();
+                for &action_id in &def.action_ids {
+                    files.note_move(def.kind, action_id, path);
+                }
+            }
+            defs.push(def);
+        }
     }
-
-    let pending = runtime.drain_pending_move_events();
-    let defs: Vec<MoveEventDef> = pending.into_iter().map(Into::into).collect();
     tracing::info!(
         count = defs.len(),
         files = lua_files.len(),

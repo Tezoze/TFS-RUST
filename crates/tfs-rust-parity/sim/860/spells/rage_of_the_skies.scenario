@@ -1,0 +1,21 @@
+# 8.1 Rage of the Skies (exevo gran mas vis, TibiaWiki "Rage of the Skies" rev 259626):
+# sorcerers, level 55, 650 mana; the words were Ultimate Explosion's (removed, 1200 mana in
+# 7.72). Energy damage floor(level/5) + ml*5 to + ml*12: level 60, magic level 30 gives 162
+# to 372, so the 100-hp minotaur next to the caster dies.
+name sim_860_rage_of_the_skies
+version 860
+seed 22
+beats 4
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 60
+hp p1 2000 2000
+mana p1 1500 1500
+skill p1 magic 30
+learn p1 exevo gran mas vis
+monster m1 minotaur 2 1
+at 2 p1 say exevo gran mas vis
+expect 2 p1 mana delta = -650
+expect 2 m1 dead

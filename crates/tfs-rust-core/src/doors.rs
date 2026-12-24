@@ -13,6 +13,7 @@ use mlua::{Lua, Value};
 use tfs_rust_common::Position;
 use tfs_rust_common::remere_attr;
 use tfs_rust_common::{ScriptContext, ScriptThing};
+use tfs_rust_content::known_fields::FieldCheck;
 
 use crate::creature::CreatureKind;
 use crate::event_dispatcher::TileMoveEventItem;
@@ -25,6 +26,24 @@ use tfs_rust_lua::ScriptResult;
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 const MESSAGE_STATUS_SMALL: u8 = 0x17;
 const MESSAGE_EVENT_ADVANCE: u8 = 0x13;
+
+/// Every field of `data/defs/doors.lua`.
+const FIELDS: &[&str] = &[
+    "schema",
+    "keys",
+    "open",
+    "closed",
+    "locked",
+    "openExtra",
+    "closedExtra",
+    "nameDoor",
+    "openQuest",
+    "closedQuest",
+    "openLevel",
+    "closedLevel",
+    "changeTarget",
+    "keyTarget",
+];
 
 /// Boot-time door/key sprite sets from `data/defs/doors.lua`.
 #[derive(Clone, Debug, Default)]
@@ -69,8 +88,12 @@ impl DoorIdTables {
 
 /// Load `data/defs/doors.lua`. Missing/invalid → empty sets.
 pub fn load_from_data_dir(data_dir: &Path) -> DoorIdTables {
-    let path = data_dir.join("defs/doors.lua");
-    match load_from_file(&path) {
+    load_table(&data_dir.join("defs/doors.lua"))
+}
+
+/// As [`load_from_data_dir`], from one file (a layer may replace the shipped one).
+pub fn load_table(path: &Path) -> DoorIdTables {
+    match load_from_file(path) {
         Ok(tables) => {
             tracing::info!(
                 file = %path.display(),
@@ -97,6 +120,9 @@ fn load_from_file(path: &Path) -> ScriptResult<DoorIdTables> {
     let Value::Table(root) = value else {
         return Err("doors.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", FIELDS);
+    check.warn(&path.display().to_string());
     Ok(DoorIdTables {
         keys: parse_id_set(&root, "keys")?,
         open: parse_id_set(&root, "open")?,
@@ -153,19 +179,10 @@ fn value_as_u16(v: &Value) -> Option<u16> {
 }
 
 /// Pack `doors.lua` onUse. Returns `true` when the use is consumed.
-pub fn try_use(
-    world: &mut GameWorld,
-    cid: CreatureId,
-    item_id: ItemId,
-    target_item: Option<ItemId>,
-    to: Position,
-) -> bool {
+pub fn try_use(world: &mut GameWorld, cid: CreatureId, item_id: ItemId, to: Position) -> bool {
     let Some(item_type) = world.items.get(item_id).map(|i| i.item_type) else {
         return false;
     };
-    if world.door_ids.keys.contains(&item_type.get()) {
-        return use_key(world, cid, item_id, target_item, to);
-    }
     use_door(world, cid, item_id, item_type, to)
 }
 
@@ -353,23 +370,6 @@ fn use_level_door(
         send_text(world, cid, MESSAGE_INFO_DESCR, &text);
     }
     true
-}
-
-fn use_key(
-    world: &mut GameWorld,
-    cid: CreatureId,
-    key_id: ItemId,
-    target_item: Option<ItemId>,
-    to: Position,
-) -> bool {
-    match use_key_772(world, key_id, target_item, to) {
-        None => false,
-        Some(Ok(())) => true,
-        Some(Err(rv)) => {
-            send_text(world, cid, MESSAGE_STATUS_SMALL, rv.description());
-            true
-        }
-    }
 }
 
 /// 7.72 `UseKeyDoor` (`moveuse.c:1450`, reached for every key use-with, `operate.c:1694`).
@@ -577,6 +577,80 @@ mod tests {
         assert!(tables.open_level.contains(&1647));
     }
 
+    /// Every row of the 8.60 table: a closed door blocks, what it opens to does not, and no 7.72
+    /// row is lost (the file replaces `data/defs/doors.lua`).
+    #[test]
+    fn doors_860_match_the_item_catalog() {
+        use tfs_rust_common::ProtocolVersion;
+        let data = workspace_data();
+        let base = load_from_data_dir(&data);
+        let doors = load_table(&data.join("versions/860/defs/doors.lua"));
+        let db = tfs_rust_content::items::ItemDatabase::load_version(&data, ProtocolVersion::V860)
+            .expect("items");
+        let blocks = |id: u16| {
+            assert!(db.items.contains_key(&ItemTypeId(id)), "{id} is no item");
+            db.is_unpassable(ItemTypeId(id))
+        };
+        for (all, old) in [
+            (&doors.keys, &base.keys),
+            (&doors.open, &base.open),
+            (&doors.closed, &base.closed),
+            (&doors.locked, &base.locked),
+            (&doors.open_extra, &base.open_extra),
+            (&doors.closed_extra, &base.closed_extra),
+            (&doors.open_quest, &base.open_quest),
+            (&doors.closed_quest, &base.closed_quest),
+            (&doors.open_level, &base.open_level),
+            (&doors.closed_level, &base.closed_level),
+        ] {
+            assert!(old.is_subset(all));
+        }
+        let new = |all: &HashSet<u16>, old: &HashSet<u16>| -> Vec<u16> {
+            all.difference(old).copied().collect()
+        };
+        for id in new(&doors.closed, &base.closed) {
+            let open = doors.change_target.get(&id).copied().unwrap_or(id + 1);
+            assert!(blocks(id) && !blocks(open), "{id}");
+            assert!(doors.open.contains(&open), "{id}");
+        }
+        for id in new(&doors.locked, &base.locked) {
+            let open = doors.key_target.get(&id).copied().unwrap_or(id + 2);
+            assert!(blocks(id) && doors.open.contains(&open), "{id}");
+        }
+        for (closed, old, open) in [
+            (&doors.closed_extra, &base.closed_extra, &doors.open_extra),
+            (&doors.closed_quest, &base.closed_quest, &doors.open_quest),
+            (&doors.closed_level, &base.closed_level, &doors.open_level),
+        ] {
+            for id in new(closed, old) {
+                assert!(blocks(id) && !blocks(id + 1), "{id}");
+                assert!(open.contains(&(id + 1)), "{id}");
+            }
+        }
+        for (id, to) in &doors.name_door {
+            if !base.name_door.contains_key(id) {
+                assert_eq!(doors.name_door.get(to), Some(id));
+                assert_ne!(blocks(*id), blocks(*to), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn doors_860_open_and_close_by_hand() {
+        let mut world = minimal_world();
+        world.door_ids = load_table(&workspace_data().join("versions/860/defs/doors.lua"));
+        let at = Position::new(50, 50, 7);
+        let cid = insert_player(&mut world, test_player("Door", at));
+        for (closed, open) in [(5098, 5099), (6249, 6250), (7043, 27044), (9352, 9353)] {
+            register_types(&mut world, &[closed, open]);
+            let door = world.items.insert(Item::new_single(closed));
+            for expected in [open, closed] {
+                assert!(try_use(&mut world, cid, door, at));
+                assert_eq!(world.items[door].item_type, ItemTypeId(expected));
+            }
+        }
+    }
+
     #[test]
     fn locked_door_use_is_consumed() {
         let mut world = minimal_world();
@@ -584,13 +658,7 @@ mod tests {
         world.door_ids.locked.insert(1212);
         let iid = world.items.insert(Item::new_single(1212));
         let cid = insert_player(&mut world, test_player("Lock", Position::new(50, 50, 7)));
-        assert!(try_use(
-            &mut world,
-            cid,
-            iid,
-            None,
-            Position::new(50, 50, 7)
-        ));
+        assert!(try_use(&mut world, cid, iid, Position::new(50, 50, 7)));
         assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1212));
     }
 
@@ -602,13 +670,7 @@ mod tests {
         world.door_ids.open.insert(1211);
         let iid = world.items.insert(Item::new_single(1210));
         let cid = insert_player(&mut world, test_player("Open", Position::new(50, 50, 7)));
-        assert!(try_use(
-            &mut world,
-            cid,
-            iid,
-            None,
-            Position::new(50, 50, 7)
-        ));
+        assert!(try_use(&mut world, cid, iid, Position::new(50, 50, 7)));
         assert_eq!(world.items.get(iid).unwrap().item_type, ItemTypeId(1211));
     }
 
@@ -629,14 +691,11 @@ mod tests {
             .get_or_insert_with(|| Box::new(crate::item::attributes::ItemAttributes::new()))
             .set_custom_attribute(remere_attr::KEYHOLENUMBER, CustomAttrValue::Integer(42));
         let door_id = world.items.insert(door);
-        let cid = insert_player(&mut world, test_player("Key", Position::new(50, 50, 7)));
-        assert!(try_use(
-            &mut world,
-            cid,
-            key_id,
-            Some(door_id),
-            Position::new(50, 51, 7)
-        ));
+        let to = Position::new(50, 51, 7);
+        assert_eq!(
+            use_key_772(&mut world, key_id, Some(door_id), to),
+            Some(Ok(()))
+        );
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1214)
@@ -729,13 +788,7 @@ mod tests {
         register_types(&mut world, &[5082, 1639]);
         let (door_id, cid) = name_door_in_house(&mut world, 5082, Some(1), "");
         assert!(world.house_door_can_use_or_deny(cid, door_id).is_ok());
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(10, 10, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(10, 10, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1639)
@@ -761,13 +814,7 @@ mod tests {
             crate::return_value::ReturnValue::NotPossible.description(),
             "Sorry, not possible."
         );
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(10, 10, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(10, 10, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(5082)
@@ -794,7 +841,7 @@ mod tests {
         let guest = insert_player(&mut world, test_player("Guest", door_pos));
         world.map.register_creature_at(door_pos, guest);
 
-        assert!(try_use(&mut world, cid, door_id, None, door_pos));
+        assert!(try_use(&mut world, cid, door_id, door_pos));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(2338)
@@ -831,7 +878,7 @@ mod tests {
         world.map.register_creature_at(pos, stander);
         let user = insert_player(&mut world, test_player("User", Position::new(30, 31, 7)));
 
-        assert!(try_use(&mut world, user, table, None, pos));
+        assert!(try_use(&mut world, user, table, pos));
         assert_eq!(world.items.get(table).unwrap().item_type, ItemTypeId(2336));
         assert_eq!(world.creatures.get(stander).unwrap().position(), east);
     }
@@ -900,13 +947,7 @@ mod tests {
     fn house_door_stranger_cannot_toggle() {
         let mut world = minimal_world();
         let (door_id, cid) = house_door(&mut world, Some(99), "");
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(10, 10, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(10, 10, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1210)
@@ -917,13 +958,7 @@ mod tests {
     fn house_door_owner_and_named_guest_can_toggle() {
         let mut world = minimal_world();
         let (door_id, cid) = house_door(&mut world, Some(1), "");
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(10, 10, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(10, 10, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1211)
@@ -931,13 +966,7 @@ mod tests {
 
         let mut world = minimal_world();
         let (door_id, cid) = house_door(&mut world, Some(99), "alice");
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(10, 10, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(10, 10, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1211)
@@ -999,13 +1028,7 @@ mod tests {
     fn gamemaster_below_level_is_refused_by_level_door() {
         let mut world = data_door_world();
         let (door_id, cid) = gm_before_door(&mut world, 1646, remere_attr::DOORLEVEL, 50);
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(50, 51, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(50, 51, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1646)
@@ -1022,13 +1045,7 @@ mod tests {
     fn gamemaster_without_quest_value_is_refused_by_quest_door() {
         let mut world = data_door_world();
         let (door_id, cid) = gm_before_door(&mut world, 1642, remere_attr::DOORQUESTVALUE, 1);
-        assert!(try_use(
-            &mut world,
-            cid,
-            door_id,
-            None,
-            Position::new(50, 51, 7)
-        ));
+        assert!(try_use(&mut world, cid, door_id, Position::new(50, 51, 7)));
         assert_eq!(
             world.items.get(door_id).unwrap().item_type,
             ItemTypeId(1642)

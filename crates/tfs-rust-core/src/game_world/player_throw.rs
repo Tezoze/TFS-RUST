@@ -13,11 +13,14 @@ use crate::creature::todo::{ActionObjectRef, CreatureAction};
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
+use crate::inventory::SLOTP_TWO_HAND;
 use crate::player_flags::PLAYER_FLAG_CAN_PUSH_ALL_CREATURES;
 use crate::return_value::ReturnValue;
+use crate::script_events::creature_arg;
 use crate::thing::Thing;
 use crate::tile::flags as tilestate;
 use crate::top_move_772::push_up_a_floor_blocked;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
 impl GameWorld {
     // === B.5: Player Throw (item move from client) ===
@@ -42,10 +45,8 @@ impl GameWorld {
         to_pos: Position,
         count: u8,
         now: Instant,
+        bound: Option<ItemId>,
     ) -> Result<(), ReturnValue> {
-        if from_pos == to_pos {
-            return Ok(());
-        }
         // 772 `receiving.cc:258` silently rejects `Type.isMapContainer()` (sprite 0).
         if sprite_id == 0 {
             return Ok(());
@@ -61,8 +62,10 @@ impl GameWorld {
             }
         }
 
-        // Resolve source thing
-        let Some(thing) = self.internal_get_thing_move(cid, from_pos, from_stack_pos, sprite_id)
+        // The item the packet named (`bound`), even if one like it covers it by now
+        let Some(thing) = bound
+            .map(Thing::Item)
+            .or_else(|| self.internal_get_thing_move(cid, from_pos, from_stack_pos, sprite_id))
         else {
             return Err(ReturnValue::NotPossible);
         };
@@ -81,7 +84,11 @@ impl GameWorld {
                     let Some(here) = self.creatures.get(cid).map(|k| k.position()) else {
                         return Err(ReturnValue::NotPossible);
                     };
-                    let dir = self_drag_direction(here, to_pos).ok_or(ReturnValue::NotPossible)?;
+                    let Some(dir) = self_drag_direction(here, to_pos) else {
+                        // His own square is taken, by himself: `MOVENOTPOSSIBLE`.
+                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
+                        return Ok(());
+                    };
                     if let Some(k) = self.creatures.get_mut(cid) {
                         let base = k.base_mut();
                         base.walk_queue.clear();
@@ -111,6 +118,9 @@ impl GameWorld {
                         return Ok(());
                     }
                 }
+                if from_pos == to_pos && from_pos.x == 0xFFFF {
+                    return self.move_item_into_its_own_slot(cid, from_pos.y, item_id, count);
+                }
                 self.player_move_item(
                     conn_id,
                     cid,
@@ -124,6 +134,41 @@ impl GameWorld {
                 )
             }
         }
+    }
+
+    /// `TCreature::Move` of a carried object into the slot it is in (`cract.c`): the object
+    /// there is itself. A container becomes its own destination (`CROSSREFERENCE`), a stack
+    /// merges with itself as far as it has room, and what is left finds the slot taken. Only
+    /// a two-handed object may go where it is (`CheckInventoryDestination`, `Help != Obj`):
+    /// the client sees it leave and come back.
+    fn move_item_into_its_own_slot(
+        &mut self,
+        cid: CreatureId,
+        slot: u16,
+        item_id: ItemId,
+        count: u8,
+    ) -> Result<(), ReturnValue> {
+        const FULL_STACK: u16 = 100;
+        let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
+        if self.items_db.is_container(item.item_type) {
+            return Err(ReturnValue::ThisIsImpossible);
+        }
+        let kind = self.items_db.items.get(&item.item_type);
+        let room = FULL_STACK.saturating_sub(item.count);
+        if kind.is_some_and(|t| t.stackable()) && u16::from(count).min(item.count) <= room {
+            return Ok(());
+        }
+        let two_handed = kind.is_some_and(|t| t.slot_position & SLOTP_TWO_HAND != 0);
+        if two_handed && let Ok(slot @ 1..=10) = u8::try_from(slot) {
+            self.notify_trades(item_id);
+            self.send_player_inventory_slot(cid, slot, None);
+            self.send_player_inventory_slot(cid, slot, Some(item_id));
+            // `NotifyCreature` for the old and for the new slot.
+            self.send_player_stats(cid);
+            self.send_player_stats(cid);
+            return Ok(());
+        }
+        Err(ReturnValue::NotEnoughRoom)
     }
 
     /// 772 `TCreature::Move` push-other branch (`cract.cc:489`).
@@ -199,6 +244,32 @@ impl GameWorld {
                 && self.creature_is_peaceful(moving_creature))
         {
             return Err(ReturnValue::NotMoveable);
+        }
+
+        // Asked before `check_push_destination`, which already pushes things out of a
+        // monster's way. A script may have moved anyone, so the checks above run again.
+        if self.has_callback(CallbackKind::MoveCreature) {
+            let args = [
+                creature_arg(actor),
+                creature_arg(moving_creature),
+                EventArg::Position(target_pos),
+                EventArg::Position(to_pos),
+            ];
+            let refused = self
+                .run_callback(CallbackKind::MoveCreature, &args)
+                .refuses();
+            if refused
+                || !self.creature_lives(actor)
+                || !self.creature_lives(moving_creature)
+                || self
+                    .creatures
+                    .get(moving_creature)
+                    .is_none_or(|k| k.position() != target_pos)
+                || !self.creature_is_top_move_object(actor, moving_creature, target_pos)
+                || !self.object_in_range(actor, target_pos, 1)
+            {
+                return Ok(());
+            }
         }
 
         // 772 `CheckMapDestination` creature-container arm (`operate.cc:493-532`) —
@@ -302,10 +373,11 @@ impl GameWorld {
             self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, *stack);
             self.broadcast_spectator_move(cid, *seg_from, *seg_to, snap);
         }
-        for (seg_from, _, _, _) in moves.iter().rev() {
-            self.tell_creatures_of_move(cid, *seg_from, at);
-        }
-        for (moved, npc_from, npc_to) in self.flush_step_events_after_announce(Some(cid)) {
+        // The collision scripts run before `NotifyAllCreatures` (operate.c `Move`).
+        let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
+        let told_from: Vec<Position> = moves.iter().map(|m| m.0).collect();
+        self.tell_creatures_of_step(cid, &told_from);
+        for (moved, npc_from, npc_to) in npc_stimuli {
             self.npc_dispatch_creature_move(moved, npc_from, npc_to, false);
         }
     }
@@ -415,6 +487,10 @@ impl GameWorld {
             // **772 deviation — GM bypass:** `bypass_move_possible` (from
             // `CanPushAllCreatures`) skips the entire `MovePossible` dispatch including
             // the kick loop. AVOID/PZ→non-PZ below still apply (Gate C).
+            if from == to {
+                // The creature's own square is taken, by the creature itself.
+                return Err(ReturnValue::NotEnoughRoom); // NOROOM
+            }
             if !bypass_move_possible {
                 let jump = from.z != to.z;
                 let result = match self.creatures.get(moving_creature) {
@@ -494,7 +570,7 @@ impl GameWorld {
     /// Handle the item branch of playerMoveThing.
     // C++ ref: src/game.cpp:905 Game::playerMoveItem
     #[allow(clippy::too_many_arguments)]
-    fn player_move_item(
+    pub(crate) fn player_move_item(
         &mut self,
         _conn_id: ConnId,
         cid: CreatureId,
@@ -519,13 +595,11 @@ impl GameWorld {
                 // 7.72 `Move` runs `CheckTopMoveObject` before `CheckMoveObject`
                 // (`operate.cc:1356-1361`). On a map tile an unmovable object is never the
                 // top move object unless it is the tile's first object (the ground), so the
-                // player gets NOTACCESSIBLE there (`operate.cc:296-341`).
-                let on_map_above_ground = from_pos.x != 0xFFFF
-                    && self
-                        .map
-                        .get_tile(from_pos)
-                        .is_some_and(|t| t.body().ground_item != Some(item_id));
-                return Err(if on_map_above_ground {
+                // player gets NOTACCESSIBLE there (`operate.cc:296-341`). Nor is the ground
+                // once something movable lies or stands on it.
+                let covered = from_pos.x != 0xFFFF
+                    && self.top_move_object_772(from_pos, None) != Some(Thing::Item(item_id));
+                return Err(if covered {
                     ReturnValue::NotPossible
                 } else {
                     ReturnValue::NotMoveable
@@ -533,6 +607,10 @@ impl GameWorld {
             }
         } else {
             return Err(ReturnValue::NotPossible);
+        }
+        // 7.8 loot protection (`pvp_rules.rs`).
+        if self.loot_protection_denies(cid, item_id) {
+            return Err(ReturnValue::YouAreNotTheOwner);
         }
 
         // Resolve cylinders
@@ -595,6 +673,23 @@ impl GameWorld {
             }
         }
 
+        // 8.5: only a player invited to a house may put items on its tiles (yards and
+        // balconies are protected from trash thrown in from outside); 7.72's NOTINVITED.
+        if self.mechanics.profile.house_items_need_invite
+            && let Cylinder::Tile { pos } = to_cylinder
+            && let Some(crate::tile::Tile::House(h)) = self.map.get_tile(pos)
+            && !self.creatures.player(cid).is_some_and(|p| {
+                self.houses
+                    .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
+            })
+            && !crate::player_flags::has_player_flag(
+                self.player_group_flags(cid),
+                crate::player_flags::PLAYER_FLAG_CAN_EDIT_HOUSES,
+            )
+        {
+            return Err(ReturnValue::PlayerIsNotInvited);
+        }
+
         let dest_id = match to_cylinder {
             Cylinder::Inventory { player_id, slot } => {
                 self.get_player_inventory_item(player_id, slot)
@@ -618,23 +713,42 @@ impl GameWorld {
         let result = match result {
             Ok(r) => Ok(r),
             Err(rv) => match dest_id {
-                // 7.72 `TCreature::Move`: after a merge took part of the stack, `DestObj`
-                // is `NONE` and the failure of the rest is thrown, with no swap.
+                // 7.72 `TCreature::Move`: with a stack of the same kind there, `DestObj` is
+                // `NONE` after the merge, whether it had room or not, so the failure of the
+                // rest is thrown, with no swap.
                 Some(dest_id)
                     if Self::is_inventory_move_catch(rv)
-                        && Some(dest_id) != Some(item_id)
-                        && self
-                            .items
-                            .get(item_id)
-                            .is_some_and(|i| u32::from(i.count) == source_before) =>
+                        && dest_id != item_id
+                        && !self.is_stack_of_same_kind(item_id, dest_id) =>
                 {
+                    let back_to = match from_cylinder {
+                        // The dragged object still lies in its slot, so the other one has no
+                        // room there and its refusal is the answer.
+                        Cylinder::Inventory { slot, .. } => {
+                            return Err(self.taken_slot_refusal(cid, dest_id, slot));
+                        }
+                        // `Obj.getContainer()`, never the object at the dragged one's place.
+                        Cylinder::Container { item_id, .. } => Cylinder::Container {
+                            item_id,
+                            index: crate::cylinder::INDEX_WHEREEVER,
+                        },
+                        tile @ Cylinder::Tile { .. } => tile,
+                    };
                     // 772 catch-and-swap (cract.cc:607-623): move the occupying dest item
                     // back to the source cylinder, then retry the original move while
-                    // ignoring the swapped item during CheckTopMoveObject/Merge.
+                    // ignoring the swapped item during CheckTopMoveObject/Merge. The scripts
+                    // are asked first, or a refusal would leave the held object thrown out.
+                    self.script_on_move_item(
+                        cid,
+                        item_id,
+                        u16::from(count),
+                        from_cylinder,
+                        to_cylinder,
+                    )?;
                     self.internal_move_item(
                         Some(cid),
                         to_cylinder,
-                        from_cylinder,
+                        back_to,
                         dest_id,
                         Self::MOVE_ALL,
                         CylinderFlags::NONE,
@@ -680,6 +794,38 @@ impl GameWorld {
         Ok(())
     }
 
+    /// `CheckInventoryDestination(Obj, slot)` (operate.c) for a slot another object lies in.
+    fn taken_slot_refusal(&mut self, cid: CreatureId, obj: ItemId, slot: u8) -> ReturnValue {
+        use crate::inventory::{InventorySlot, SLOTP_TWO_HAND};
+        let two_handed = self
+            .items
+            .get(obj)
+            .and_then(|i| self.items_db.items.get(&i.item_type))
+            .is_some_and(|t| t.slot_position & SLOTP_TWO_HAND != 0);
+        let hand = slot == InventorySlot::Left as u8 || slot == InventorySlot::Right as u8;
+        if hand {
+            return if two_handed {
+                ReturnValue::BothHandsNeedToBeFree
+            } else {
+                ReturnValue::NotEnoughRoom
+            };
+        }
+        let count = self.items.get(obj).map_or(1, |i| u32::from(i.count));
+        match self.player_query_add(cid, slot, obj, count, CylinderFlags::NONE) {
+            Err(rv) if rv != ReturnValue::NeedExchange => rv,
+            _ => ReturnValue::NotEnoughRoom,
+        }
+    }
+
+    /// `Obj.getFlag(CUMULATIVE) && Obj.getObjectType() == DestObj.getObjectType()`.
+    fn is_stack_of_same_kind(&self, obj: ItemId, other: ItemId) -> bool {
+        let kind = |id| self.items.get(id).map(|i| i.item_type);
+        kind(obj) == kind(other)
+            && kind(obj)
+                .and_then(|t| self.items_db.items.get(&t))
+                .is_some_and(|t| t.stackable())
+    }
+
     /// 772 `TCreature::Move` catch-and-swap result list (cract.cc:610):
     /// `NOROOM` / `HANDSNOTFREE` / `HANDBLOCKED` / `ONEWEAPONONLY`.
     fn is_inventory_move_catch(rv: ReturnValue) -> bool {
@@ -687,8 +833,6 @@ impl GameWorld {
             rv,
             ReturnValue::NotEnoughRoom
                 | ReturnValue::BothHandsNeedToBeFree
-                | ReturnValue::PutThisObjectInYourHand
-                | ReturnValue::CannotBeDressed
                 | ReturnValue::CanOnlyUseOneWeapon
                 | ReturnValue::CanOnlyUseOneShield
                 | ReturnValue::DropTwoHandedItem
@@ -2097,6 +2241,81 @@ mod push_reach_tests {
                 .open_container_entries(mover)
                 .is_empty(),
             "the pushed player's chest window closes"
+        );
+    }
+}
+
+#[cfg(test)]
+mod house_yard_tests {
+    //! 8.5: house yards are protected from items thrown in by uninvited players.
+    use super::*;
+    use crate::item::Item;
+    use crate::test_support::{
+        beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
+    };
+    use crate::tile::{HouseTile, Tile, TileBody};
+    use std::sync::Arc;
+    use tfs_rust_common::enums::ZoneType;
+    use tfs_rust_content::otb::ItemType;
+
+    const STONE: u16 = 1781;
+
+    fn throw_into_house(protected: bool) -> Result<(), ReturnValue> {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.house_items_need_invite = protected;
+        let mut db = (*world.items_db).clone();
+        db.items.insert(
+            ItemTypeId(STONE),
+            ItemType {
+                id: STONE,
+                server_id: STONE,
+                client_id: STONE,
+                flags: 1 << 6,
+                ..ItemType::default()
+            },
+        );
+        world.items_db = Arc::new(db);
+        let here = Position::new(100, 100, 7);
+        let yard = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, here, ItemTypeId(100));
+        world.map.insert_tile(
+            yard,
+            Tile::House(HouseTile {
+                inner: TileBody {
+                    ground: Some(ItemTypeId(100)),
+                    ground_item: None,
+                    stacks: None,
+                    flags: 0,
+                    zone: ZoneType::Normal,
+                },
+                house_id: 7,
+            }),
+        );
+        world.houses.ensure_houses([7]);
+        let cid = insert_player(&mut world, test_player("Thrower", here));
+        let stone = world.items.insert(Item::new_single(STONE));
+        world
+            .internal_add_item_to_tile(here, stone, CylinderFlags::NONE)
+            .expect("stone on the ground");
+        world.player_move_item(
+            ConnId(1),
+            cid,
+            here,
+            STONE,
+            1,
+            yard,
+            1,
+            stone,
+            Instant::now(),
+        )
+    }
+
+    #[test]
+    fn uninvited_player_cannot_throw_items_into_a_house_from_8_5() {
+        assert_eq!(throw_into_house(true), Err(ReturnValue::PlayerIsNotInvited));
+        assert_ne!(
+            throw_into_house(false),
+            Err(ReturnValue::PlayerIsNotInvited)
         );
     }
 }

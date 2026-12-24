@@ -1,0 +1,16 @@
+# The master sleeps after its target died. Its AttackDest still names the dead player, so the summon has
+# no target and waits (crnonpl.c TMonster::IdleStimulus).
+name summon_waits_for_gone_target
+seed 15284
+beats 89
+arena 7
+wire
+player p1 3 -1
+vocation p1 druid
+hp p1 65 734
+monster m2 ghoul 4 5
+monster m3 beholder -2 5
+monster m4 necromancer 0 3
+monster m5 orc_berserker -5 6
+item 2130 2 3
+at 36 p1 take 2130 2 3 right

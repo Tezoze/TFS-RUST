@@ -1,0 +1,31 @@
+# 8.53 Optional PvP walk-through (860: pvp_rules.optional_pvp_walk_through_ms 1000;
+# pvp_rules.rs `optional_pvp_walk_through`). tibia.com news 1107 (8.53): a step into a
+# character is refused once, a second step into the same square within one second walks
+# through; never onto a square in front of a depot locker. (`Stacking` rev 278999 says two
+# steps within 5 s; the news wins, docs/860/README.md.)
+# p1 bumps p2 and passes 6 beats (300 ms) later. p3 waits 2 s between its steps: bumped
+# both times. p5 tries the square in front of a locker (3497): bumped both times.
+name sim_860_pvp_optional_walk_through
+version 860
+world optional
+seed 62
+beats 80
+arena 6
+player p1 0 0
+player p2 1 0
+player p3 0 3
+player p4 1 3
+player p5 -3 -2
+player p6 -2 -2
+item 3497 -2 -3
+at 2 p1 go e
+at 8 p1 go e
+at 2 p3 go e
+at 42 p3 go e
+at 2 p5 go e
+at 8 p5 go e
+expect 6 p1 pos 0 0
+expect 30 p1 pos 1 0
+expect 30 p2 pos 1 0
+expect 80 p3 pos 0 3
+expect 80 p5 pos -3 -2

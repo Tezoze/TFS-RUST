@@ -216,7 +216,7 @@ pub struct TShortwayFillTile {
 impl GameWorld {
     /// Monster keep-distance from the type's XML `targetDistance` (`monsters.xml`).
     ///
-    /// Optional shard override: `distanceKeep = N` in `data/formulas/*.lua` forces a fixed band for
+    /// [`DistanceKeep::Fixed`] forces a fixed band for
     /// all types; default is [`DistanceKeep::PerType`] for both 772 and 1098.
     #[inline]
     pub(crate) fn monster_effective_target_distance(&self, per_type: i32) -> i32 {
@@ -394,11 +394,6 @@ impl GameWorld {
             let Some(target_id) = m.base.attack_target else {
                 return;
             };
-            // Fist-only Attack — `GetDistance=1` (`crcombat.cc:309-318`). Spellcasters
-            // with melee_skill=0 never DistanceAttack; ranged damage is CASTING only.
-            if m.melee_skill <= 0 {
-                return;
-            }
             (
                 target_id,
                 m.base.position,
@@ -420,10 +415,17 @@ impl GameWorld {
         // otherwise. `Distance > 8` or PZ → `StopAttack(0)` (`crcombat.cc:574-598`), no
         // 200 ms retry with a stale dest.
         let cheb = chebyshev(monster_pos, target_pos);
+        // Fist-only Attack — `GetDistance=1` (`crcombat.cc:309-318`). Spellcasters with
+        // melee_skill=0 do not hit; out of reach their swing counts like any other.
+        if melee_skill <= 0 && cheb <= 1 {
+            return;
+        }
         let object_lost = monster_pos.z != target_pos.z || cheb > 8;
         let in_pz = self.monster_tile_in_protection_zone(monster_pos)
             || self.monster_tile_in_protection_zone(target_pos);
-        if object_lost || in_pz {
+        // A player's summon, that is.
+        let protected = self.protection_level_blocks(cid, target_id);
+        if object_lost || in_pz || protected {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().attack_target = None;
             }
@@ -433,7 +435,7 @@ impl GameWorld {
         // before the range dispatch (`crcombat.cc:601-602`).
         self.player_block_logout_infight(target_id, false);
 
-        if cheb > 1 || melee_skill <= 0 {
+        if cheb > 1 {
             if let Some(k) = self.creatures.get_mut(cid) {
                 k.base_mut().delay_attack_ms(server_ms, 200);
             }
@@ -538,6 +540,7 @@ impl GameWorld {
             target_id,
             &damage,
             &CombatParams {
+                origin: crate::combat::HitOrigin::Melee,
                 armor: Some(armor_value),
                 ..CombatParams::default()
             },
@@ -816,9 +819,10 @@ impl GameWorld {
 
     /// 772 idle flee / dist-flee — `SearchFlightField` (`crnonpl.cc:2680`, `2762`).
     ///
-    /// `SearchFlightField` returns one adjacent tile (`info.cc:1030`); decompile follows with
-    /// `ToDoGo(must:true, INT_MAX)` which is a single `TDGo` for that distance.
-    /// Returns true when a single step was queued (no `TShortway`).
+    /// `SearchFlightField` returns one adjacent tile (`info.cc:1030`), and `ToDoGo(must: true,
+    /// INT_MAX)` takes the monster there: one step to a straight neighbour, the cheapest path
+    /// (`TShortway`) to a diagonal one, which mostly is two straight steps.
+    /// Returns true when steps were queued.
     pub(crate) fn monster_idle_flee_step(&mut self, cid: CreatureId) -> bool {
         let (pos, follow_id) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => {
@@ -843,14 +847,36 @@ impl GameWorld {
             return false;
         };
         let dest = pos.offset(dir);
-        if let Some(k) = self.creatures.get_mut(cid) {
+        if crate::walk::is_diagonal(dir) {
+            let exactly_there = FindPathParams {
+                min_target_dist: 0,
+                max_target_dist: 0,
+                clear_sight: false,
+                allow_diagonal: true,
+                full_path_search: true,
+                max_search_dist: 0,
+            };
+            if !self.monster_try_apply_chase_path(
+                cid,
+                dest,
+                true,
+                0,
+                &exactly_there,
+                usize::MAX,
+                true,
+            ) {
+                return false;
+            }
+        } else if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             base.walk_queue.clear();
             base.walk_destinations.clear();
             base.walk_queue.push_back(dir);
             base.walk_destinations.push_back(dest);
             base.has_follow_path = true;
-            base.force_update_follow_path = false;
+        }
+        if let Some(k) = self.creatures.get_mut(cid) {
+            k.base_mut().force_update_follow_path = false;
         }
         if let Some(m) = self.creatures.monster(cid) {
             let branch = if m.is_fleeing() { "flee" } else { "dist_flee" };
@@ -1913,7 +1939,7 @@ impl GameWorld {
     ///
     /// This is the planning-phase `MovePossible` check (no side effects). It validates:
     /// - Home-radius leash (non-ATTACKING/PANIC only)
-    /// - PZ / house / floorchange / teleport tile blocks
+    /// - PZ / house tile blocks
     /// - Creature-block gate (772 model: no `!is_summon`, player plannable-through, invisibility,
     ///   IGNORED_BY_MONSTERS)
     /// - Item-block gate (UNPASS/AVOID with per-damage-type hazard immunity)
@@ -1921,19 +1947,7 @@ impl GameWorld {
     /// It does **not** include the `TShortway::FillMap` terrain checks (`BANK`, waypoint chain) —
     /// those are [`Self::monster_tshortway_fill_walkable`]'s responsibility. Used by
     /// [`Self::monster_can_occupy_chase_tile`] for single-step gates (dance/roam/flee/chase).
-    ///
-    /// `allow_floorchange_teleport`: when `true`, `FLOORCHANGE|TELEPORT` tiles are **not**
-    /// rejected. 772 `TMonster::MovePossible` (`crnonpl.cc:2141-2293`) has no such check — it
-    /// only blocks `PROTECTIONZONE|HOUSE` (`crnonpl.cc:2168`). The walk-time pathfinder passes
-    /// `false` (keeps the TFS-style stair/teleport block so monsters don't wander onto stairs
-    /// during chase); the push/kick path passes `true` (D6 — a pushed monster can be shoved onto
-    /// stairs/teleport in 772).
-    pub(crate) fn monster_move_possible_planning(
-        &self,
-        cid: CreatureId,
-        pos: Position,
-        allow_floorchange_teleport: bool,
-    ) -> bool {
+    pub(crate) fn monster_move_possible_planning(&self, cid: CreatureId, pos: Position) -> bool {
         let (
             spawn,
             start,
@@ -1954,7 +1968,10 @@ impl GameWorld {
                 m.spawn_position,
                 m.start_position,
                 self.settings.monster_world,
-                m.home_radius,
+                match self.mechanics.profile.overspawn_range {
+                    Some(range) if m.home_radius > 0 => crate::overspawn_740::roam_radius(m, range),
+                    _ => m.home_radius,
+                },
                 m.radius,
                 m.can_push_creatures,
                 m.can_push_items,
@@ -1999,16 +2016,10 @@ impl GameWorld {
             return false;
         }
         let body = tile.body();
-        // D6: 772 `MovePossible` blocks only `PROTECTIONZONE|HOUSE` (`crnonpl.cc:2168`).
-        // `FLOORCHANGE|TELEPORT` is a TFS-style walk-pathfinder gate — not in 772. The push/kick
-        // path passes `allow_floorchange_teleport = true` so a pushed monster can land on
-        // stairs/teleport (`crnonpl.cc:2141-2293` has no such rejection).
-        let tile_block_mask = if allow_floorchange_teleport {
-            tilestate::PROTECTIONZONE
-        } else {
-            tilestate::PROTECTIONZONE | tilestate::FLOORCHANGE | tilestate::TELEPORT
-        };
-        if (body.flags & tile_block_mask) != 0 {
+        // Only protection zones (and houses, above): a trapdoor or pitfall without an `Avoid`
+        // flag is a floor like any other, and the monster falls. Stairs, holes and teleporters
+        // have the flag and are refused below.
+        if (body.flags & tilestate::PROTECTIONZONE) != 0 {
             return false;
         }
 
@@ -2158,8 +2169,7 @@ impl GameWorld {
         _target: Position,
     ) -> bool {
         // `MovePossible` creature/item gate (PZ, house, leash, creatures, items).
-        // Walk-path: keep FLOORCHANGE|TELEPORT block (TFS-style stair/teleport avoidance).
-        if !self.monster_move_possible_planning(cid, pos, false) {
+        if !self.monster_move_possible_planning(cid, pos) {
             return false;
         }
         // TShortway `FillMap` terrain gate — `BANK` ground required for waypoint overlay.
@@ -2182,8 +2192,7 @@ impl GameWorld {
     fn monster_can_occupy_chase_tile(&self, cid: CreatureId, pos: Position) -> bool {
         // P1-A3: route single-step gates (dance/roam/flee/chase) through the 772 `MovePossible`
         // planning model. Uses `monster_move_possible_planning` (no TShortway terrain checks).
-        // Walk-path: keep FLOORCHANGE|TELEPORT block (TFS-style stair/teleport avoidance).
-        self.monster_move_possible_planning(cid, pos, false)
+        self.monster_move_possible_planning(cid, pos)
     }
 
     /// Per-home roam leash (axis box, non-attacking). `home_radius <= 0` is `Home == 0`

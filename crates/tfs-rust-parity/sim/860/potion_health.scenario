@@ -1,0 +1,22 @@
+# 8.60: a health potion (catalog 20266, the 8.60 client's 266) used on yourself heals,
+# says "Aaaah..." (data/versions/860/scripts/actions/other/potions.lua). A use runs
+# on the next beat.
+name sim_860_potion_health
+version 860
+seed 3
+beats 10
+arena 5
+player p1 0 0
+level p1 10
+hp p1 40 400
+equip p1 bag 2854
+equip p1 left 20266 2
+at 2 p1 useon 20266 left p1
+expect 2 p1 hp = 40
+expect 3 p1 hp >= 165
+expect 3 p1 hp <= 215
+expect 3 p1 slot left 20266 = 1
+expect 2..3 p1 hears Aaaah
+# The empty flask is carried (the free right hand), not dropped.
+expect 3 p1 carries 20285 1
+expect 3 tile 0 0 has 20285 0

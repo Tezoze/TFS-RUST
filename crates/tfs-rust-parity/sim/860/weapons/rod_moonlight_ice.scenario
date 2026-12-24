@@ -1,0 +1,27 @@
+# 8.1 wands and rods re-elemented (data/versions/860/scripts/weapons/rods.lua): the Moonlight
+# Rod (3070) shoots ice for 13-25, level 13, 3 mana a shot (TibiaWiki "Moonlight Rod" rev
+# 311626). The 7.72 yeti takes ice at 100 %. A shot every 2 s, the first at
+# beat 40. On 8.0 the same rod is energy and the yeti is immune (sim/800/weapons/rod_moonlight_energy).
+name sim_860_rod_moonlight_ice
+version 860
+seed 23
+beats 60
+arena 1
+item 1112 1 1
+item 1112 1 -1
+item 1112 0 1
+item 1112 0 -1
+item 1112 -1 -1
+item 1112 -1 0
+item 1112 -1 1
+player p1 0 0
+vocation p1 druid
+level p1 20
+hp p1 4000 4000
+mana p1 300 300
+equip p1 right 3070
+monster m1 yeti 1 0
+at 1 p1 attack m1
+expect 1..60 p1 mana delta = -3
+expect 1..60 m1 hp delta <= -13
+expect 1..60 m1 hp delta >= -25

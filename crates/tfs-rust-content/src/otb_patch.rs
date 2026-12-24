@@ -86,9 +86,7 @@ pub fn build_all_speed_patches(objects_srv: &Path, otb_path: &Path) -> Result<Ha
 
 /// Build `server_id → FLAG_BLOCK_SOLID` OR-masks for `Unpass` OTB rows missing the bit.
 ///
-/// Includes **Bank+Unpass** dirt/earth/stone walls and water — those must block players.
-/// OTBM mountain "rock soil" (`Name = "a mountain"`) is solidified here then cleared by
-/// [`build_bank_unpass_clear_solid`] so players can still walk those cliff banks.
+/// Includes **Bank+Unpass** dirt/earth/stone walls, mountains and water.
 /// Identity resolved by `client_id`.
 // C++ reference: `UNPASS` → `blockSolid` — `docs/772_OTB_OBJECTS_SRV_FLAG_MAPPING.md`.
 pub fn build_unpass_block_solid_ors(
@@ -107,38 +105,6 @@ pub fn build_unpass_block_solid_ors(
         }
     }
     Ok(ors)
-}
-
-/// Clear `FLAG_BLOCK_SOLID` only on OTBM walkable mountain banks (`objects.srv` name
-/// `"a mountain"`, Bank+Unpass, Waypoints ≤ 0).
-///
-/// Lesson 171 cleared **all** Bank+Unpass+wp0 (dirt walls, earth, water) — players then
-/// pathfind through dirt walls to ladders. Dirt/earth/stone walls keep `blockSolid` from
-/// [`build_unpass_block_solid_ors`]. Monsters still treat mountains as Unpass via
-/// `is_unpassable_for_field` (Bank+wp0). Identity by `client_id`.
-pub fn build_bank_unpass_clear_solid(
-    objects_srv: &Path,
-    otb_path: &Path,
-) -> Result<HashMap<u16, u32>> {
-    let items = OtbLoader::load_from_file(otb_path)?;
-    let srv = crate::objects_srv::parse_all_types(objects_srv)?;
-    let mut clears = HashMap::new();
-    for (&server_id, row) in &items {
-        let Some(t) = srv_identity(row, &srv) else {
-            continue;
-        };
-        if !is_otbm_walkable_mountain_bank(t) {
-            continue;
-        }
-        // Clear after OR-solidify (patch applies OR then clear), or if already solid.
-        clears.insert(server_id, FLAG_BLOCK_SOLID);
-    }
-    Ok(clears)
-}
-
-/// OTBM places srv `"a mountain"` as walkable cliff/rock-soil ground (lesson 171).
-fn is_otbm_walkable_mountain_bank(t: &ObjectsSrvTypeFlags) -> bool {
-    t.flags.bank && t.flags.unpass && t.waypoints <= 0 && t.name.eq_ignore_ascii_case("a mountain")
 }
 
 /// Passable OTB ground (`group==1`, speed 0, identity not `Unpass`, not `blockSolid`) → default 150.
@@ -168,17 +134,16 @@ pub fn build_passable_zero_speed_defaults(
 
 /// Rewrite `path` with patched `ITEM_ATTR_SPEED` values. Returns count of nodes updated.
 pub fn patch_file(path: &Path, patches: &HashMap<u16, u16>) -> Result<u32> {
-    let (speed, _) = patch_file_speeds_and_flags(path, patches, &HashMap::new(), &HashMap::new())?;
+    let (speed, _) = patch_file_speeds_and_flags(path, patches, &HashMap::new())?;
     Ok(speed)
 }
 
-/// Rewrite `path` with speed and/or flag OR/clear masks.
+/// Rewrite `path` with speed and/or flag OR masks.
 /// Returns `(speed_nodes, flag_nodes)`.
 pub fn patch_file_speeds_and_flags(
     path: &Path,
     speeds: &HashMap<u16, u16>,
     flag_ors: &HashMap<u16, u32>,
-    flag_clears: &HashMap<u16, u32>,
 ) -> Result<(u32, u32)> {
     let input = std::fs::read(path).map_err(|e| TfsRustError::Content {
         file: path.to_string_lossy().into_owned(),
@@ -192,15 +157,8 @@ pub fn patch_file_speeds_and_flags(
     let mut flag_patched = 0u32;
     while pos < input.len() {
         if is_node_start(&input, pos) {
-            let (s, f, _, _) = patch_or_copy_node(
-                &input,
-                &mut pos,
-                &mut output,
-                speeds,
-                flag_ors,
-                flag_clears,
-                path,
-            )?;
+            let (s, f, _, _) =
+                patch_or_copy_node(&input, &mut pos, &mut output, speeds, flag_ors, path)?;
             speed_patched += s;
             flag_patched += f;
         } else {
@@ -225,7 +183,6 @@ fn patch_or_copy_node(
     output: &mut Vec<u8>,
     speeds: &HashMap<u16, u16>,
     flag_ors: &HashMap<u16, u32>,
-    flag_clears: &HashMap<u16, u32>,
     path: &Path,
 ) -> Result<(u32, u32, u32, u32)> {
     if read_u8(input, pos, path)? != NODE_START {
@@ -259,15 +216,11 @@ fn patch_or_copy_node(
     let flag_or = server_id
         .and_then(|sid| flag_ors.get(&sid).copied())
         .unwrap_or(0);
-    let flag_clear = server_id
-        .and_then(|sid| flag_clears.get(&sid).copied())
-        .unwrap_or(0);
-    let new_flags = (flags | flag_or) & !flag_clear;
+    let new_flags = flags | flag_or;
     let needs_flag = new_flags != flags;
 
-    let sid_in_map = server_id.is_some_and(|sid| {
-        speeds.contains_key(&sid) || flag_ors.contains_key(&sid) || flag_clears.contains_key(&sid)
-    });
+    let sid_in_map =
+        server_id.is_some_and(|sid| speeds.contains_key(&sid) || flag_ors.contains_key(&sid));
     let mut speed_patched = 0u32;
     let mut flag_patched = u32::from(needs_flag);
     let mut sid_seen = u32::from(sid_in_map);
@@ -295,8 +248,7 @@ fn patch_or_copy_node(
     }
 
     while *pos < input.len() && is_node_start(input, *pos) {
-        let (s, f, seen, need) =
-            patch_or_copy_node(input, pos, output, speeds, flag_ors, flag_clears, path)?;
+        let (s, f, seen, need) = patch_or_copy_node(input, pos, output, speeds, flag_ors, path)?;
         speed_patched += s;
         flag_patched += f;
         sid_seen += seen;

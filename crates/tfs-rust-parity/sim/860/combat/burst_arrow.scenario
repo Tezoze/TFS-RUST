@@ -1,0 +1,38 @@
+# 8.0 burst arrow on 860 (data/versions/800/scripts/weapons/burst_arrow.lua; TibiaWiki "Burst
+# Arrow" rev 126101 (2007) and 301254 (2010): attack 28, damage from the distance skill, a 3x3
+# area of physical damage, "You never miss your target with burst arrows", "Their damage is about
+# the same as that of a bolt"). A level-40 paladin with distance 60 and a bow (3350) shoots burst
+# arrows at m1, fenced in by holes with m2 next to it: a few arrows kill both minotaurs (100 hit
+# points each), m2 only by the burst. Regression: the arrows used to roll with skill 0 (the
+# ammunition has no skill in `getWeaponSkill`) and took one or two hit points.
+name sim_860_burst_arrow
+version 860
+seed 71
+beats 200
+arena 6
+hole 2 -1
+hole 2 0
+hole 2 1
+hole 2 2
+hole 3 -1
+hole 4 -1
+hole 5 -1
+hole 5 0
+hole 5 1
+hole 5 2
+hole 3 2
+hole 4 2
+player p1 0 0
+vocation p1 paladin
+level p1 40
+hp p1 1000 1000
+skill p1 distance 60
+equip p1 right 3350
+equip p1 ammo 3449 50
+monster m1 minotaur 3 0
+monster m2 minotaur 4 1
+at 2 p1 attack m1
+expect 200 m1 dead
+expect 200 m2 dead
+expect 200 p1 slot ammo 3449 < 50
+expect 200 p1 slot ammo 3449 >= 40

@@ -30,14 +30,24 @@ local function spellbookMana(spell)
 	return tostring(spell.mana)
 end
 
+-- House (`al...`) and gamemaster (`om...`) spells are not in the book; from 7.5 on they are the
+-- ones without a level.
+local function isHouseOrGmSpell(words)
+	local start = words:sub(1, 2):lower()
+	return start == "al" or start == "om"
+end
+
+-- 7.4 spells need a magic level instead of a level (docs/740.md), and 0 is one of them.
+local byMagicLevel = MECHANICS_VERSION == 740
+
 local spellbook = Action()
 
 function spellbook.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 	local byLevel = {}
 	local maxLevel = 0
 	for _, spell in ipairs(player:getInstantSpells()) do
-		if spell.level > 0 then
-			local level = spell.level
+		local level = byMagicLevel and spell.mlevel or spell.level
+		if byMagicLevel and not isHouseOrGmSpell(spell.words) or level > 0 then
 			local group = byLevel[level]
 			if not group then
 				group = {}
@@ -51,10 +61,10 @@ function spellbook.onUse(player, item, fromPosition, target, toPosition, isHotke
 	end
 
 	local text = ""
-	for level = 1, maxLevel do
+	for level = 0, maxLevel do
 		local group = byLevel[level]
 		if group then
-			text = text .. "Spells for Level " .. level .. "\n"
+			text = text .. (byMagicLevel and "Spells for Magic Level " or "Spells for Level ") .. level .. "\n"
 			for _, spell in ipairs(group) do
 				text = text
 					.. "  "

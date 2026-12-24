@@ -1,0 +1,21 @@
+# A player who died this round is still on the map: a mass heal shows its effect there but neither heals the
+# body nor sends its health (magic.c MassHeal: Skills[HITPOINTS]->Get() <= 0).
+name heal_dead_body
+seed 142728
+beats 10
+arena 14
+wire
+player p1 2 -2
+vocation p1 knight
+player p2 3 -2
+vocation p2 sorcerer
+level p2 50
+mana p2 627 810
+premium p2
+home h1 7 3
+monster h1 wolf -2 1 h1
+monster h2 wolf -3 2 h1
+monster h3 wolf -3 1 h1
+monster m1 black_knight -2 3
+at 8 p2 say exura gran mas res
+learn p2 exura gran mas res

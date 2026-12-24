@@ -9,7 +9,6 @@ use crate::condition::{ConditionData, dot_tick_for_condition};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use crate::player::flags::PLAYER_FLAG_CANNOT_BE_MUTED;
 use crate::skill_timer::{TimerStep, uses_skill_timer_process};
 
 /// 772 `TSkillPoison::SetTimer` AdditionalValue (`crskill.cc:1001-1013`):
@@ -28,7 +27,8 @@ struct DotEvent {
     combat: CombatType,
     dmg: i32,
     cond_idx: Option<usize>,
-    field_dot: bool,
+    non_lethal: bool,
+    full_player_damage: bool,
 }
 
 impl GameWorld {
@@ -66,8 +66,6 @@ impl GameWorld {
             self.process_player_fed_regen(cid);
             self.process_creature_skills(cid);
             self.process_player_soul_regen(cid);
-            // CH-5: flood protection message buffer decrement (1500ms interval).
-            self.process_player_message_buffer(cid);
         }
     }
 
@@ -84,6 +82,8 @@ impl GameWorld {
         let mut outfit_ended = false;
         // 772 skill numbers whose `TStrengthImpact` timer reached `Cycle == 0` this round.
         let mut strength_ended: Vec<u32> = Vec::new();
+        let mut buff_ended = false;
+        let mut buff_regen = 0;
 
         {
             let fire_interval = self.mechanics.profile.conditions.fire.ticks.max(1);
@@ -105,6 +105,29 @@ impl GameWorld {
                 'body: {
                     let cond = &mut base.active_conditions[idx];
                     match cond.ctype {
+                        // 8.4 buff spells and 8.0 skill potions: one `Event` per round, the
+                        // effect ends at `Cycle == 0` (skills, icons, speed sent then).
+                        _ if matches!(cond.data, ConditionData::SpellBuff(_)) => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => remove = true,
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    if let ConditionData::SpellBuff(b) = &mut cond.data {
+                                        if timer.cycle == 0 {
+                                            buff_ended = true;
+                                        } else if b.regen_hp > 0 {
+                                            b.regen_countdown -= 1;
+                                            if b.regen_countdown <= 0 {
+                                                b.regen_countdown = b.regen_interval.max(1);
+                                                buff_regen += b.regen_hp;
+                                            }
+                                        }
+                                    }
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
                         ConditionType::Fire | ConditionType::Energy => {
                             let interval = if cond.ctype == ConditionType::Fire {
                                 fire_interval
@@ -143,7 +166,43 @@ impl GameWorld {
                                         combat,
                                         dmg: 0,
                                         cond_idx: Some(idx),
-                                        field_dot: cond.field_dot,
+                                        non_lethal: cond.non_lethal,
+                                        full_player_damage: cond.full_player_damage,
+                                    });
+                                }
+                                TimerStep::Idle => cond.set_skill_timer(timer),
+                            }
+                        }
+                        // 8.1 freezing, dazzled, cursed: `total_rank` hit points of ice, holy
+                        // or death every `skill_max_count` rounds, `timer_rounds_left` times
+                        // (`active_condition_from_apply_spec`).
+                        ConditionType::Freezing
+                        | ConditionType::Dazzled
+                        | ConditionType::Cursed => {
+                            let mut timer = cond.skill_timer();
+                            match timer.process() {
+                                TimerStep::Expired => {
+                                    remove = true;
+                                    ended_ctypes.push(cond.ctype);
+                                }
+                                TimerStep::Event => {
+                                    cond.set_skill_timer(timer);
+                                    let dmg = crate::condition::elemental_event(
+                                        &mut cond.data,
+                                        timer.cycle + 1,
+                                    );
+                                    let combat = match cond.ctype {
+                                        ConditionType::Freezing => CombatType::Ice,
+                                        ConditionType::Dazzled => CombatType::Holy,
+                                        _ => CombatType::Death,
+                                    };
+                                    dot_events.push(DotEvent {
+                                        origin: None,
+                                        combat,
+                                        dmg,
+                                        cond_idx: None,
+                                        non_lethal: cond.non_lethal,
+                                        full_player_damage: cond.full_player_damage,
                                     });
                                 }
                                 TimerStep::Idle => cond.set_skill_timer(timer),
@@ -185,7 +244,8 @@ impl GameWorld {
                                     combat: CombatType::Earth,
                                     dmg: range.abs(),
                                     cond_idx: Some(idx),
-                                    field_dot: cond.field_dot,
+                                    non_lethal: cond.non_lethal,
+                                    full_player_damage: cond.full_player_damage,
                                 });
                             }
                         }
@@ -359,19 +419,38 @@ impl GameWorld {
             }
         }
 
-        for ev in dot_events {
+        for mut ev in dot_events {
             if ev.dmg <= 0 {
                 continue;
+            }
+            // A non-lethal poison (8.60 slime) stops before the hit that would kill: it
+            // leaves 1 hit point and ends.
+            if ev.non_lethal {
+                let health = self.creatures.get(cid).map_or(0, |k| k.base().health);
+                if ev.dmg >= health {
+                    ev.dmg = (health - 1).max(0);
+                    if let Some(k) = self.creatures.get_mut(cid) {
+                        k.base_mut()
+                            .active_conditions
+                            .retain(|c| !(c.ctype == ConditionType::Poison && c.non_lethal));
+                    }
+                    ended_ctypes.push(ConditionType::Poison);
+                    ev.cond_idx = None;
+                    if ev.dmg == 0 {
+                        continue;
+                    }
+                }
             }
             let damage = CombatDamage {
                 primary: (ev.combat, -ev.dmg),
                 secondary: (CombatType::Physical, 0),
             };
-            let params = CombatParams {
-                skip_pvp_half: ev.field_dot,
-                ..CombatParams::default()
-            };
             // `TCreature::Damage` notifies inside `combat_execute_with_stimulus`.
+            let params = CombatParams {
+                origin: crate::combat::HitOrigin::Condition,
+                full_player_damage: ev.full_player_damage,
+                ..Default::default()
+            };
             self.combat_execute_with_stimulus(ev.origin, cid, &damage, &params);
 
             // C2 — Field re-extension: 772 `TSkillPoison/Burning/Energy::Event` scans the
@@ -396,7 +475,16 @@ impl GameWorld {
                     && let Some(kind) = self.creatures.get_mut(cid)
                 {
                     let base = kind.base_mut();
-                    if let Some(cond) = base.active_conditions.get_mut(idx) {
+                    // A script of the hit may have changed the list.
+                    let same = |c: &&mut crate::ActiveCondition| {
+                        matches!(
+                            (ev.combat, c.ctype),
+                            (CombatType::Fire, ConditionType::Fire)
+                                | (CombatType::Energy, ConditionType::Energy)
+                                | (CombatType::Earth, ConditionType::Poison)
+                        )
+                    };
+                    if let Some(cond) = base.active_conditions.get_mut(idx).filter(same) {
                         match cond.ctype {
                             ConditionType::Poison => {
                                 // Poison `Cycle` = damage pool (`total_rank`).
@@ -418,6 +506,12 @@ impl GameWorld {
 
         for skill in strength_ended {
             self.strength_timer_ended(cid, skill);
+        }
+        if buff_regen > 0 {
+            self.spell_buff_regen(cid, buff_regen);
+        }
+        if buff_ended {
+            self.spell_buff_changed(cid);
         }
         if light_event {
             self.sync_internal_light_from_conditions(cid);
@@ -443,7 +537,8 @@ impl GameWorld {
                 None => (false, false),
             };
             if !ghost && !still_invisible {
-                self.announce_player_change_visible(cid, true);
+                // The same `TSkillIllusion::Event`: the outfit, then `NotifyAllCreatures`.
+                self.restore_illusion_outfit(cid);
             }
         }
 
@@ -523,33 +618,6 @@ impl GameWorld {
     /// condition deltas into `base.speed` or they double-count.
     pub(crate) fn recompute_speed_from_conditions(base: &mut crate::creature::CreatureBase) {
         base.speed = base.base_speed;
-    }
-
-    /// C++ `Player::onThink` message buffer tick — `player.cpp:1314-1318`.
-    ///
-    /// Accumulates the `ProcessSkills` interval (1000ms) and calls `addMessageBuffer`
-    /// every 1500ms to decrement the flood protection buffer count.
-    fn process_player_message_buffer(&mut self, cid: CreatureId) {
-        let has_cannot_be_muted_flag = self.player_has_flag(cid, PLAYER_FLAG_CANNOT_BE_MUTED);
-
-        // C++ `MessageBufferTicks += interval;` — `player.cpp:1314`.
-        // `ProcessSkills` fires every ~1000ms, so we add 1000ms per tick.
-        if let Some(p) = self.creatures.player_mut(cid) {
-            p.message_buffer_ticks += 1000;
-
-            // C++ `if (MessageBufferTicks >= 1500) { MessageBufferTicks = 0; addMessageBuffer(); }`
-            // — `player.cpp:1315-1318`.
-            if p.message_buffer_ticks >= 1500 {
-                p.message_buffer_ticks = 0;
-                let max_buffer = self.settings.chat.max_message_buffer as i32;
-
-                // C++ `if (MessageBufferCount > 0 && g_config.getNumber(ConfigManager::MAX_MESSAGEBUFFER) != 0 && !hasFlag(PlayerFlag_CannotBeMuted))`
-                // — `player.cpp:1352`.
-                if !has_cannot_be_muted_flag && max_buffer != 0 && p.message_buffer_count > 0 {
-                    p.message_buffer_count -= 1;
-                }
-            }
-        }
     }
 
     /// 772 `TSkillFed` (`crskill.cc:819-877`): decrement Cycle first; PZ skips Event

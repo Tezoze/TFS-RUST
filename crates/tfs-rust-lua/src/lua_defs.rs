@@ -490,6 +490,9 @@ fn emit_engine(snapshot: &LuaDefsSnapshot) -> String {
         }
         out.push_str(&format!("{name} = {{}}\n\n"));
         for method in &class.methods {
+            if let Some(doc) = method_doc(name, method) {
+                out.push_str(&format!("---{doc}\n"));
+            }
             out.push_str(&format!("function {name}:{method}(...) end\n"));
         }
         for func in &class.table_functions {
@@ -505,6 +508,18 @@ fn emit_engine(snapshot: &LuaDefsSnapshot) -> String {
     out
 }
 
+/// Hover text for methods whose name promises more than they do.
+fn method_doc(class: &str, method: &str) -> Option<&'static str> {
+    match (class, method) {
+        ("Item" | "Container", "setAttribute") => Some(
+            "Attack, defense and armor are saved and shown by look, but player combat uses the \
+             item type's values for those three. Spells that count the weapon's attack use the \
+             item's own.",
+        ),
+        _ => None,
+    }
+}
+
 /// Return types LuaLS needs. `function f(...) end` is typed as returning nil,
 /// so `ipairs(Game.getPlayers())` and `string.lower(result.getString(...))` warn.
 fn emit_table_function(class: &str, func: &str) -> String {
@@ -513,6 +528,10 @@ fn emit_table_function(class: &str, func: &str) -> String {
         ("Game", "getPlayers") => {
             "---@return Player[]\nfunction Game.getPlayers() end\n".to_string()
         }
+        ("Game", "getSpectators") => {
+            "---@return Creature[]\nfunction Game.getSpectators(...) end\n".to_string()
+        }
+        ("Game", "getTowns") => "---@return Town[]\nfunction Game.getTowns() end\n".to_string(),
         ("result", "getNumber") => {
             "---@return integer\nfunction result.getNumber(resultId, column) end\n".to_string()
         }

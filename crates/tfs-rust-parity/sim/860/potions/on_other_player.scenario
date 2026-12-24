@@ -1,0 +1,21 @@
+# 8.1 potions used on another player (potions.lua): the drinker is the player clicked on, who
+# heals and says "Aaaah..."; the user keeps the empty flask. Health Potion (20266, rev
+# 314325): 125-175 hit points.
+name sim_860_potion_on_other_player
+version 860
+seed 33
+beats 6
+arena 5
+player p1 0 0
+level p1 20
+equip p1 bag 2854
+equip p1 left 20266 1
+player p2 1 0
+level p2 20
+hp p2 20 400
+at 2 p1 useon 20266 left p2
+expect 2..3 p2 hp delta >= 125
+expect 2..3 p2 hp delta <= 175
+expect 2..3 p1 hears from:p2 Aaaah
+expect 3 p1 carries 20285 = 1
+expect 3 not p2 carries 20285

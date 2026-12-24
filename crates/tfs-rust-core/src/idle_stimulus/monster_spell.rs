@@ -194,6 +194,22 @@ impl GameWorld {
             );
         }
 
+        // A player's summon, that is: wild monsters are not peaceful.
+        let harmful = match &spell.impact {
+            SpellImpact::Damage { .. }
+            | SpellImpact::Condition { .. }
+            | SpellImpact::Drunk { .. } => true,
+            SpellImpact::Speed { .. } | SpellImpact::Strength { .. } => power < 0,
+            SpellImpact::Field { .. }
+            | SpellImpact::Healing { .. }
+            | SpellImpact::Summon { .. }
+            | SpellImpact::Outfit { .. }
+            | SpellImpact::Invisible { .. } => false,
+        };
+        if harmful && self.harm_passes_by(caster_id, target_id) {
+            return;
+        }
+
         match &spell.impact {
             SpellImpact::Condition { condition, .. } => {
                 // `TDamageImpact::handleCreature` skips the actor (`magic.cc:143`).
@@ -207,25 +223,18 @@ impl GameWorld {
                     ConditionType::Fire => CombatType::FirePeriodic,
                     ConditionType::Energy => CombatType::EnergyPeriodic,
                     _ => {
-                        let cond = ActiveCondition {
-                            id: 0,
-                            sub_id: 0,
-                            ctype: *condition,
-                            data: ConditionData::Damage {
-                                total_rank: strength,
-                                factor_percent: 0,
-                            },
-                            timer_rounds_left: None,
-                            skill_count: 0,
-                            skill_max_count: 0,
-                            field_dot: false,
-                        };
+                        // The elements and their conditions came with 8.1.
+                        if strength <= 0 || !self.mechanics.profile.elemental_conditions {
+                            return;
+                        }
+                        let cond = crate::condition::elemental_from_total(*condition, strength);
                         let params = CombatParams {
+                            origin: crate::combat::HitOrigin::Spell,
                             primary_type: CombatType::Physical,
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
-                            skip_pvp_half: false,
+                            full_player_damage: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),
@@ -299,6 +308,10 @@ impl GameWorld {
                 if power < 0 || hp_before <= 0 {
                     return;
                 }
+                let power = self.script_heal(Some(caster_id), target_id, power);
+                let Some(hp_before) = self.creatures.get(target_id).map(|k| k.base().health) else {
+                    return;
+                };
                 let hp_after = hp_before.saturating_add(power).min(max_hp);
                 if let Some(kind) = self.creatures.get_mut(target_id) {
                     kind.base_mut().health = hp_after;
@@ -342,7 +355,8 @@ impl GameWorld {
                     timer_rounds_left: duration_ms_to_rounds(*duration),
                     skill_count: 1,
                     skill_max_count: 1,
-                    field_dot: false,
+                    non_lethal: false,
+                    full_player_damage: false,
                 };
                 // `SetMDAct` replaces any haste or slow (one `SKILL_GO_STRENGTH`) and runs
                 // `CheckState` (icons); then `SetTimer` (`DelTimer` + `TSkillGoStrength::
@@ -398,7 +412,8 @@ impl GameWorld {
                             timer_rounds_left: Some(power as i32),
                             skill_count: rounds,
                             skill_max_count: rounds,
-                            field_dot: false,
+                            non_lethal: false,
+                            full_player_damage: false,
                         };
                         // 772 `SetTimer` runs `DelTimer` first (`crskill.cc:1206-1213`): a
                         // running drunk timer drops its icon before the new one sets it.
@@ -412,11 +427,12 @@ impl GameWorld {
                             self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
                         }
                         let params = CombatParams {
+                            origin: crate::combat::HitOrigin::Spell,
                             primary_type: CombatType::Physical,
                             dispel: None,
                             apply_condition: Some(cond),
                             armor: None,
-                            skip_pvp_half: false,
+                            full_player_damage: false,
                         };
                         let _ = self.combat_execute_with_stimulus(
                             Some(caster_id),

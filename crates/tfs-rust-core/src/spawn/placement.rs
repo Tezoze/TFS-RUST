@@ -7,6 +7,7 @@
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::ZoneType;
 
+use super::spawn_ring_740::search_spawn_ring;
 use crate::formulas::{SpawnNearPlayer, SpawnPlacement};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
@@ -57,9 +58,11 @@ pub(crate) fn shrink_spawn_radius_near_players(
 
     // Corpus `TFindCreatures(FIND_PLAYERS)` over sectors + `CanSeeFloor`
     // (`crnonpl.cc:1432-1446`); sector index instead of a world scan (audit M4).
+    // 7.8: only a player on the spawn's own floor blocks it (tibia.com news 394, `Updates/7.8`).
+    let same_floor_only = world.mechanics.profile.pvp_rules.spawn_block_same_floor;
     world.for_each_player_near(home, search_x as u16, search_y as u16, |p| {
         let pos = p.base.position;
-        if !can_see_floor(pos.z, home.z) {
+        if !can_see_floor(pos.z, home.z) || (same_floor_only && pos.z != home.z) {
             return true;
         }
         let dx = (i32::from(pos.x) - i32::from(home.x)).abs();
@@ -294,7 +297,7 @@ impl GameWorld {
                         return false;
                     }
                     // AVOID allowed only with BED (`info.cc:777–778`).
-                    if self.items_db.is_avoid_hazard(*sid) && (body.flags & tilestate::BED) == 0 {
+                    if self.items_db.is_avoid(*sid) && (body.flags & tilestate::BED) == 0 {
                         return false;
                     }
                 }
@@ -306,7 +309,7 @@ impl GameWorld {
                     if self.items_db.is_unpassable_for_field(sid) {
                         return false;
                     }
-                    if self.items_db.is_avoid_hazard(sid) && (body.flags & tilestate::BED) == 0 {
+                    if self.items_db.is_avoid(sid) && (body.flags & tilestate::BED) == 0 {
                         return false;
                     }
                 }
@@ -393,7 +396,8 @@ impl GameWorld {
 
             // AVOID + UNMOVE: ExpansionPossible=false; LoginPossible &= !Player.
             // Monster/NPC spawn uses Player=false → login flag unchanged (`info.cc:971–976`).
-            if self.items_db.is_avoid_hazard(server_id) {
+            // Any `AVOID` object: fields, but also stairs, trapdoors, holes and chairs.
+            if self.items_db.is_avoid(server_id) {
                 if self.items_db.is_immovable(server_id) {
                     expansion_ok = false;
                 }
@@ -450,15 +454,22 @@ impl GameWorld {
                     Some(Tile::House(h)) => h.house_id,
                     _ => 0,
                 };
-                let mut phases = std::mem::take(&mut self.scratch.spawn_phases);
-                let pos = search_spawn_field(
-                    &mut phases,
-                    signed_dist,
-                    home,
-                    |try_pos| self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id),
-                    || self.parity_random(0, 99),
-                );
-                self.scratch.spawn_phases = phases;
+                let pos = if self.mechanics.profile.spawns_fill_a_ring {
+                    search_spawn_ring(signed_dist.abs(), home, |try_pos| {
+                        self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id)
+                    })
+                } else {
+                    let mut phases = std::mem::take(&mut self.scratch.spawn_phases);
+                    let pos = search_spawn_field(
+                        &mut phases,
+                        signed_dist,
+                        home,
+                        |try_pos| self.probe_spawn_tile(cid, try_pos, place_in_pz, home_house_id),
+                        || self.parity_random(0, 99),
+                    );
+                    self.scratch.spawn_phases = phases;
+                    pos
+                };
                 let Some(pos) = pos else {
                     return false;
                 };

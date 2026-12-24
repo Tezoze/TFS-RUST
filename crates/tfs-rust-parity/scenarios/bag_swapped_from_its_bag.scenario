@@ -1,0 +1,17 @@
+# A bag taken out of a bag onto a taken hand: the object of the hand goes to where the bag lay, not into it
+# (cract.c TCreature::Move moves DestObj to Obj's container).
+name bag_swapped_from_its_bag
+seed 5
+beats 130
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 2853
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 inv:left u16:2853 u8:0 cont:0:0 u8:1
+at 50 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:1
+item 3264 1 0
+at 60 p1 take 3264 1 0 left
+at 90 p1 send u8:0x78 cont:0:0 u16:2853 u8:0 inv:left u8:1
+wire

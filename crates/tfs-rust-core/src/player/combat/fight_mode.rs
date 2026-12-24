@@ -33,7 +33,6 @@ impl GameWorld {
     /// - `SetAttackMode`: validates `OFFENSIVE`/`BALANCED`/`DEFENSIVE`; on change, calls
     ///   `DelayAttack(2000)` before writing `AttackMode` (`crcombat.cc:333-336`).
     /// - `SetChaseMode`: validates `NONE`/`CLOSE`; writes `ChaseMode` (`crcombat.cc:339-345`).
-    ///   Does **not** override `Close` forced by an active follow (`Following ⇒ CLOSE`).
     /// - `SetSecureMode`: validates `DISABLED`/`ENABLED`; writes `SecureMode`
     ///   (`crcombat.cc:348-354`).
     /// - Any invalid byte drops the whole packet (`CSetTactics`, `receiving.cc:1105-1126`).
@@ -81,10 +80,8 @@ impl GameWorld {
 
         if let Some(p) = self.creatures.player_mut(cid) {
             p.attack_mode = new_attack_mode;
-            // Do not override `Close` forced by an active follow (`Following ⇒ CLOSE`).
-            if p.base.follow_target.is_none() {
-                p.base.chase_mode = chase;
-            }
+            // While following too: `Following` only stands for `CLOSE` in `CanToDoAttack`.
+            p.base.chase_mode = chase;
             p.secure_mode = secure;
         }
     }
@@ -118,17 +115,19 @@ impl GameWorld {
     /// `Target->AttackStimulus` then `Master->BlockLogout(60, Target->Type == PLAYER)`.
     pub(crate) fn combat_on_attack_dest_changed(&mut self, master: CreatureId, target: CreatureId) {
         self.player_attack_stimulus(target);
-        let target_is_player = self.creatures.player(target).is_some();
-        self.player_block_logout_infight(master, target_is_player);
+        // 8.5: no protection-zone block for self-defence or a party member (`pvp_rules.rs`).
+        let block_pz = self.attack_blocks_pz(master, target);
+        self.player_block_logout_infight(master, block_pz);
     }
 
     /// Unjustified PvP / white-skull logout block — delay from `config.lua` `whiteSkullTime`.
     ///
     /// 772 `BlockLogout(900, true)` on player kill (`crmain.cc:823`); TFS extends
     /// `CONDITION_INFIGHT` by `WHITE_SKULL_TIME * 1000` (`player.cpp:3671-3673`).
-    pub(crate) fn player_block_logout_white_skull(&mut self, cid: CreatureId) {
+    /// `block_pz` is false only for the 8.5 self-defence kill (`pvp_rules.rs`).
+    pub(crate) fn player_block_logout_white_skull(&mut self, cid: CreatureId, block_pz: bool) {
         let delay = self.settings.pvp.white_skull_rounds();
-        self.player_block_logout(cid, delay, true);
+        self.player_block_logout(cid, delay, block_pz);
     }
 
     /// 772 `TCreature::BlockLogout` — `crmain.cc:433-453` + `CheckState` (`crplayer.cc:1246`).
@@ -196,7 +195,8 @@ impl GameWorld {
             timer_rounds_left: Some(remaining_i32),
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         };
         crate::combat::apply_condition(&mut self.creatures, cid, cond);
         self.on_condition_started(cid, tfs_rust_common::enums::ConditionType::Infight);

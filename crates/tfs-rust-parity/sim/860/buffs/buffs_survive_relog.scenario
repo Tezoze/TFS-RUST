@@ -1,0 +1,43 @@
+# 8.4 buffs and 8.0 skill potions are saved on logout with the other conditions
+# (condition_blob.rs; docs/860/SPELLS_POTIONS_860.md "8.4 buff spells"): skills and the
+# time left, so a relog does not end them. p1 casts Blood Rage (sword +35 %, 10 s), p2
+# drinks a Berserk Potion (sword +5, shielding -10, 10 min); both log out and back in
+# (`relog` loads what the logout saved). Blood Rage still has its time after the relog and
+# then runs out.
+name sim_860_buffs_survive_relog
+version 860
+seed 44
+beats 260
+arena 5
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+mana p1 1000 1000
+skill p1 sword 60
+learn p1 utito tempo
+equip p1 right 3264
+player p2 2 0
+vocation p2 knight
+level p2 50
+skill p2 sword 50
+skill p2 shielding 50
+equip p2 left 7439 1
+at 2 p1 say utito tempo
+at 2 p2 useon 7439 left p2
+at 20 p1 logout
+at 20 p2 logout
+at 40 p1 relog
+at 40 p2 relog
+expect 10 p1 shownsword = 81
+expect 10 p2 shownsword = 55
+expect 36 p1 dead
+expect 40 p1 alive
+expect 40 p1 shownsword = 81
+expect 40 p1 sword = 60
+expect 40 p1 mana = 710
+expect 40 p2 shownsword = 55
+expect 40 p2 shownshielding = 40
+expect 120 p1 shownsword = 81
+expect 250 p1 shownsword = 60
+expect 250 p2 shownsword = 55

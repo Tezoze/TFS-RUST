@@ -11,7 +11,7 @@
 //! A saved house always has at least one row; a house with nothing to store writes one
 //! row with an empty blob so the next boot still knows it was saved.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::error::{Result, TfsRustError};
@@ -34,6 +34,55 @@ pub struct LoadedHouseItem {
     pub server_id: ItemTypeId,
     pub item: Item,
     pub children: Vec<Self>,
+}
+
+/// Saved house items that found no place in this world: the item list or the map does not have
+/// what they need. The next house save would leave them out for good.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct HouseItemLoss {
+    /// How many of each type, things inside a lost bag included.
+    pub items: BTreeMap<u16, u32>,
+    pub houses: BTreeSet<u32>,
+    /// `tile_store` rows that cannot be read at all.
+    pub unreadable_rows: u32,
+}
+
+impl HouseItemLoss {
+    pub fn is_empty(&self) -> bool {
+        self.total() == 0
+    }
+
+    /// Items and unreadable rows together.
+    pub fn total(&self) -> u32 {
+        self.items.values().sum::<u32>() + self.unreadable_rows
+    }
+
+    fn lose(&mut self, item: &LoadedHouseItem) {
+        *self.items.entry(item.server_id.get()).or_default() += 1;
+        self.lose_all(&item.children);
+    }
+
+    fn lose_all(&mut self, items: &[LoadedHouseItem]) {
+        for item in items {
+            self.lose(item);
+        }
+    }
+
+    /// As [`Self::lose`], for an object that is already in the world.
+    fn lose_placed(&mut self, world: &GameWorld, item_id: ItemId) {
+        if let Some(item) = world.items.get(item_id) {
+            *self.items.entry(item.item_type.get()).or_default() += 1;
+        }
+        self.lose_contents(world, item_id);
+    }
+
+    fn lose_contents(&mut self, world: &GameWorld, item_id: ItemId) {
+        if let Some(container) = world.container_registry.get(item_id) {
+            for &child in &container.items {
+                self.lose_placed(world, child);
+            }
+        }
+    }
 }
 
 fn item_door_id(item: &Item) -> u8 {
@@ -162,13 +211,11 @@ pub fn encode_house_tile_store(world: &GameWorld) -> Vec<TileStoreRow> {
         .collect()
 }
 
-fn read_saved_item(
-    stream: &mut PropStream<'_>,
-    items_db: &tfs_rust_content::items::ItemDatabase,
-) -> Result<LoadedHouseItem> {
+fn read_saved_item(stream: &mut PropStream<'_>) -> Result<LoadedHouseItem> {
     let server_id = stream.read_u16()?;
-    let is_container = items_db.is_container(ItemTypeId(server_id));
-    let parsed = parse_item_blob_from_stream(stream, is_container)?;
+    // Contents are read whatever the catalog says of the type: a bag it does not know must
+    // not make the rest of the field unreadable.
+    let parsed = parse_item_blob_from_stream(stream, true)?;
     let mut item = Item::new_single(server_id);
     item.attributes = Some(Box::new(parsed.attrs));
     if let Some(st) = parsed.subtype_override {
@@ -177,7 +224,7 @@ fn read_saved_item(
     let mut children = Vec::new();
     if let Some(n) = parsed.container_item_count {
         for _ in 0..n {
-            children.push(read_saved_item(stream, items_db)?);
+            children.push(read_saved_item(stream)?);
         }
         let end = stream.read_u8()?;
         if end != 0 {
@@ -194,10 +241,7 @@ fn read_saved_item(
 }
 
 /// Decode one `tile_store.data` blob (one or more tiles concatenated).
-pub fn decode_tile_store_blob(
-    data: &[u8],
-    items_db: &tfs_rust_content::items::ItemDatabase,
-) -> Result<Vec<(Position, Vec<LoadedHouseItem>)>> {
+pub fn decode_tile_store_blob(data: &[u8]) -> Result<Vec<(Position, Vec<LoadedHouseItem>)>> {
     let mut stream = PropStream::new(data);
     let mut out = Vec::new();
     while let Ok(x) = stream.read_u16() {
@@ -206,7 +250,7 @@ pub fn decode_tile_store_blob(
         let count = stream.read_u32()?;
         let mut items = Vec::new();
         for _ in 0..count {
-            items.push(read_saved_item(&mut stream, items_db)?);
+            items.push(read_saved_item(&mut stream)?);
         }
         out.push((Position::new(x, y, z), items));
     }
@@ -263,17 +307,16 @@ fn clear_saved_house_field(world: &mut GameWorld, pos: Position) {
     }
 }
 
-/// Place one saved top-level object on its house tile.
+/// Place one saved top-level object on its house tile. What cannot be placed, with everything
+/// in it, goes on `loss`.
 fn place_loaded_item(
     world: &mut GameWorld,
     pos: Position,
     loaded: LoadedHouseItem,
+    loss: &mut HouseItemLoss,
 ) -> Option<ItemId> {
     let Some(loaded_it) = world.items_db.items.get(&loaded.server_id).cloned() else {
-        tracing::warn!(
-            itemtype = %loaded.server_id,
-                "house tile_store unknown item — skipped"
-        );
+        loss.lose(&loaded);
         return None;
     };
     // Stationary door/bed/blackboard: match map item, attrs, then transform (TFS `loadItem`).
@@ -300,10 +343,12 @@ fn place_loaded_item(
             // TFS `g_game.transformItem(item, id)` after unserializeAttr — open/closed door.
             world.change_item_type(existing, new_type);
             // Map contents were dropped by `clear_saved_house_field`; the save refills it.
-            place_loaded_children(world, existing, loaded.children);
+            place_loaded_children(world, existing, loaded.children, loss);
             return Some(existing);
         }
         // Map changed since save — TFS discards stationary via dummy read; do not add a 2nd door.
+        // It belongs to the map, but what somebody put into it does not.
+        loss.lose_all(&loaded.children);
         tracing::debug!(
             itemtype = %loaded.server_id,
             x = pos.x,
@@ -313,12 +358,13 @@ fn place_loaded_item(
         );
         return None;
     }
-    let iid = build_loaded_tree(world, loaded);
+    let iid = build_loaded_tree(world, loaded, loss);
     // `AppendObject` never merges: two saved stacks on one field stay two objects.
     let flags = crate::cylinder::CylinderFlags::NO_LIMIT
         .union(crate::cylinder::CylinderFlags::NO_MERGE)
         .union(crate::cylinder::CylinderFlags::IGNORE_AUTO_STACK);
     if world.internal_add_item_to_tile(pos, iid, flags).is_err() {
+        loss.lose_placed(world, iid);
         world.delete_item_tree(iid);
         return None;
     }
@@ -327,7 +373,11 @@ fn place_loaded_item(
 
 /// Create a saved object and its contents off-map. The caller places the root; children
 /// go only into their container (`map.c` `LoadObjects` 1395-1415, `AppendObject(Con, …)`).
-fn build_loaded_tree(world: &mut GameWorld, loaded: LoadedHouseItem) -> ItemId {
+fn build_loaded_tree(
+    world: &mut GameWorld,
+    loaded: LoadedHouseItem,
+    loss: &mut HouseItemLoss,
+) -> ItemId {
     let mut item = loaded.item;
     item.item_type = loaded.server_id;
     let iid = world.items.insert(item);
@@ -337,22 +387,24 @@ fn build_loaded_tree(world: &mut GameWorld, loaded: LoadedHouseItem) -> ItemId {
         reg.register(crate::container::Container::new(iid, cap));
         world.container_registry = reg;
     }
-    place_loaded_children(world, iid, loaded.children);
+    place_loaded_children(world, iid, loaded.children, loss);
     iid
 }
 
 /// Fill `parent` with saved contents and start their expiry, as the top-level tile add
 /// does (`map.c` `LoadObjects`: `CronChange` per object, nested ones included).
-fn place_loaded_children(world: &mut GameWorld, parent: ItemId, children: Vec<LoadedHouseItem>) {
+fn place_loaded_children(
+    world: &mut GameWorld,
+    parent: ItemId,
+    children: Vec<LoadedHouseItem>,
+    loss: &mut HouseItemLoss,
+) {
     for child in children {
         if !world.items_db.items.contains_key(&child.server_id) {
-            tracing::warn!(
-                itemtype = %child.server_id,
-                "house tile_store unknown nested item — skipped"
-            );
+            loss.lose(&child);
             continue;
         }
-        let cid = build_loaded_tree(world, child);
+        let cid = build_loaded_tree(world, child, loss);
         add_child_to_container(world, parent, cid);
         world.start_decay(cid);
     }
@@ -429,9 +481,8 @@ fn add_child_to_container(world: &mut GameWorld, parent: ItemId, child: ItemId) 
 }
 
 /// Hydrate `tile_store` rows onto the map (`IOMapSerialize::loadHouseItems`).
-pub fn load_tile_store_into_world(world: &mut GameWorld, rows: &[TileStoreRow]) {
-    let decoded = decode_all_tile_store_rows(rows, &world.items_db);
-    apply_decoded_house_items(world, decoded);
+pub fn load_tile_store_into_world(world: &mut GameWorld, rows: &[TileStoreRow]) -> HouseItemLoss {
+    apply_decoded_house_items(world, decode_all_tile_store_rows(rows))
 }
 
 /// Decoded `tile_store`: the houses saved at least once, and the saved tiles.
@@ -439,27 +490,28 @@ pub fn load_tile_store_into_world(world: &mut GameWorld, rows: &[TileStoreRow]) 
 pub struct DecodedHouseItems {
     /// Houses with any row. Their fields take nothing from the map file.
     pub saved_houses: HashSet<u32>,
-    pub tiles: Vec<(Position, Vec<LoadedHouseItem>)>,
+    /// House, field, and what lies on it.
+    pub tiles: Vec<(u32, Position, Vec<LoadedHouseItem>)>,
+    /// Houses with a row that cannot be read, once per row.
+    pub unreadable: Vec<u32>,
 }
 
 /// Decode all `tile_store` blobs (CPU; safe off the game thread).
-pub fn decode_all_tile_store_rows(
-    rows: &[TileStoreRow],
-    items_db: &tfs_rust_content::items::ItemDatabase,
-) -> DecodedHouseItems {
+pub fn decode_all_tile_store_rows(rows: &[TileStoreRow]) -> DecodedHouseItems {
     let mut out = DecodedHouseItems::default();
     for row in rows {
         // A row that fails to parse still marks its house as saved: reviving the map
         // furniture next to the parsed rows would duplicate it.
-        out.saved_houses.insert(row.house_id_u32());
-        match decode_tile_store_blob(&row.data, items_db) {
-            Ok(tiles) => out.tiles.extend(tiles),
+        let house_id = row.house_id_u32();
+        out.saved_houses.insert(house_id);
+        match decode_tile_store_blob(&row.data) {
+            Ok(tiles) => {
+                let tiles = tiles.into_iter().map(|(pos, items)| (house_id, pos, items));
+                out.tiles.extend(tiles);
+            }
             Err(e) => {
-                tracing::warn!(
-                    house_id = row.house_id_u32(),
-                    error = %e,
-                    "tile_store blob parse failed"
-                );
+                tracing::warn!(house_id, error = %e, "tile_store blob parse failed");
+                out.unreadable.push(house_id);
             }
         }
     }
@@ -469,23 +521,49 @@ pub fn decode_all_tile_store_rows(
 /// Overlay the save onto the map. Every field of a saved house, hooked walls included, is
 /// cleared of its map-file contents first, rows or not (`map.c` `PatchSector` 1764-1767,
 /// 1806-1808). Houses never saved (fresh database) keep the mapper's furniture.
-pub fn apply_decoded_house_items(world: &mut GameWorld, decoded: DecodedHouseItems) {
+///
+/// Returns what the next house save would lose: this changes the world only, so a caller can
+/// still stop before anything is written.
+#[must_use]
+pub fn apply_decoded_house_items(
+    world: &mut GameWorld,
+    decoded: DecodedHouseItems,
+) -> HouseItemLoss {
     let mut fields: Vec<Position> = decoded
         .saved_houses
         .iter()
         .flat_map(|&id| super::fields::house_saved_fields(world, id))
-        .chain(decoded.tiles.iter().map(|(pos, _)| *pos))
+        .chain(decoded.tiles.iter().map(|(_, pos, _)| *pos))
         .collect();
     fields.sort_unstable_by_key(|p| (p.z, p.y, p.x));
     fields.dedup();
     for pos in fields {
         clear_saved_house_field(world, pos);
     }
-    for (pos, items) in decoded.tiles {
+    let mut loss = HouseItemLoss {
+        unreadable_rows: decoded.unreadable.len() as u32,
+        houses: decoded.unreadable.into_iter().collect(),
+        ..HouseItemLoss::default()
+    };
+    for (house_id, pos, items) in decoded.tiles {
+        let before = loss.total();
+        // A save writes the fields of the houses only.
+        let is_saved = super::fields::house_field_owner(world, pos).is_some();
         for item in items {
-            let _ = place_loaded_item(world, pos, item);
+            let placed = place_loaded_item(world, pos, item, &mut loss);
+            if let Some(id) = placed.filter(|_| !is_saved) {
+                if is_moveable_house_overlay(world, id) {
+                    loss.lose_placed(world, id);
+                } else {
+                    loss.lose_contents(world, id);
+                }
+            }
+        }
+        if loss.total() > before {
+            loss.houses.insert(house_id);
         }
     }
+    loss
 }
 
 impl GameWorld {
@@ -494,8 +572,8 @@ impl GameWorld {
         encode_house_tile_store(self)
     }
 
-    pub fn load_house_tile_store(&mut self, rows: &[TileStoreRow]) {
-        load_tile_store_into_world(self, rows);
+    pub fn load_house_tile_store(&mut self, rows: &[TileStoreRow]) -> HouseItemLoss {
+        load_tile_store_into_world(self, rows)
     }
 }
 

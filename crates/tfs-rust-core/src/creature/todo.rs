@@ -136,6 +136,10 @@ pub enum CreatureAction {
         channel_id: u16,
         addressee: String,
         check_spamming: bool,
+        /// The player an NPC answers. With the NPC channel (8.2,
+        /// `ProtocolCaps::npc_channel`) the line goes to that player only as
+        /// `TALK_FROM_NPC`; without it the NPC says it in the viewport as before.
+        npc_partner: Option<CreatureId>,
     },
     /// `TDChangeState` — deferred NPC activity transition (`cract.cc:859-861`, `:1393`).
     /// Execute sets Idle (clearing focus) with stimulus yield (`ChangeNPCState(..., true)`).
@@ -191,7 +195,17 @@ impl CreatureAction {
             channel_id: 0,
             addressee: String::new(),
             check_spamming: false,
+            npc_partner: None,
         }
+    }
+
+    /// An NPC dialogue answer to `player` (`TBehaviourDatabase::react` replies).
+    pub(crate) fn npc_reply(text: impl Into<String>, player: CreatureId) -> Self {
+        let mut talk = Self::talk_text(text);
+        if let Self::Talk { npc_partner, .. } = &mut talk {
+            *npc_partner = Some(player);
+        }
+        talk
     }
 }
 
@@ -598,6 +612,11 @@ impl GameWorld {
         }
         // `ToDoUse` binds both objects at packet time (`cract.cc:1319-1330`).
         let bound = self.resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id);
+        if obj2.is_some_and(|o2| self.rope_spot_blocked_740(o2.pos))
+            && !bound.is_some_and(|item| self.item_uses_from_afar(item))
+        {
+            return Err(ReturnValue::NotPossible);
+        }
         let obj2 = obj2.map(|o2| self.bind_use_target_creature(o2));
         // D2/D6 — `UPSTAIRS`/`DOWNSTAIRS` z-floor before walk/wait (`cract.cc:1272-1276`).
         self.validate_action_object_z_floor(cid, obj1)?;
@@ -823,11 +842,19 @@ impl GameWorld {
     pub(crate) fn todo_attack_delay_ms(&self, cid: CreatureId) -> u64 {
         self.creatures.get(cid).map_or(0, |k| {
             let base = k.base();
-            crate::exhaust::swing_delay_ms(
+            let wait = crate::exhaust::swing_delay_ms(
                 base.earliest_attack_ms,
                 base.earliest_spell_server_ms,
                 self.clock.server_ms,
-            )
+            );
+            // 8.4 Protector and Swift Foot: no weapon swings while they last.
+            let buff = match k {
+                CreatureKind::Player(p) => p
+                    .buff_flag_ends_ms(crate::condition::BUFF_NO_ATTACK)
+                    .saturating_sub(self.clock.server_ms),
+                _ => 0,
+            };
+            wait.max(buff)
         })
     }
 
@@ -1169,28 +1196,22 @@ impl GameWorld {
     /// - `MOVENOTPOSSIBLE` (52) → `NotPossible` (Go arm only — `on_walk_step_rejected`)
     /// - `NOWAY` → `ThereIsNoWay` (NOT `MOVENOTPOSSIBLE` — not in the 3-result snapback set)
     pub(crate) fn apply_todo_result_catch(&mut self, cid: CreatureId, rv: ReturnValue) {
-        // 772 `SnapbackNecessary = (this->ToDoClear() || this->Stop)` (`cract.cc:871`).
-        // `Stop` must be captured before `creature_todo_clear` resets `todo_stop`.
-        let was_stopped = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| k.base().todo.todo_stop);
-
+        // 772 `SnapbackNecessary = (this->ToDoClear() || this->Stop)` (`cract.cc:871`):
+        // `ToDoClear` has reset `Stop` by the time it is read, so only a pending `TDGo` counts.
         // `ToDoClear` — clear the queue. `creature_todo_clear` also clears walk state
         // (broader than C++ `ToDoClear`, but correct for a failed action restart).
-        let had_pending_go = self.creature_todo_clear(cid);
-
-        let snapback_necessary = had_pending_go || was_stopped;
+        let snapback_necessary = self.creature_todo_clear(cid);
 
         if rv == ReturnValue::YouAreExhausted {
             // `EXHAUSTED` → `ToDoWait(1000)` + `ToDoStart` (`cract.cc:872-874`).
             self.enqueue_creature_wait(cid, 1000);
-            self.todo_start_from_action(cid, 1000);
+            self.todo_start(cid);
             trace_creature_todo(self, cid, "result_catch_exhausted");
         } else {
             // `ToDoYield` = `ToDoWait(0)` + `ToDoStart` (`cract.cc:875-877`, `:1026-1031`).
             self.enqueue_creature_wait(cid, 0);
-            self.todo_start_from_action(cid, 0);
+            // `ToDoStart` waits out the step in progress (`CalculateDelay`).
+            self.todo_start(cid);
             trace_creature_todo(self, cid, "result_catch_yield");
         }
 

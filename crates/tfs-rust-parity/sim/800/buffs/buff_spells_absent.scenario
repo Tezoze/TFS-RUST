@@ -1,0 +1,25 @@
+# 8.0 has none of the 8.4 spells (buff_spells from 840; data/versions/860 only): Charge
+# (utani tempo hur, TibiaWiki rev 277939) and Blood Rage (utito tempo, rev 263001) are only
+# talk there, cost nothing and change neither speed nor skills. 8.60: sim/860/buffs/charge,
+# sim/860/buffs/blood_rage_protector.
+name sim_800_buff_spells_absent
+version 800
+seed 41
+beats 60
+arena 5
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 60
+mana p1 500 500
+skill p1 sword 60
+equip p1 right 3264
+player p2 1 0
+at 2 p1 say utani tempo hur
+at 30 p1 say utito tempo
+expect 1 p1 speed = 338
+expect 2 p1 mana delta = 0
+expect 2 p1 speed = 338
+expect 2 p2 hears from:p1 utani tempo hur
+expect 30 p1 mana delta = 0
+expect 30 p1 shownsword = 60

@@ -1,0 +1,50 @@
+# 8.4 party spells with three members in range (buff_spells from 840): mana
+# ceil(X * 0.9^(X-1) * base), X = 3. Heal Party (utura mas sio, TibiaWiki rev 317222, base
+# 120 from its page): 292 (the page's table says 291, the one row that rounds down; the
+# formula rounds up). Enchant Party (utori mas sio, rev 257721, base 120): 292, magic level
+# +1 on all three. Protect Party (utamo mas sio, rev 257717, base 90): 219, shielding +3.
+# The party buffs share one slot, so Protect Party replaces Enchant Party's magic level.
+name sim_860_party_spells_three
+version 860
+seed 40
+beats 120
+arena 5
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 40
+mana p1 1000 1000
+skill p1 magic 20
+learn p1 utura mas sio
+player p2 1 0
+premium p2
+vocation p2 sorcerer
+level p2 40
+mana p2 1000 1000
+skill p2 magic 20
+learn p2 utori mas sio
+player p3 0 1
+premium p3
+vocation p3 paladin
+level p3 40
+mana p3 1000 1000
+skill p3 magic 10
+skill p3 shielding 30
+learn p3 utamo mas sio
+at 2 p1 party invite p2
+at 4 p2 party join p1
+at 6 p1 party invite p3
+at 8 p3 party join p1
+at 20 p1 say utura mas sio
+at 40 p2 say utori mas sio
+at 80 p3 say utamo mas sio
+expect 20 p1 mana delta = -292
+expect 40 p2 mana delta = -292
+expect 40 p1 shownmagic = 21
+expect 40 p2 shownmagic = 21
+expect 40 p3 shownmagic = 11
+expect 80 p3 mana delta = -219
+expect 80 p1 shownshielding = 13
+expect 80 p3 shownshielding = 33
+expect 80 p3 shownmagic = 10
+expect 80 p2 shownmagic = 20

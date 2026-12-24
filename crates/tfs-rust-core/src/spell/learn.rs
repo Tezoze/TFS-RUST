@@ -134,7 +134,25 @@ fn names_equiv(a: &str, b: &str) -> bool {
     })
 }
 
-pub fn spell_nr_for_name(name: &str) -> Option<i32> {
+/// The number of the spell called `name` (`TeachSpell(String)`).
+pub fn spell_nr_for_name(registry: &SpellRegistry, name: &str) -> Option<i32> {
+    match instant_named(registry, name) {
+        Some(spell) => spell_nr(spell),
+        None => listed_nr(name),
+    }
+}
+
+pub(crate) fn instant_named<'a>(
+    registry: &'a SpellRegistry,
+    name: &str,
+) -> Option<&'a InstantSpellDef> {
+    let by_name = &registry.instant_by_name;
+    by_name
+        .get(name)
+        .or_else(|| by_name.values().find(|s| s.name.eq_ignore_ascii_case(name)))
+}
+
+fn listed_nr(name: &str) -> Option<i32> {
     SPELL_NR_NAMES
         .iter()
         .find(|(_, n)| names_equiv(n, name))
@@ -148,20 +166,33 @@ fn pack_alias_for_corpus(corpus: &str) -> Option<&'static str> {
         .map(|(_, pack)| *pack)
 }
 
+/// The spell NPCs teach as `nr`: the one whose file says `spell:id(nr)`, else the one with the
+/// 7.72 name of that number.
+pub fn spell_for_nr(registry: &SpellRegistry, nr: i32) -> Option<&InstantSpellDef> {
+    if let Some(spell) = registry.instant_by_id(nr) {
+        return Some(spell);
+    }
+    let corpus = spell_name_for_nr(nr)?;
+    let by_name = &registry.instant_by_name;
+    by_name
+        .get(corpus)
+        .or_else(|| by_name.get(pack_alias_for_corpus(corpus)?))
+}
+
+/// The number of a spell: from its file, else from the 7.72 list.
+fn spell_nr(spell: &InstantSpellDef) -> Option<i32> {
+    if spell.id != 0 {
+        return Some(i32::from(spell.id));
+    }
+    listed_nr(&spell.name)
+}
+
 /// Display / persist name: pack `spell:name()` when registered, else Comment.
 pub fn teach_spell_persist_key_for_registry(nr: i32, registry: &SpellRegistry) -> String {
-    let Some(corpus) = spell_name_for_nr(nr) else {
-        return nr.to_string();
-    };
-    if registry.instant_by_name.contains_key(corpus) {
-        return corpus.to_string();
-    }
-    if let Some(pack) = pack_alias_for_corpus(corpus)
-        && registry.instant_by_name.contains_key(pack)
-    {
-        return pack.to_string();
-    }
-    corpus.to_string()
+    spell_for_nr(registry, nr)
+        .map(|spell| spell.name.as_str())
+        .or_else(|| spell_name_for_nr(nr))
+        .map_or_else(|| nr.to_string(), str::to_string)
 }
 
 #[cfg(test)]
@@ -170,9 +201,10 @@ pub fn teach_spell_persist_key(nr: i32) -> String {
 }
 
 /// `CheckSpellbook` only wraps `CastSpell`/`RuneSpell` (ex/ut/ad).
-/// House `al*` / GM `om*` and level-0 instants skip SpellKnown.
+/// House `al*` / GM `om*` and instants without a level skip SpellKnown. 7.4 spells ask for a
+/// magic level instead, and the ones at magic level 0 set `needLearn`.
 pub fn spoken_spell_requires_learn(spell: &InstantSpellDef) -> bool {
-    if spell.level == 0 {
+    if spell.level == 0 && spell.magic_level == 0 && !spell.need_learn {
         return false;
     }
     let glued: String = spell
@@ -184,38 +216,73 @@ pub fn spoken_spell_requires_learn(spell: &InstantSpellDef) -> bool {
     !(glued.starts_with("al") || glued.starts_with("om"))
 }
 
-pub fn persist_knows_spell_name(spells: &[String], name: &str) -> bool {
-    let nr = spell_nr_for_name(name).map(|n| n.to_string());
-    spells
-        .iter()
-        .any(|s| names_equiv(s, name) || nr.as_ref().is_some_and(|k| s == k))
+/// Did the character learn the spell called `name`?
+pub fn persist_knows_spell_name(registry: &SpellRegistry, spells: &[String], name: &str) -> bool {
+    match instant_named(registry, name) {
+        Some(spell) => persist_knows_spell(spells, spell),
+        None => knows(spells, name, listed_nr(name)),
+    }
 }
 
+/// Characters keep the name they learned a spell by. A spell that got another name since then,
+/// such as Antidote (now Cure Poison), is found by its number.
 pub fn persist_knows_spell(spells: &[String], spell: &InstantSpellDef) -> bool {
-    persist_knows_spell_name(spells, &spell.name)
+    knows(spells, &spell.name, spell_nr(spell))
 }
 
-pub fn persist_knows_spell_nr(spells: &[String], nr: i32) -> bool {
-    let key = nr.to_string();
-    let name = spell_name_for_nr(nr);
-    spells
-        .iter()
-        .any(|s| s == &key || name.is_some_and(|n| names_equiv(s, n)))
+pub fn persist_knows_spell_nr(registry: &SpellRegistry, spells: &[String], nr: i32) -> bool {
+    match spell_for_nr(registry, nr) {
+        Some(spell) => persist_knows_spell(spells, spell),
+        None => knows(spells, spell_name_for_nr(nr).unwrap_or_default(), Some(nr)),
+    }
 }
 
-pub fn spell_level_for_nr(registry: &SpellRegistry, nr: i32) -> i32 {
-    let Some(corpus) = spell_name_for_nr(nr) else {
-        return 0;
+fn knows(spells: &[String], name: &str, nr: Option<i32>) -> bool {
+    let key = nr.map(|n| n.to_string());
+    let listed = nr.and_then(spell_name_for_nr);
+    spells.iter().any(|learned| {
+        names_equiv(learned, name)
+            || key.as_ref().is_some_and(|k| learned == k)
+            || listed.is_some_and(|n| names_equiv(learned, n))
+    })
+}
+
+/// Learn the spell called `name`. `false` when the server has no spell file with that name.
+pub fn learn_spell_by_name(registry: &SpellRegistry, spells: &mut Vec<String>, name: &str) -> bool {
+    let Some(spell) = instant_named(registry, name) else {
+        return false;
     };
-    if let Some(d) = registry.instant_by_name.get(corpus) {
-        return d.level as i32;
+    if !persist_knows_spell(spells, spell) {
+        spells.push(spell.name.clone());
     }
-    if let Some(pack) = pack_alias_for_corpus(corpus)
-        && let Some(d) = registry.instant_by_name.get(pack)
-    {
-        return d.level as i32;
-    }
-    0
+    true
+}
+
+/// Forget the spell called `name`, by whatever name or number it was learned. `false` when it
+/// was not known.
+pub fn forget_spell_by_name(
+    registry: &SpellRegistry,
+    spells: &mut Vec<String>,
+    name: &str,
+) -> bool {
+    let before = spells.len();
+    spells
+        .retain(|learned| !persist_knows_spell_name(registry, std::slice::from_ref(learned), name));
+    spells.len() != before
+}
+
+fn required_level(spell: &InstantSpellDef) -> i32 {
+    let level = if spell.level > 0 {
+        spell.level
+    } else {
+        spell.magic_level
+    };
+    level as i32
+}
+
+/// The level a teacher asks for: the spell's level, or its magic level when it has none (7.4).
+pub fn spell_level_for_nr(registry: &SpellRegistry, nr: i32) -> i32 {
+    spell_for_nr(registry, nr).map_or(0, required_level)
 }
 
 #[cfg(test)]
@@ -249,6 +316,30 @@ mod tests {
         assert!(spoken_spell_requires_learn(&haste));
     }
 
+    /// 7.4 spells have a magic level instead of a level, down to magic level 0.
+    #[test]
+    fn magic_level_spells_are_learned() {
+        let haste = InstantSpellDef {
+            words: "ut,ani, hur".into(),
+            magic_level: 4,
+            name: "Haste".into(),
+            ..Default::default()
+        };
+        assert!(spoken_spell_requires_learn(&haste));
+        let mut light = InstantSpellDef {
+            words: "ut,evo, lux".into(),
+            name: "Light".into(),
+            ..Default::default()
+        };
+        assert!(!spoken_spell_requires_learn(&light));
+        light.need_learn = true;
+        assert!(spoken_spell_requires_learn(&light));
+
+        let mut registry = SpellRegistry::default();
+        registry.instant_by_name.insert("Haste".into(), haste);
+        assert_eq!(spell_level_for_nr(&registry, 6), 4);
+    }
+
     #[test]
     fn persist_matches_name_or_nr() {
         let spell = InstantSpellDef {
@@ -258,7 +349,11 @@ mod tests {
         assert!(persist_knows_spell(&["20".into()], &spell));
         assert!(persist_knows_spell(&["find person".into()], &spell));
         assert!(!persist_knows_spell(&["Light".into()], &spell));
-        assert!(persist_knows_spell_nr(&["Find Person".into()], 20));
+        assert!(persist_knows_spell_nr(
+            &SpellRegistry::default(),
+            &["Find Person".into()],
+            20
+        ));
         assert_eq!(teach_spell_persist_key(20), "Find Person");
     }
 
@@ -270,8 +365,13 @@ mod tests {
         };
         assert!(persist_knows_spell(&["Invisible".into()], &invis));
         assert!(persist_knows_spell(&["45".into()], &invis));
-        assert!(persist_knows_spell_nr(&["Invisibility".into()], 45));
+        assert!(persist_knows_spell_nr(
+            &SpellRegistry::default(),
+            &["Invisibility".into()],
+            45
+        ));
         assert!(persist_knows_spell_name(
+            &SpellRegistry::default(),
             &["Invisible".into()],
             "Invisibility"
         ));
@@ -297,5 +397,76 @@ mod tests {
             teach_spell_persist_key_for_registry(45, &registry),
             "Invisibility"
         );
+    }
+
+    fn shipped_spells(version: tfs_rust_common::ProtocolVersion) -> SpellRegistry {
+        let data = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut lua = tfs_rust_lua::LuaRuntime::new().expect("runtime");
+        lua.set_data_paths(tfs_rust_common::DataPaths::for_version(&data, version))
+            .expect("data paths");
+        lua.load_spell_scripts(&data).expect("spells")
+    }
+
+    /// NPCs teach by the 7.72 number, also the spells 8.x renamed. Without this a player paid
+    /// for "Antidote" on 8.60 and could not cast "Cure Poison".
+    #[test]
+    fn numbers_reach_the_spells_that_8x_renamed() {
+        use tfs_rust_common::ProtocolVersion;
+        let old = shipped_spells(ProtocolVersion::V772);
+        for version in [ProtocolVersion::V800, ProtocolVersion::V860] {
+            let registry = shipped_spells(version);
+            for &(nr, name) in SPELL_NR_NAMES {
+                // The game master spells are not in the pack, and 8.1 took three spells out.
+                let gone = version == ProtocolVersion::V860
+                    && ["Ultimate Explosion", "Poison Storm", "Envenom"].contains(&name);
+                if spell_for_nr(&old, nr).is_none() || gone {
+                    continue;
+                }
+                let spell = spell_for_nr(&registry, nr)
+                    .unwrap_or_else(|| panic!("{version:?}: number {nr} ({name}) has no spell"));
+                let key = teach_spell_persist_key_for_registry(nr, &registry);
+                assert!(persist_knows_spell(&[key], spell), "{version:?}: {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_renamed_spell_stays_learned() {
+        let registry = shipped_spells(tfs_rust_common::ProtocolVersion::V860);
+        let cure = &registry.instant_by_name["Cure Poison"];
+        for learned in ["Antidote", "antidote", "29", "Cure Poison"] {
+            let learned = [learned.to_string()];
+            assert!(persist_knows_spell(&learned, cure), "{learned:?}");
+            assert!(persist_knows_spell_nr(&registry, &learned, 29));
+            assert!(persist_knows_spell_name(&registry, &learned, "Cure Poison"));
+        }
+        assert!(!persist_knows_spell(&["Light".into()], cure));
+        assert_eq!(spell_level_for_nr(&registry, 29), 10);
+        assert_eq!(spell_nr_for_name(&registry, "cure poison"), Some(29));
+    }
+
+    /// A spell of the server owner's: any free number in its file makes it teachable.
+    #[test]
+    fn a_new_spell_is_taught_by_the_number_in_its_file() {
+        let mut registry = SpellRegistry::default();
+        registry.instant_by_name.insert(
+            "Ice Rain".into(),
+            InstantSpellDef {
+                id: 200,
+                name: "Ice Rain".into(),
+                level: 40,
+                ..Default::default()
+            },
+        );
+        let spell = &registry.instant_by_name["Ice Rain"];
+        assert_eq!(
+            teach_spell_persist_key_for_registry(200, &registry),
+            "Ice Rain"
+        );
+        assert!(persist_knows_spell(&["Ice Rain".into()], spell));
+        assert!(persist_knows_spell_nr(&registry, &["Ice Rain".into()], 200));
+        assert!(!persist_knows_spell_nr(&registry, &["Light".into()], 200));
+        assert_eq!(spell_level_for_nr(&registry, 200), 40);
+        assert_eq!(spell_nr_for_name(&registry, "ice rain"), Some(200));
     }
 }

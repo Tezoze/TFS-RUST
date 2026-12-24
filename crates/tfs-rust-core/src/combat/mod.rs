@@ -38,6 +38,19 @@ pub struct CombatDamage {
     pub secondary: (CombatType, i32),
 }
 
+/// Where a hit comes from: the `origin` of `onHealthChange` (TFS `CombatOrigin`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum HitOrigin {
+    /// Poison, fire and energy ticks, and fields.
+    Condition = 1,
+    /// Spells, runes and everything else.
+    Spell = 2,
+    Melee = 3,
+    /// Bows, thrown weapons, wands and rods.
+    Ranged = 4,
+}
+
 /// Parameters for [`execute`].
 #[derive(Debug, Clone)]
 pub struct CombatParams {
@@ -51,11 +64,10 @@ pub struct CombatParams {
     /// it after PvP-half/absorb, before mana shield (`crmain.cc:624-630`).
     /// Callers that pre-rolled armor (legacy) leave this `None`.
     pub armor: Option<i32>,
-    /// Magic-field / trap init + DoT — full damage between players (`moveuse.dat` Trap Damage).
-    /// Decompile only skips PvP half for `DAMAGE_*_PERIODIC` arms; field init + burning/poison/
-    /// energy Event ticks use instant types and would halve when `Attacker`/`Origin` is set
-    /// (`crmain.cc:497-501`, `crskill.cc:1061`).
-    pub skip_pvp_half: bool,
+    /// No halving between players, for this hit and for the ticks it leaves
+    /// (`MechanicsProfile::fields_hit_players_in_full`).
+    pub full_player_damage: bool,
+    pub origin: HitOrigin,
 }
 
 impl Default for CombatParams {
@@ -65,7 +77,8 @@ impl Default for CombatParams {
             dispel: None,
             apply_condition: None,
             armor: None,
-            skip_pvp_half: false,
+            full_player_damage: false,
+            origin: HitOrigin::Spell,
         }
     }
 }
@@ -271,6 +284,11 @@ pub fn combat_type_hit_effect(combat_type: CombatType) -> Option<u8> {
         CombatType::Fire => Some(16),   // CONST_ME_HITBYFIRE / EFFECT_FIRE
         CombatType::LifeDrain => Some(14), // CONST_ME_MAGIC_RED / EFFECT_MAGIC_RED
         CombatType::ManaDrain => Some(14), // EFFECT_MAGIC_RED — `crmain.cc:655`
+        // 8.1 elements; last-resort source TFS 8.60 `combatGetTypeInfo`.
+        CombatType::Ice => Some(44),   // CONST_ME_ICEATTACK
+        CombatType::Holy => Some(40),  // CONST_ME_HOLYDAMAGE
+        CombatType::Death => Some(39), // CONST_ME_SMALLCLOUDS
+        CombatType::Drown => Some(2),  // CONST_ME_LOSEENERGY
         _ => None,
     }
 }

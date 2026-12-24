@@ -139,7 +139,6 @@ impl GameWorld {
 mod tests {
     use super::*;
     use crate::config::ConfigManager;
-    use std::fs;
     use std::path::PathBuf;
     use tfs_rust_content::vocations::VocationRegistry;
 
@@ -149,16 +148,7 @@ mod tests {
     }
 
     fn temp_config(contents: &str) -> ConfigManager {
-        let mut path = std::env::temp_dir();
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        path.push(format!(
-            "tfs-premium-promotion-{}-{nanos}.lua",
-            std::process::id()
-        ));
-        fs::write(&path, contents).expect("write temp config");
-        ConfigManager::load(&path).expect("load temp config")
+        ConfigManager::from_source(contents, "test config").expect("load test config")
     }
 
     #[test]

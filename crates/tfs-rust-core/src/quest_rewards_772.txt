@@ -1,0 +1,230 @@
+# What each 7.72 quest chest gives, from the objects with a ChestQuestNumber in the original map
+# (map/*.sec): quest number, item, contents of a bag. `Copy` (operate.cc) puts each object
+# before the last one, so the contents are the map's in reverse. Charges the map leaves out are
+# the item's TotalUses in objects.srv.
+14: 2970 key=3800
+15: 2853 [3598 amount=7, 2970 key=3801, 3598 amount=20]
+16: 2970 key=3802
+17: 3587
+18: 2821 text="Hardek *\nBozo *\nSam ****\nOswald \nPartos ***\nQuentin *\nTark ***\nHarsky ***\nStutch *\nFerumbras * \nFrodo ** \nNoodles **** \n"
+19: 2970 key=4601
+20: 2854 [2882, 2856, 2881, 2905]
+21: 3358
+22: 3354
+23: 2853 [3031 amount=40, 3447 amount=12]
+24: 2853 [3430, 3374]
+25: 2853 [3551, 1781 amount=5, 3031 amount=50]
+26: 2853 [3466, 2992 amount=4, 2874 liquid=9]
+27: 2984
+28: 2969 key=4603
+29: 3367
+30: 3300
+31: 3462
+32: 3483
+33: 2853 [3447 amount=10, 3448 amount=4]
+34: 3283
+35: 3292
+36: 2970 key=3899
+37: 2853 [2874 liquid=11, 2874 liquid=10, 3448 amount=5, 3350]
+38: 2969 key=3650
+39: 2969 key=3610
+40: 2969 key=3701
+41: 3073
+42: 3035 amount=100
+43: 3034 amount=32
+44: 3215
+46: 2821 text="<you recognize a torn diary of some sort>\n... Now I have the information I needed so much. It cost me a fortune, but my love is with it. The evil Minz hid my beloved Caramellia in a tower in the femur hills, I will travel ...\n... almost killed me but i made it to the tower. Sadly the druid enchanted the area with some nature-magic and the grass is almost impassable ... \n... met a wandering elf and bought a machete. Now I will be able ... \n... not possible! I am not trained enough to cut the fast growing grass away quick enough to clear a path to the tower ... \n... will hide for the night in a nearby cave I have spotted this morning while passing by and will tomorrow travel to the town to improve my grass-cutting-skill. I am sure if I am more familiar with that I will make it!"
+49: 2969 key=5010
+50: 3419
+51: 2853 [2972 key=6010, 3115, 3049, 3034 amount=2, 3114]
+52: 2970 key=4501
+53: 2853 [3384, 3298 amount=4, 3147, 3031 amount=33, 2970 key=4502]
+54: 2970 key=4503
+55: 2969 key=3600
+56: 2969 key=3620
+57: 2969 key=3667
+58: 2853 [3579 amount=2]
+59: 3272
+60: 2955
+61: 2973 key=3520
+65: 3723
+67: 3351
+68: 2815 text="Looks like the fox is out!\nMore luck next time!\nSigned:\nthe horned fox"
+69: 3310
+70: 3031 amount=56
+71: 3031 amount=47
+72: 3425
+73: 3282
+74: 2853 [3059, 3147, 2874 liquid=10]
+75: 2853 [3031 amount=100, 3028 amount=2]
+76: 2969 key=3008
+77: 2853 [3284 charges=1, 3297]
+78: 2853 [3051, 3081 charges=5]
+79: 2854 [3448 amount=30, 3299, 3299]
+80: 3317
+81: 3307
+82: 2853 [3026 amount=3, 3031 amount=77, 3031 amount=98]
+83: 2853 [3147, 3147, 3147]
+84: 3054 charges=200
+85: 3409
+86: 3083 charges=150
+87: 3372
+88: 3076
+89: 3053
+90: 3082 charges=50
+91: 2854 [3448 amount=60, 3449 amount=30, 2874 liquid=10, 2874 liquid=11]
+92: 2854 [3029 amount=2, 3350]
+93: 2853 [3463, 3004, 2989]
+94: 2853 [3147, 3147, 3147, 3031 amount=76]
+95: 3285
+96: 2853 [3026, 3207]
+97: 2853 [3097, 3012]
+98: 2853 [3031 amount=100, 3027 amount=2, 3008]
+99: 2854 [3147, 3092, 3046]
+100: 2853 [3377]
+106: 3421
+107: 3305
+108: 3383
+109: 2853 [3085 charges=200, 3052]
+110: 3357
+111: 3084 charges=250
+112: 3049
+113: 3026 amount=3
+114: 3301
+115: 2853 [3017, 3030 amount=2, 3028 amount=3]
+116: 3031 amount=100
+117: 3208
+118: 3034
+119: 2821 text="Diary of Hengis Wulfson\n...\nI can only hope I can escape the \ncyclops someday. For now I have \noccupied their chief with an attempt \nto learn to read and write, but for \nhow long?\nI'm so desperate. \nWhat a foolish idea to travel here to \nsearch the famous treasures of this \nancient, knightly order. \nI wish I had never heard about it. \nI wish I had never sung that song. \nNo clue how many unfortunate souls I have lured to death with it.\n"
+120: 3032 amount=2
+121: 2854 [3123, 3155 charges=1, 3361, 3353, 3285, 3506 text="Dear Muriel!\nMy apprentice behaves strange lately. \nI fear he has something evil in mind. \nHe must have stolen the books about \nnecromancy you were missing after \nour last visit but I have no proof yet. \nThank the gods he knows not about \nthe fountain of life and the caves of \ninferno yet. I will send Laira to town in \nsome days, since i think she's in danger \nif I'm right about Porgol. \n\nYour Friend, \nArcian"]
+122: 3320
+123: 2853 [3028 amount=7, 3085 charges=200, 3098]
+124: 2853 [2971 key=3702, 3048 charges=20, 3085 charges=200, 3271, 2821 text="This is the Journal of Krendorak, \nthe last of the Nightmare Knights:\n\nI tried to discover the secret of \nmy ancestors, but I failed. \nThe damned dragons tricked me! \nI escaped but I know I'm mortaly \nwounded. Even if I could get out off here, \nI will never make it to Knightwatch Tower \nto use its secret to resupply. Since \nnow that Camdrek is dead I will never be \nable to open it...\nIt is so hot, my sight is fading...\nMay the gods forgive my failing...\n"]
+125: 3050
+126: 3056 charges=200
+127: 2853 [3324, 3567, 3436]
+128: 3266
+129: 2970 key=3303
+130: 2970 key=3301
+131: 2969 key=3302
+132: 2972 key=3304
+133: 2853 [3295, 3039]
+134: 2853 [3029, 3028, 3097]
+135: 3279
+136: 3323
+137: 3391
+138: 3046
+139: 3209
+140: 3093
+141: 3083 charges=150
+142: 3030 amount=2
+143: 3028
+144: 3287 amount=10
+145: 3029 amount=4
+146: 3356
+147: 3269
+148: 3081 charges=5
+149: 3210
+150: 3014
+151: 3380
+152: 3385
+153: 3734
+154: 3381
+155: 3314
+156: 3313
+157: 3433
+158: 3323
+159: 2822 text="*You see a map of our world Tibia*"
+160: 2823 text="*You see a map of the surface of the Fields of Glory. There are many red lines and two golden points on it. You wonder what their meaning is.*"
+161: 2848
+162: 2853 [2819 text="Dear Gelunidas,\nI request that you send me the twinkiller-rune I ordered some months ago immediately. If I am convinced that they work as promised I will order them in greater numbers. They might be handy in my next schemes. As this letter should show you, the tales of my death are wildly exagerated. I hope you and your warlock brethren did not think you get off the hook that easy? If you don't work on the stuff I ordered and I do not receive the stuff I ordered in time, be prepared for a visit. You won't like my new friends that I would introduce to you.\n\nFerumbras", 3155 charges=2]
+163: 3068
+164: 3049
+165: 3051
+166: 2853 [3029 amount=4, 3028 amount=3, 3007, 3052, 3055]
+167: 3315
+168: 3420
+169: 3360
+170: 3428
+171: 3369
+172: 3318
+173: 3082 charges=50
+174: 3097
+175: 2972 key=3980
+176: 3302
+177: 3434
+178: 2853 [3058, 3027, 3078]
+179: 3039
+180: 3093
+181: 3160 charges=3
+182: 2857 [2874 liquid=10, 2874 liquid=10, 2874 liquid=10, 2874 liquid=10, 2874 liquid=10]
+183: 3053
+184: 3091
+185: 3004
+186: 3085 charges=200
+187: 3387
+188: 3420
+189: 3554
+190: 3035 amount=100
+191: 2857 [3046, 3077, 3084 charges=250, 3098]
+192: 2969 key=4055
+193: 3081 charges=5
+194: 3049
+195: 3428
+196: 3281
+197: 3079
+198: 3035 amount=100
+200: 3318
+201: 3370
+202: 3280
+203 @33227,31656,13: 3388
+203 @33229,31656,13: 3288
+203 @33231,31656,13: 3319
+203 @33233,31656,13: 2856 [3213]
+206: 2853 [3050, 2953, 3033 amount=2]
+207: 2854 [3121, 3212 text="<the text seems to be a mostly ruined diary of some sort, found on the body of a dead monk. Most passages make no sense at all to you>\n... abbot still clueless abour my ...\n...\nAfter all those perils and puzzels I have located the throne of darkness at last. I will lead ...\n...\n... crypts and monsters ... found one of the caged demons that seem to be leached as a powersupply of some sort ...\n...\n... switches on the end of the scorpion path and the lair of the wicked web ... \n... died but I could make it to the throne. My wards are holding the howling ghosts and spectres at bay for now and I prepare to unleash the powers of the throne ... \n...\n... still impossible! My wards are fading and the ancient spirits feel that they will soon claim another victory. I failed the brotherhood and will soon join the howling hords in their eternal torment and madness. ...\n...\nhas stoped. I KNOW they are coming after me now. I can see the flickering of the shadows as they aproach. THEY ARE COMING", 3123, 3122]
+208: 2969 key=5010
+209: 2821 text="The riddle\n\nOnce upon a time, there have been a knight, a druid, a paladin and a sorcerer that survived the great battle upon the fields of glory. Some of them were wounded, some not. All were deadly tired. They had to escape from a hord of orcs, a whole tribe with more then 35 fighters. Late in the night, they came to a huge bridge, or at least the rest of a once mighty bridge. It was small and seemed to be not very save. The sorcerer screamed some loud and mighty words and for a second the bridge glew in a blue light.\n \"I see\"  the sorcerer said, \"that this bridge will break down and fall into the water within 60 minutes. So we have to hurry up. It will only hold two of us at the same time and it is a long bridge. The wounded knight will need 25 minutes to go over the bridge, and it will take me 20. The paladin can go faster, so he will be on the other side within 10 minutes.\" \nPointing at the druid he said: \"And you can use your spell to move faster. You will need only 5 minutes.\"\n \"Ok then, let´s go! Don´t waste time\" shouted the knight and started to go. But then he stopped. \"I can´t see anything. The bridge is dangerous. We will need your magic light wand to cross it. Without light we will fall down in the cold and deep water. So always someone has to return to bring back the wand of light to the others.\"\n \"What shall we do now?\" asked the paladin \"How can we all reach the other side before the evil orcs will get us? I have no arrow left and we can´t fight them! In which order we have to pass the bridge? Who should go first?\"\nThe druid started to grumbel: \"Let me say k for knight, d for druid, s for sorcerer, p for paladin. hmmm.... and now let me thing: \n\ndk-d-dp- \n\nand hmmmm nonono.\n\n\nHmmmmmmmmmmmmmmmmmmm.\"\n\"Got it!\" the sorcerer screamed. \"Let´s run!\"\n\n"
+210: 2969 key=4009
+213: 2853 [3450 amount=5, 3449 amount=12]
+214: 2821 text="... the dreammaster retreated to the world behind the curtains of awareness, I cant reach him, now that the last hall of dreams is lost to the forces of evil. I sealed Goshnar's grave so noone can enter the pits without knowledge of our secret. I will try to retreat to knightwatch tower and wait for a dreamer in possession of the key, so we can travel one of the dreampaths to a safer place to regroup and plan a counterattack. I fear we have to recruit new members and there is only little time left to train them. I hope Taciror will not waste our last forces in a futile attack on the ruthless seven. Our order has never truly recovered from the losses in our war against Goshnar and his undead hordes. Now with the death of our leaders and best warriors in the attack of the demonic forces we don't stand a chance against our enemies. Our only hope is to gather new forces and retake the chamber of dreams. Of couse I know the right method to distract hugo long enough to get past him. The dreammaster is important to teach our recruits in the old ways and the art of dreamwalking. We need a leader for our cause and we need him bad. Headless we will fail and fall. It's already uncertain who took the nightmare chronicles out of the pits and I have no idea where they hid them. They are fighting about power and influence but unity is the key to success. Our whole order is centred about unity. All our rituals and procedures rooted on unity and sharing, they can't neglect it."
+215: 3265
+216: 2859 [3053, 3035 amount=5, 3083 charges=150, 3059, 2949]
+221: 2853 [2815 text="I have to hide that key better. One of that greedy adventurers that came here seemingly out of nowhere and refused to tell me how he got here stole it and disturbed the contemplation of the brothers upstairs. Gladly they could defeat him. When will those people learn some respect. How could they think there would anything valuable? The next intruders will pay a bitter price for such an act of evil!", 2969 key=3350]
+223: 2920
+224: 3379
+225: 3205
+226: 2969 key=5000
+232: 3218
+243: 3219
+247: 3217
+253: 2853 [3083 charges=150, 3029 amount=2, 3097]
+254: 3271
+255: 2821 text="If you found this in a corpse behind a questdoor, its a bug. Please report it."
+257: 3026
+261: 3222
+262: 3223
+263: 3224
+264: 3225
+265: 3226
+266: 3227
+267: 3228
+268: 2816 text="...so Margathla revealed him one of the secrets he guarded. A secret long thought to be forgotten. And so he forged the parts of the mask and assembled it on the demonic altar he secretly built in the centre of the complex beneath the great pyramid that was supposed to become the final resting place of his father. The magic of the altar was that strong, that its power could fuse the parts to become the famous helmet of the ancients, when they even came close to it. He crafted eight helmets for him and his allies. His own helmet was imbued with the eternal power of a soul ruby, but his co-conspirators had to rely on ordinary rubies to obtain at least a fraction of the power of their masters helmet. Each of them was granted the secret to forge a single part of the helmet. Arkhothep knew they would never share their knowledge with each other and their greed would lead them to diffuse their energies to plot against each other instead of working against him."
+269: 2816 text="In ancient tombs beneath the burning endless sands\n\nWhere neither sunlight reaches nor the pale-faced moon\n\nThe whispers of the long deceased traitors dance\nBloodthirsty creatures screeching an unholy tune\n\nDark are the mysteries surrounded by doomed cries\n\nUncurtained to the warriors of righteous mind\n\nWho well-prepared with magic, sharpened blade and eyes\n\nStep through the doors and leave their mortal fear behind."
+290: 3397
+291: 2973 key=5050
+292: 3044 amount=2
+294: 4827
+295: 4831
+298: 4832
+312: 4844
+314: 4841
+319: 4836
+324: 4839
+326: 4834
+328: 4847
+329: 4846
+330: 4838
+331: 4829
+332: 4871

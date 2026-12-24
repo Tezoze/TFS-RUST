@@ -1,9 +1,11 @@
+-- Quest chests by action id: 1000 + the quest number, which is also the storage key. These are
+-- not item ids. `crates/tfs-rust-lua/tests/quest_chests.rs` checks them against both maps.
 local chests = {
-	[1259] = {
+	[1014] = {
 		storageValue = 14,
 		item = {id = 2970, keynumber = 3800}, -- a copper key
 	},
-	[1260] = {
+	[1015] = {
 		storageValue = 15,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -12,23 +14,23 @@ local chests = {
 			{id = 3598, count = 7}, -- a cookie
 		},
 	},
-	[1261] = {
+	[1016] = {
 		storageValue = 16,
 		item = {id = 2970, keynumber = 3802}, -- a copper key
 	},
-	[1262] = {
+	[1017] = {
 		storageValue = 17,
 		item = {id = 3587, count = 1}, -- a banana
 	},
-	[1263] = {
+	[1018] = {
 		storageValue = 18,
 		item = {id = 2821, count = 1, text = "Hardek *\nBozo *\nSam ****\nOswald \nPartos ***\nQuentin *\nTark ***\nHarsky ***\nStutch *\nFerumbras * \nFrodo ** \nNoodles **** \n"}, -- a book
 	},
-	[1264] = {
+	[1019] = {
 		storageValue = 19,
 		item = {id = 2970, keynumber = 4601}, -- a copper key
 	},
-	[1265] = {
+	[1020] = {
 		storageValue = 20,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -38,15 +40,15 @@ local chests = {
 			{id = 2882, count = 1}, -- a jug
 		},
 	},
-	[1266] = {
+	[1021] = {
 		storageValue = 21,
 		item = {id = 3358, count = 1}, -- a chain armor
 	},
-	[1267] = {
+	[1022] = {
 		storageValue = 22,
 		item = {id = 3354, count = 1}, -- a brass helmet
 	},
-	[1268] = {
+	[1023] = {
 		storageValue = 23,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -54,7 +56,7 @@ local chests = {
 			{id = 3031, count = 40}, -- a gold coin
 		},
 	},
-	[1269] = {
+	[1024] = {
 		storageValue = 24,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -62,7 +64,7 @@ local chests = {
 			{id = 3430, count = 1}, -- a copper shield
 		},
 	},
-	[1270] = {
+	[1025] = {
 		storageValue = 25,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -71,7 +73,7 @@ local chests = {
 			{id = 3551, count = 1}, -- sandals
 		},
 	},
-	[1271] = {
+	[1026] = {
 		storageValue = 26,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -80,31 +82,31 @@ local chests = {
 			{id = 3466, count = 1}, -- a pan
 		},
 	},
-	[1272] = {
+	[1027] = {
 		storageValue = 27,
 		item = {id = 2984, count = 1}, -- a honey flower
 	},
-	[1273] = {
+	[1028] = {
 		storageValue = 28,
 		item = {id = 2969, keynumber = 4603}, -- a silver key
 	},
-	[1274] = {
+	[1029] = {
 		storageValue = 29,
 		item = {id = 3367, count = 1}, -- a viking helmet
 	},
-	[1275] = {
+	[1030] = {
 		storageValue = 30,
 		item = {id = 3300, count = 1}, -- a katana
 	},
-	[1276] = {
+	[1031] = {
 		storageValue = 31,
 		item = {id = 3462, count = 1}, -- a small axe
 	},
-	[1277] = {
+	[1032] = {
 		storageValue = 32,
 		item = {id = 3483, count = 1}, -- a fishing rod
 	},
-	[1278] = {
+	[1033] = {
 		storageValue = 33,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -112,19 +114,19 @@ local chests = {
 			{id = 3447, count = 10}, -- an arrow
 		},
 	},
-	[1279] = {
+	[1034] = {
 		storageValue = 34,
 		item = {id = 3283, count = 1}, -- a carlin sword
 	},
-	[1280] = {
+	[1035] = {
 		storageValue = 35,
 		item = {id = 3292, count = 1}, -- a combat knife
 	},
-	[1281] = {
+	[1036] = {
 		storageValue = 36,
 		item = {id = 2970, keynumber = 3899}, -- a copper key
 	},
-	[1282] = {
+	[1037] = {
 		storageValue = 37,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -134,47 +136,48 @@ local chests = {
 			{id = 2874, subtype = 11}, -- a vial
 		},
 	},
-	[1283] = {
+	[1038] = {
 		storageValue = 38,
 		item = {id = 2969, keynumber = 3650}, -- a silver key
 	},
-	[1284] = {
+	[1039] = {
 		storageValue = 39,
 		item = {id = 2969, keynumber = 3610}, -- a silver key
 	},
-	[1285] = {
+	[1040] = {
 		storageValue = 40,
 		item = {id = 2969, keynumber = 3701}, -- a silver key
 	},
-	[1286] = {
+	[1041] = {
 		storageValue = 41,
-		item = {id = 3073, count = 1}, -- a wand of cosmic energy
+		-- a wand of cosmic energy; 7.4: a wooden wand (docs/740.md)
+		item = {id = MECHANICS_VERSION == 740 and 3065 or 3073, count = 1},
 	},
-	[1287] = {
+	[1042] = {
 		storageValue = 42,
 		item = {id = 3035, count = 100}, -- a platinum coin
 	},
-	[1288] = {
+	[1043] = {
 		storageValue = 43,
 		item = {id = 3034, count = 32}, -- a talon
 	},
-	[1289] = {
+	[1044] = {
 		storageValue = 44,
 		item = {id = 3215, count = 1}, -- a phoenix egg
 	},
-	[1291] = {
+	[1046] = {
 		storageValue = 46,
 		item = {id = 2821, count = 1, text = "<you recognize a torn diary of some sort>\n... Now I have the information I needed so much. It cost me a fortune, but my love is with it. The evil Minz hid my beloved Caramellia in a tower in the femur hills, I will travel ...\n... almost killed me but i made it to the tower. Sadly the druid enchanted the area with some nature-magic and the grass is almost impassable ... \n... met a wandering elf and bought a machete. Now I will be able ... \n... not possible! I am not trained enough to cut the fast growing grass away quick enough to clear a path to the tower ... \n... will hide for the night in a nearby cave I have spotted this morning while passing by and will tomorrow travel to the town to improve my grass-cutting-skill. I am sure if I am more familiar with that I will make it!"}, -- a book
 	},
-	[1294] = {
+	[1049] = {
 		storageValue = 49,
 		item = {id = 2969, keynumber = 5010}, -- a silver key
 	},
-	[1295] = {
+	[1050] = {
 		storageValue = 50,
 		item = {id = 3419, count = 1}, -- a crown shield
 	},
-	[1296] = {
+	[1051] = {
 		storageValue = 51,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -185,11 +188,11 @@ local chests = {
 			{id = 2972, keynumber = 6010}, -- a golden key
 		},
 	},
-	[1297] = {
+	[1052] = {
 		storageValue = 52,
 		item = {id = 2970, keynumber = 4501}, -- a copper key
 	},
-	[1298] = {
+	[1053] = {
 		storageValue = 53,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -200,74 +203,74 @@ local chests = {
 			{id = 3384, count = 1}, -- a dark helmet
 		},
 	},
-	[1299] = {
+	[1054] = {
 		storageValue = 54,
 		item = {id = 2970, keynumber = 4503}, -- a copper key
 	},
-	[1300] = {
+	[1055] = {
 		storageValue = 55,
 		item = {id = 2969, keynumber = 3600}, -- a silver key
 	},
-	[1301] = {
+	[1056] = {
 		storageValue = 56,
 		item = {id = 2969, keynumber = 3620}, -- a silver key
 	},
-	[1302] = {
+	[1057] = {
 		storageValue = 57,
 		item = {id = 2969, keynumber = 3667}, -- a silver key
 	},
-	[1303] = {
+	[1058] = {
 		storageValue = 58,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
 			{id = 3579, count = 2}, -- salmon
 		},
 	},
-	[1304] = {
+	[1059] = {
 		storageValue = 59,
 		item = {id = 3272, count = 1}, -- a rapier
 	},
-	[1305] = {
+	[1060] = {
 		storageValue = 60,
 		item = {id = 2955, count = 1}, -- a fanfare
 	},
-	[1306] = {
+	[1061] = {
 		storageValue = 61,
 		item = {id = 2973, keynumber = 3520}, -- a bone key
 	},
-	[1310] = {
+	[1065] = {
 		storageValue = 65,
 		item = {id = 3723, count = 1}, -- a white mushroom
 	},
-	[1312] = {
+	[1067] = {
 		storageValue = 67,
 		item = {id = 3351, count = 1}, -- a steel helmet
 	},
-	[1313] = {
+	[1068] = {
 		storageValue = 68,
 		item = {id = 2815, count = 1, text = "Looks like the fox is out!\nMore luck next time!\nSigned:\nthe horned fox"}, -- a scroll
 	},
-	[1314] = {
+	[1069] = {
 		storageValue = 69,
 		item = {id = 3310, count = 1}, -- an iron hammer
 	},
-	[1315] = {
+	[1070] = {
 		storageValue = 70,
 		item = {id = 3031, count = 56}, -- a gold coin
 	},
-	[1316] = {
+	[1071] = {
 		storageValue = 71,
 		item = {id = 3031, count = 47}, -- a gold coin
 	},
-	[1317] = {
+	[1072] = {
 		storageValue = 72,
 		item = {id = 3425, count = 1}, -- a dwarven shield
 	},
-	[1318] = {
+	[1073] = {
 		storageValue = 73,
 		item = {id = 3282, count = 1}, -- a morning star
 	},
-	[1319] = {
+	[1074] = {
 		storageValue = 74,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -276,7 +279,7 @@ local chests = {
 			{id = 3059, count = 1}, -- a spellbook
 		},
 	},
-	[1320] = {
+	[1075] = {
 		storageValue = 75,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -284,11 +287,11 @@ local chests = {
 			{id = 3031, count = 100}, -- a gold coin
 		},
 	},
-	[1321] = {
+	[1076] = {
 		storageValue = 76,
 		item = {id = 2969, keynumber = 3008}, -- a silver key
 	},
-	[1322] = {
+	[1077] = {
 		storageValue = 77,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -296,7 +299,7 @@ local chests = {
 			{id = 3284, charges = 1}, -- an ice rapier
 		},
 	},
-	[1323] = {
+	[1078] = {
 		storageValue = 78,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -304,7 +307,7 @@ local chests = {
 			{id = 3051, count = 1}, -- an energy ring
 		},
 	},
-	[1324] = {
+	[1079] = {
 		storageValue = 79,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -313,15 +316,15 @@ local chests = {
 			{id = 3448, count = 30}, -- a poison arrow
 		},
 	},
-	[1325] = {
+	[1080] = {
 		storageValue = 80,
 		item = {id = 3317, count = 1}, -- a barbarian axe
 	},
-	[1326] = {
+	[1081] = {
 		storageValue = 81,
 		item = {id = 3307, count = 1}, -- a scimitar
 	},
-	[1327] = {
+	[1082] = {
 		storageValue = 82,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -330,7 +333,7 @@ local chests = {
 			{id = 3026, count = 3}, -- a white pearl
 		},
 	},
-	[1328] = {
+	[1083] = {
 		storageValue = 83,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -339,35 +342,35 @@ local chests = {
 			{id = 3147, count = 1}, -- a blank rune
 		},
 	},
-	[1329] = {
+	[1084] = {
 		storageValue = 84,
 		item = {id = 3054, charges = 200}, -- a silver amulet
 	},
-	[1330] = {
+	[1085] = {
 		storageValue = 85,
 		item = {id = 3409, count = 1}, -- a steel shield
 	},
-	[1331] = {
+	[1086] = {
 		storageValue = 86,
 		item = {id = 3083, charges = 150}, -- a garlic necklace
 	},
-	[1332] = {
+	[1087] = {
 		storageValue = 87,
 		item = {id = 3372, count = 1}, -- brass legs
 	},
-	[1333] = {
+	[1088] = {
 		storageValue = 88,
 		item = {id = 3076, count = 1}, -- a crystal ball
 	},
-	[1334] = {
+	[1089] = {
 		storageValue = 89,
 		item = {id = 3053, count = 1}, -- a time ring
 	},
-	[1335] = {
+	[1090] = {
 		storageValue = 90,
 		item = {id = 3082, charges = 50}, -- an elven amulet
 	},
-	[1336] = {
+	[1091] = {
 		storageValue = 91,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -377,7 +380,7 @@ local chests = {
 			{id = 3448, count = 60}, -- a poison arrow
 		},
 	},
-	[1337] = {
+	[1092] = {
 		storageValue = 92,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -385,7 +388,7 @@ local chests = {
 			{id = 3029, count = 2}, -- a small sapphire
 		},
 	},
-	[1338] = {
+	[1093] = {
 		storageValue = 93,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -394,7 +397,7 @@ local chests = {
 			{id = 3463, count = 1}, -- a mirror
 		},
 	},
-	[1339] = {
+	[1094] = {
 		storageValue = 94,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -404,11 +407,11 @@ local chests = {
 			{id = 3147, count = 1}, -- a blank rune
 		},
 	},
-	[1340] = {
+	[1095] = {
 		storageValue = 95,
 		item = {id = 3285, count = 1}, -- a longsword
 	},
-	[1341] = {
+	[1096] = {
 		storageValue = 96,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -416,7 +419,7 @@ local chests = {
 			{id = 3026, count = 1}, -- a white pearl
 		},
 	},
-	[1342] = {
+	[1097] = {
 		storageValue = 97,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -424,7 +427,7 @@ local chests = {
 			{id = 3097, count = 1}, -- a dwarven ring
 		},
 	},
-	[1343] = {
+	[1098] = {
 		storageValue = 98,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -433,7 +436,7 @@ local chests = {
 			{id = 3031, count = 100}, -- a gold coin
 		},
 	},
-	[1344] = {
+	[1099] = {
 		storageValue = 99,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -442,26 +445,26 @@ local chests = {
 			{id = 3147, count = 1}, -- a blank rune
 		},
 	},
-	[1345] = {
+	[1100] = {
 		storageValue = 100,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
 			{id = 3377, count = 1}, -- a scale armor
 		},
 	},
-	[1351] = {
+	[1106] = {
 		storageValue = 106,
 		item = {id = 3421, count = 1}, -- a dark shield
 	},
-	[1352] = {
+	[1107] = {
 		storageValue = 107,
 		item = {id = 3305, count = 1}, -- a battle hammer
 	},
-	[1353] = {
+	[1108] = {
 		storageValue = 108,
 		item = {id = 3383, count = 1}, -- a dark armor
 	},
-	[1354] = {
+	[1109] = {
 		storageValue = 109,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -469,27 +472,27 @@ local chests = {
 			{id = 3085, charges = 200}, -- a dragon necklace
 		},
 	},
-	[1355] = {
+	[1110] = {
 		storageValue = 110,
 		item = {id = 3357, count = 1}, -- a plate armor
 	},
-	[1356] = {
+	[1111] = {
 		storageValue = 111,
 		item = {id = 3084, charges = 250}, -- a protection amulet
 	},
-	[1357] = {
+	[1112] = {
 		storageValue = 112,
 		item = {id = 3049, count = 1}, -- a stealth ring
 	},
-	[1358] = {
+	[1113] = {
 		storageValue = 113,
 		item = {id = 3026, count = 3}, -- a white pearl
 	},
-	[1359] = {
+	[1114] = {
 		storageValue = 114,
 		item = {id = 3301, count = 1}, -- a broadsword
 	},
-	[1360] = {
+	[1115] = {
 		storageValue = 115,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -498,27 +501,27 @@ local chests = {
 			{id = 3017, count = 1}, -- a silver brooch
 		},
 	},
-	[1361] = {
+	[1116] = {
 		storageValue = 116,
 		item = {id = 3031, count = 100}, -- a gold coin
 	},
-	[1362] = {
+	[1117] = {
 		storageValue = 117,
 		item = {id = 3208, count = 1}, -- a giant smithhammer
 	},
-	[1363] = {
+	[1118] = {
 		storageValue = 118,
 		item = {id = 3034, count = 1}, -- a talon
 	},
-	[1364] = {
+	[1119] = {
 		storageValue = 119,
 		item = {id = 2821, count = 1, text = "Diary of Hengis Wulfson\n...\nI can only hope I can escape the \ncyclops someday. For now I have \noccupied their chief with an attempt \nto learn to read and write, but for \nhow long?\nI'm so desperate. \nWhat a foolish idea to travel here to \nsearch the famous treasures of this \nancient, knightly order. \nI wish I had never heard about it. \nI wish I had never sung that song. \nNo clue how many unfortunate souls I have lured to death with it.\n"}, -- a book
 	},
-	[1365] = {
+	[1120] = {
 		storageValue = 120,
 		item = {id = 3032, count = 2}, -- a small emerald
 	},
-	[1366] = {
+	[1121] = {
 		storageValue = 121,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -530,11 +533,11 @@ local chests = {
 			{id = 3123, count = 1}, -- worn leather boots
 		},
 	},
-	[1367] = {
+	[1122] = {
 		storageValue = 122,
 		item = {id = 3320, count = 1}, -- a fire axe
 	},
-	[1368] = {
+	[1123] = {
 		storageValue = 123,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -543,7 +546,7 @@ local chests = {
 			{id = 3028, count = 7}, -- a small diamond
 		},
 	},
-	[1369] = {
+	[1124] = {
 		storageValue = 124,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -554,15 +557,15 @@ local chests = {
 			{id = 2971, keynumber = 3702}, -- a crystal key
 		},
 	},
-	[1370] = {
+	[1125] = {
 		storageValue = 125,
 		item = {id = 3050, count = 1}, -- a power ring
 	},
-	[1371] = {
+	[1126] = {
 		storageValue = 126,
 		item = {id = 3056, charges = 200}, -- a bronze amulet
 	},
-	[1372] = {
+	[1127] = {
 		storageValue = 127,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -571,27 +574,27 @@ local chests = {
 			{id = 3324, count = 1}, -- a skull staff
 		},
 	},
-	[1373] = {
+	[1128] = {
 		storageValue = 128,
 		item = {id = 3266, count = 1}, -- a battle axe
 	},
-	[1374] = {
+	[1129] = {
 		storageValue = 129,
 		item = {id = 2970, keynumber = 3303}, -- a copper key
 	},
-	[1375] = {
+	[1130] = {
 		storageValue = 130,
 		item = {id = 2970, keynumber = 3301}, -- a copper key
 	},
-	[1376] = {
+	[1131] = {
 		storageValue = 131,
 		item = {id = 2969, keynumber = 3302}, -- a silver key
 	},
-	[1377] = {
+	[1132] = {
 		storageValue = 132,
 		item = {id = 2972, keynumber = 3304}, -- a golden key
 	},
-	[1378] = {
+	[1133] = {
 		storageValue = 133,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -599,7 +602,7 @@ local chests = {
 			{id = 3295, count = 1}, -- a bright sword
 		},
 	},
-	[1379] = {
+	[1134] = {
 		storageValue = 134,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -608,115 +611,115 @@ local chests = {
 			{id = 3029, count = 1}, -- a small sapphire
 		},
 	},
-	[1380] = {
+	[1135] = {
 		storageValue = 135,
 		item = {id = 3279, count = 1}, -- a war hammer
 	},
-	[1381] = {
+	[1136] = {
 		storageValue = 136,
 		item = {id = 3323, count = 1}, -- a dwarven axe
 	},
-	[1382] = {
+	[1137] = {
 		storageValue = 137,
 		item = {id = 3391, count = 1}, -- a crusader helmet
 	},
-	[1383] = {
+	[1138] = {
 		storageValue = 138,
 		item = {id = 3046, count = 1}, -- a magic light wand
 	},
-	[1384] = {
+	[1139] = {
 		storageValue = 139,
 		item = {id = 3209, count = 1}, -- a voodoodoll
 	},
-	[1385] = {
+	[1140] = {
 		storageValue = 140,
 		item = {id = 3093, count = 1}, -- a club ring
 	},
-	[1386] = {
+	[1141] = {
 		storageValue = 141,
 		item = {id = 3083, charges = 150}, -- a garlic necklace
 	},
-	[1387] = {
+	[1142] = {
 		storageValue = 142,
 		item = {id = 3030, count = 2}, -- a small ruby
 	},
-	[1388] = {
+	[1143] = {
 		storageValue = 143,
 		item = {id = 3028, count = 1}, -- a small diamond
 	},
-	[1389] = {
+	[1144] = {
 		storageValue = 144,
 		item = {id = 3287, count = 10}, -- a throwing star
 	},
-	[1390] = {
+	[1145] = {
 		storageValue = 145,
 		item = {id = 3029, count = 4}, -- a small sapphire
 	},
-	[1391] = {
+	[1146] = {
 		storageValue = 146,
 		item = {id = 3356, count = 1}, -- a devil helmet
 	},
-	[1392] = {
+	[1147] = {
 		storageValue = 147,
 		item = {id = 3269, count = 1}, -- a halberd
 	},
-	[1393] = {
+	[1148] = {
 		storageValue = 148,
 		item = {id = 3081, charges = 5}, -- a stone skin amulet
 	},
-	[1394] = {
+	[1149] = {
 		storageValue = 149,
 		item = {id = 3210, count = 1}, -- a hat of the mad
 	},
-	[1395] = {
+	[1150] = {
 		storageValue = 150,
 		item = {id = 3014, count = 1}, -- a star amulet
 	},
-	[1396] = {
+	[1151] = {
 		storageValue = 151,
 		item = {id = 3380, count = 1}, -- a noble armor
 	},
-	[1397] = {
+	[1152] = {
 		storageValue = 152,
 		item = {id = 3385, count = 1}, -- a crown helmet
 	},
-	[1398] = {
+	[1153] = {
 		storageValue = 153,
 		item = {id = 3734, count = 1}, -- a blood herb
 	},
-	[1399] = {
+	[1154] = {
 		storageValue = 154,
 		item = {id = 3381, count = 1}, -- a crown armor
 	},
-	[1400] = {
+	[1155] = {
 		storageValue = 155,
 		item = {id = 3314, count = 1}, -- a naginata
 	},
-	[1401] = {
+	[1156] = {
 		storageValue = 156,
 		item = {id = 3313, count = 1}, -- an obsidian lance
 	},
-	[1402] = {
+	[1157] = {
 		storageValue = 157,
 		item = {id = 3433, count = 1}, -- a griffin shield
 	},
-	[1403] = {
+	[1158] = {
 		storageValue = 158,
 		item = {id = 3323, count = 1}, -- a dwarven axe
 	},
-	[1404] = {
+	[1159] = {
 		storageValue = 159,
 		item = {id = 2822, count = 1, text = "*You see a map of our world Tibia*"}, -- a map
 	},
-	[1405] = {
+	[1160] = {
 		storageValue = 160,
 		item = {id = 2823, count = 1, text = "*You see a map of the surface of the Fields of Glory. There are many red lines and two golden points on it. You wonder what their meaning is.*"}, -- a map
 	},
-	[1406] = {
+	[1161] = {
 		storageValue = 161,
 		item = {id = 2848, count = 1}, -- a purple tome
 	},
-	[1407] = {
+	[1162] = {
 		storageValue = 162,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -724,19 +727,19 @@ local chests = {
 			{id = 2819, count = 1, text = "Dear Gelunidas,\nI request that you send me the twinkiller-rune I ordered some months ago immediately. If I am convinced that they work as promised I will order them in greater numbers. They might be handy in my next schemes. As this letter should show you, the tales of my death are wildly exagerated. I hope you and your warlock brethren did not think you get off the hook that easy? If you don't work on the stuff I ordered and I do not receive the stuff I ordered in time, be prepared for a visit. You won't like my new friends that I would introduce to you.\n\nFerumbras"}, -- a parchment
 		},
 	},
-	[1408] = {
+	[1163] = {
 		storageValue = 163,
 		item = {id = 3068, count = 1}, -- a crystal wand
 	},
-	[1409] = {
+	[1164] = {
 		storageValue = 164,
 		item = {id = 3049, count = 1}, -- a stealth ring
 	},
-	[1410] = {
+	[1165] = {
 		storageValue = 165,
 		item = {id = 3051, count = 1}, -- an energy ring
 	},
-	[1411] = {
+	[1166] = {
 		storageValue = 166,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -747,51 +750,51 @@ local chests = {
 			{id = 3029, count = 4}, -- a small sapphire
 		},
 	},
-	[1412] = {
+	[1167] = {
 		storageValue = 167,
 		item = {id = 3315, count = 1}, -- a guardian halberd
 	},
-	[1413] = {
+	[1168] = {
 		storageValue = 168,
 		item = {id = 3420, count = 1}, -- a demon shield
 	},
-	[1414] = {
+	[1169] = {
 		storageValue = 169,
 		item = {id = 3360, count = 1}, -- a golden armor
 	},
-	[1415] = {
+	[1170] = {
 		storageValue = 170,
 		item = {id = 3428, count = 1}, -- a tower shield
 	},
-	[1416] = {
+	[1171] = {
 		storageValue = 171,
 		item = {id = 3369, count = 1}, -- a warrior helmet
 	},
-	[1417] = {
+	[1172] = {
 		storageValue = 172,
 		item = {id = 3318, count = 1}, -- a knight axe
 	},
-	[1418] = {
+	[1173] = {
 		storageValue = 173,
 		item = {id = 3082, charges = 50}, -- an elven amulet
 	},
-	[1419] = {
+	[1174] = {
 		storageValue = 174,
 		item = {id = 3097, count = 1}, -- a dwarven ring
 	},
-	[1420] = {
+	[1175] = {
 		storageValue = 175,
 		item = {id = 2972, keynumber = 3980}, -- a golden key
 	},
-	[1421] = {
+	[1176] = {
 		storageValue = 176,
 		item = {id = 3302, count = 1}, -- a dragon lance
 	},
-	[1422] = {
+	[1177] = {
 		storageValue = 177,
 		item = {id = 3434, count = 1}, -- a vampire shield
 	},
-	[1423] = {
+	[1178] = {
 		storageValue = 178,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -800,19 +803,19 @@ local chests = {
 			{id = 3058, count = 1}, -- a strange symbol
 		},
 	},
-	[1424] = {
+	[1179] = {
 		storageValue = 179,
 		item = {id = 3039, count = 1}, -- a red gem
 	},
-	[1425] = {
+	[1180] = {
 		storageValue = 180,
 		item = {id = 3093, count = 1}, -- a club ring
 	},
-	[1426] = {
+	[1181] = {
 		storageValue = 181,
 		item = {id = 3160, charges = 3}, -- a spell rune
 	},
-	[1427] = {
+	[1182] = {
 		storageValue = 182,
 		item = {id = 2857, count = 1}, -- a bag
 		content = {
@@ -823,39 +826,39 @@ local chests = {
 			{id = 2874, subtype = 10}, -- a vial
 		},
 	},
-	[1428] = {
+	[1183] = {
 		storageValue = 183,
 		item = {id = 3053, count = 1}, -- a time ring
 	},
-	[1429] = {
+	[1184] = {
 		storageValue = 184,
 		item = {id = 3091, count = 1}, -- a sword ring
 	},
-	[1430] = {
+	[1185] = {
 		storageValue = 185,
 		item = {id = 3004, count = 1}, -- a wedding ring
 	},
-	[1431] = {
+	[1186] = {
 		storageValue = 186,
 		item = {id = 3085, charges = 200}, -- a dragon necklace
 	},
-	[1432] = {
+	[1187] = {
 		storageValue = 187,
 		item = {id = 3387, count = 1}, -- a demon helmet
 	},
-	[1433] = {
+	[1188] = {
 		storageValue = 188,
 		item = {id = 3420, count = 1}, -- a demon shield
 	},
-	[1434] = {
+	[1189] = {
 		storageValue = 189,
 		item = {id = 3554, count = 1}, -- steel boots
 	},
-	[1435] = {
+	[1190] = {
 		storageValue = 190,
 		item = {id = 3035, count = 100}, -- a platinum coin
 	},
-	[1436] = {
+	[1191] = {
 		storageValue = 191,
 		item = {id = 2857, count = 1}, -- a bag
 		content = {
@@ -865,43 +868,43 @@ local chests = {
 			{id = 3046, count = 1}, -- a magic light wand
 		},
 	},
-	[1437] = {
+	[1192] = {
 		storageValue = 192,
 		item = {id = 2969, keynumber = 4055}, -- a silver key
 	},
-	[1438] = {
+	[1193] = {
 		storageValue = 193,
 		item = {id = 3081, charges = 5}, -- a stone skin amulet
 	},
-	[1439] = {
+	[1194] = {
 		storageValue = 194,
 		item = {id = 3049, count = 1}, -- a stealth ring
 	},
-	[1440] = {
+	[1195] = {
 		storageValue = 195,
 		item = {id = 3428, count = 1}, -- a tower shield
 	},
-	[1441] = {
+	[1196] = {
 		storageValue = 196,
 		item = {id = 3281, count = 1}, -- a giant sword
 	},
-	[1442] = {
+	[1197] = {
 		storageValue = 197,
 		item = {id = 3079, count = 1}, -- boots of haste
 	},
-	[1443] = {
+	[1198] = {
 		storageValue = 198,
 		item = {id = 3035, count = 100}, -- a platinum coin
 	},
-	[1445] = {
+	[1200] = {
 		storageValue = 200,
 		item = {id = 3318, count = 1}, -- a knight axe
 	},
-	[1446] = {
+	[1201] = {
 		storageValue = 201,
 		item = {id = 3370, count = 1}, -- a knight armor
 	},
-	[1447] = {
+	[1202] = {
 		storageValue = 202,
 		item = {id = 3280, count = 1}, -- a fire sword
 	},
@@ -912,7 +915,7 @@ local chests = {
 			{id = 3213, count = 1}, -- an annihilation bear
 		},
 	},]]--
-	[1625] = {
+	[1206] = {
 		storageValue = 206,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -921,7 +924,7 @@ local chests = {
 			{id = 3050, count = 1}, -- a power ring
 		},
 	},
-	[1626] = {
+	[1207] = {
 		storageValue = 207,
 		item = {id = 2854, count = 1}, -- a backpack
 		content = {
@@ -931,19 +934,19 @@ local chests = {
 			{id = 3121, count = 1}, -- a torn book
 		},
 	},
-	[1627] = {
+	[1208] = {
 		storageValue = 208,
 		item = {id = 2969, keynumber = 5010}, -- a silver key
 	},
-	[1628] = {
+	[1209] = {
 		storageValue = 209,
 		item = {id = 2821, count = 1, text = "The riddle\n\nOnce upon a time, there have been a knight, a druid, a paladin and a sorcerer that survived the great battle upon the fields of glory. Some of them were wounded, some not. All were deadly tired. They had to escape from a hord of orcs, a whole tribe with more then 35 fighters. Late in the night, they came to a huge bridge, or at least the rest of a once mighty bridge. It was small and seemed to be not very save. The sorcerer screamed some loud and mighty words and for a second the bridge glew in a blue light.\n \"I see\"  the sorcerer said, \"that this bridge will break down and fall into the water within 60 minutes. So we have to hurry up. It will only hold two of us at the same time and it is a long bridge. The wounded knight will need 25 minutes to go over the bridge, and it will take me 20. The paladin can go faster, so he will be on the other side within 10 minutes.\" \nPointing at the druid he said: \"And you can use your spell to move faster. You will need only 5 minutes.\"\n \"Ok then, let´s go! Don´t waste time\" shouted the knight and started to go. But then he stopped. \"I can´t see anything. The bridge is dangerous. We will need your magic light wand to cross it. Without light we will fall down in the cold and deep water. So always someone has to return to bring back the wand of light to the others.\"\n \"What shall we do now?\" asked the paladin \"How can we all reach the other side before the evil orcs will get us? I have no arrow left and we can´t fight them! In which order we have to pass the bridge? Who should go first?\"\nThe druid started to grumbel: \"Let me say k for knight, d for druid, s for sorcerer, p for paladin. hmmm.... and now let me thing: \n\ndk-d-dp- \n\nand hmmmm nonono.\n\n\nHmmmmmmmmmmmmmmmmmmm.\"\n\"Got it!\" the sorcerer screamed. \"Let´s run!\"\n\n"}, -- a book
 	},
-	[1629] = {
+	[1210] = {
 		storageValue = 210,
 		item = {id = 2969, keynumber = 4009}, -- a silver key
 	},
-	[1632] = {
+	[1213] = {
 		storageValue = 213,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -951,15 +954,15 @@ local chests = {
 			{id = 3450, count = 5}, -- a power bolt
 		},
 	},
-	[1633] = {
+	[1214] = {
 		storageValue = 214,
 		item = {id = 2821, count = 1, text = "... the dreammaster retreated to the world behind the curtains of awareness, I cant reach him, now that the last hall of dreams is lost to the forces of evil. I sealed Goshnar's grave so noone can enter the pits without knowledge of our secret. I will try to retreat to knightwatch tower and wait for a dreamer in possession of the key, so we can travel one of the dreampaths to a safer place to regroup and plan a counterattack. I fear we have to recruit new members and there is only little time left to train them. I hope Taciror will not waste our last forces in a futile attack on the ruthless seven. Our order has never truly recovered from the losses in our war against Goshnar and his undead hordes. Now with the death of our leaders and best warriors in the attack of the demonic forces we don't stand a chance against our enemies. Our only hope is to gather new forces and retake the chamber of dreams. Of couse I know the right method to distract hugo long enough to get past him. The dreammaster is important to teach our recruits in the old ways and the art of dreamwalking. We need a leader for our cause and we need him bad. Headless we will fail and fall. It's already uncertain who took the nightmare chronicles out of the pits and I have no idea where they hid them. They are fighting about power and influence but unity is the key to success. Our whole order is centred about unity. All our rituals and procedures rooted on unity and sharing, they can't neglect it."}, -- a book
 	},
-	[1634] = {
+	[1215] = {
 		storageValue = 215,
 		item = {id = 3265, count = 1}, -- a two handed sword
 	},
-	[1635] = {
+	[1216] = {
 		storageValue = 216,
 		item = {id = 2859, count = 1}, -- a bag
 		content = {
@@ -970,7 +973,7 @@ local chests = {
 			{id = 3053, count = 1}, -- a time ring
 		},
 	},
-	[1640] = {
+	[1221] = {
 		storageValue = 221,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -978,35 +981,35 @@ local chests = {
 			{id = 2815, count = 1, text = "I have to hide that key better. One of that greedy adventurers that came here seemingly out of nowhere and refused to tell me how he got here stole it and disturbed the contemplation of the brothers upstairs. Gladly they could defeat him. When will those people learn some respect. How could they think there would anything valuable? The next intruders will pay a bitter price for such an act of evil!"}, -- a scroll
 		},
 	},
-	[1642] = {
+	[1223] = {
 		storageValue = 223,
 		item = {id = 2920, count = 1}, -- a torch
 	},
-	[1643] = {
+	[1224] = {
 		storageValue = 224,
 		item = {id = 3379, count = 1}, -- a doublet
 	},
-	[1644] = {
+	[1225] = {
 		storageValue = 225,
 		item = {id = 3205, count = 1}, -- a family brooch
 	},
-	[1645] = {
+	[1226] = {
 		storageValue = 226,
 		item = {id = 2969, keynumber = 5000}, -- a silver key
 	},
-	[1651] = {
+	[1232] = {
 		storageValue = 232,
 		item = {id = 3218, count = 1}, -- a present
 	},
-	[1662] = {
+	[1243] = {
 		storageValue = 243,
 		item = {id = 3219, count = 1}, -- Waldos Posthorn
 	},
-	[1666] = {
+	[1247] = {
 		storageValue = 247,
 		item = {id = 3217, count = 1}, -- a letterbag
 	},
-	[1672] = {
+	[1253] = {
 		storageValue = 253,
 		item = {id = 2853, count = 1}, -- a bag
 		content = {
@@ -1015,115 +1018,115 @@ local chests = {
 			{id = 3083, charges = 150}, -- a garlic necklace
 		},
 	},
-	[1673] = {
+	[1254] = {
 		storageValue = 254,
 		item = {id = 3271, count = 1}, -- a spike sword
 	},
-	[1674] = {
+	[1255] = {
 		storageValue = 255,
 		item = {id = 2821, count = 1, text = "If you found this in a corpse behind a questdoor, its a bug. Please report it."}, -- a book
 	},
-	[1676] = {
+	[1257] = {
 		storageValue = 257,
 		item = {id = 3026, count = 1}, -- a white pearl
 	},
-	[1680] = {
+	[1261] = {
 		storageValue = 261,
 		item = {id = 3222, count = 1}, -- a helmet ornament
 	},
-	[1681] = {
+	[1262] = {
 		storageValue = 262,
 		item = {id = 3223, count = 1}, -- a gem holder
 	},
-	[1734] = {
+	[1263] = {
 		storageValue = 263,
 		item = {id = 3224, count = 1}, -- a right horn
 	},
-	[1735] = {
+	[1264] = {
 		storageValue = 264,
 		item = {id = 3225, count = 1}, -- a left horn
 	},
-	[1736] = {
+	[1265] = {
 		storageValue = 265,
 		item = {id = 3226, count = 1}, -- a damaged helmet
 	},
-	[1737] = {
+	[1266] = {
 		storageValue = 266,
 		item = {id = 3227, count = 1}, -- a helmet piece
 	},
-	[1738] = {
+	[1267] = {
 		storageValue = 267,
 		item = {id = 3228, count = 1}, -- a helmet adornement
 	},
-	[1739] = {
+	[1268] = {
 		storageValue = 268,
-		item = {id = 2816, count = 1, text = "...so Margathla revealed him one of the secrets he guarded. A secret long thought to be forgotten. And so he forged the parts of the mask and assembled it on the demonic altar he secretly built in the centre of the complex beneath the great pyramid that was supposed to become the final resting place of his father. The magic of the altar was that strong, that its power could fuse the parts to become the famous helmet of the ancients, when they even came close to it. He crafted eight helmets for him and his allies. His own helmet was imbued with the eternal power of a soul ruby, but his co-conspirators had to rely on ordinary rubies to obtain at least a fraction of the power of their master’s helmet. Each of them was granted the secret to forge a single part of the helmet. Arkhothep knew they would never share their knowledge with each other and their greed would lead them to diffuse their energies to plot against each other instead of working against him."}, -- a book
+		item = {id = 2816, count = 1, text = "...so Margathla revealed him one of the secrets he guarded. A secret long thought to be forgotten. And so he forged the parts of the mask and assembled it on the demonic altar he secretly built in the centre of the complex beneath the great pyramid that was supposed to become the final resting place of his father. The magic of the altar was that strong, that its power could fuse the parts to become the famous helmet of the ancients, when they even came close to it. He crafted eight helmets for him and his allies. His own helmet was imbued with the eternal power of a soul ruby, but his co-conspirators had to rely on ordinary rubies to obtain at least a fraction of the power of their master\194\146s helmet. Each of them was granted the secret to forge a single part of the helmet. Arkhothep knew they would never share their knowledge with each other and their greed would lead them to diffuse their energies to plot against each other instead of working against him."}, -- a book
 	},
-	[1740] = {
+	[1269] = {
 		storageValue = 269,
 		item = {id = 2816, count = 1, text = "In ancient tombs beneath the burning endless sands\n\nWhere neither sunlight reaches nor the pale-faced moon\n\nThe whispers of the long deceased traitors dance\nBloodthirsty creatures screeching an unholy tune\n\nDark are the mysteries surrounded by doomed cries\n\nUncurtained to the warriors of righteous mind\n\nWho well-prepared with magic, sharpened blade and eyes\n\nStep through the doors and leave their mortal fear behind."}, -- a book
 	},
-	[1777] = {
+	[1290] = {
 		storageValue = 290,
 		item = {id = 3397, count = 1}, -- a dwarven armor
 	},
-	[1778] = {
+	[1291] = {
 		storageValue = 291,
 		item = {id = 2973, keynumber = 5050}, -- a bone key
 	},
-	[1779] = {
+	[1292] = {
 		storageValue = 292,
 		item = {id = 3044, count = 2}, -- an elephant tusk
 	},
-	[1781] = {
+	[1294] = {
 		storageValue = 294,
 		item = {id = 4827, count = 1}, -- whisper moss
 	},
-	[1782] = {
+	[1295] = {
 		storageValue = 295,
 		item = {id = 4831, count = 1}, -- an old parchment
 	},
-	[1785] = {
+	[1298] = {
 		storageValue = 298,
 		item = {id = 4832, count = 1}, -- a giant ape's hair
 	},
-	[1799] = {
+	[1312] = {
 		storageValue = 312,
 		item = {id = 4844, count = 1}, -- an elven poetry book
 	},
-	[1801] = {
+	[1314] = {
 		storageValue = 314,
 		item = {id = 4841, count = 1}, -- a memory stone
 	},
-	[1806] = {
+	[1319] = {
 		storageValue = 319,
 		item = {id = 4836, count = 1}, -- a spectral dress
 	},
-	[1811] = {
+	[1324] = {
 		storageValue = 324,
 		item = {id = 4839, count = 1}, -- a hydra egg
 	},
-	[1813] = {
+	[1326] = {
 		storageValue = 326,
 		item = {id = 4834, count = 1}, -- a family brooch
 	},
-	[1815] = {
+	[1328] = {
 		storageValue = 328,
 		item = {id = 4847, count = 1}, -- a funeral urn
 	},
-	[1816] = {
+	[1329] = {
 		storageValue = 329,
 		item = {id = 4846, count = 1}, -- a wrinkled parchment
 	},
-	[1817] = {
+	[1330] = {
 		storageValue = 330,
 		item = {id = 4838, count = 1}, -- strange powder
 	},
-	[1818] = {
+	[1331] = {
 		storageValue = 331,
 		item = {id = 4829, count = 1}, -- a witches cap mushroom
 	},
-	[1819] = {
+	[1332] = {
 		storageValue = 332,
 		item = {id = 4871, count = 1}, -- an explorer brooch
 	},

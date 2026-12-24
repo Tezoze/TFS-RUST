@@ -357,3 +357,94 @@ fn wand_query_adds_to_empty_hand_in_772_world() {
         );
     }
 }
+
+fn world_with_types(types: &[(u16, ItemType)]) -> GameWorld {
+    let mut world = beat_driven_test_world();
+    let mut items_db = (*world.items_db).clone();
+    for (id, it) in types {
+        items_db
+            .items
+            .insert(tfs_rust_common::ItemTypeId(*id), it.clone());
+    }
+    world.items_db = Arc::new(items_db);
+    world
+}
+
+/// 8.0 (`one_shield_only`): the second shield is refused; 7.72 takes one per hand.
+#[test]
+fn second_shield_is_refused_from_8_0() {
+    let shield = ItemType {
+        slot_position: SLOTP_LEFT | SLOTP_RIGHT,
+        weapon_type: WEAPON_SHIELD,
+        allow_pickupable: true,
+        ..Default::default()
+    };
+    for (one_shield_only, expected) in [
+        (false, Ok(())),
+        (true, Err(ReturnValue::CanOnlyUseOneShield)),
+    ] {
+        let mut world = world_with_types(&[(2509, shield.clone())]);
+        world.mechanics.profile.one_shield_only = one_shield_only;
+        let cid = insert_player(&mut world, test_player("Hero", Position::new(100, 100, 7)));
+        let worn = world.items.insert(Item::new(2509, 1));
+        if let Some(p) = world.creatures.player_mut(cid) {
+            let idx = crate::inventory::slot_to_array_index(InventorySlot::Left as u8).unwrap();
+            p.equipment_slots[idx] = Some(worn);
+        }
+        let second = world.items.insert(Item::new(2509, 1));
+        let rv = world.player_query_add(
+            cid,
+            InventorySlot::Right as u8,
+            second,
+            1,
+            CylinderFlags::NONE,
+        );
+        assert_eq!(rv, expected, "one_shield_only = {one_shield_only}");
+    }
+}
+
+/// 8.2 (`equipment_requirements`): an armor with a level and vocation is refused to a
+/// player who does not meet them; before 8.2 it is not checked.
+#[test]
+fn limited_armor_needs_level_and_vocation_from_8_2() {
+    let armor = ItemType {
+        slot_position: SLOTP_ARMOR,
+        allow_pickupable: true,
+        min_req_level: 60,
+        voc_equip_names: vec!["knight".into(), "elite knight".into()],
+        ..Default::default()
+    };
+    let mut world = world_with_types(&[(8049, armor)]);
+    let cid = insert_player(&mut world, test_player("Hero", Position::new(100, 100, 7)));
+    let item = world.items.insert(Item::new(8049, 1));
+    let slot = InventorySlot::Armor as u8;
+    world.mechanics.profile.equipment_requirements = false;
+    assert_eq!(
+        world.player_query_add(cid, slot, item, 1, CylinderFlags::NONE),
+        Ok(())
+    );
+    world.mechanics.profile.equipment_requirements = true;
+    assert_eq!(
+        world.player_query_add(cid, slot, item, 1, CylinderFlags::NONE),
+        Err(ReturnValue::YouDontHaveRequiredProfession)
+    );
+    let mut items_db = (*world.items_db).clone();
+    items_db
+        .items
+        .get_mut(&tfs_rust_common::ItemTypeId(8049))
+        .unwrap()
+        .voc_equip_names
+        .clear();
+    world.items_db = Arc::new(items_db);
+    assert_eq!(
+        world.player_query_add(cid, slot, item, 1, CylinderFlags::NONE),
+        Err(ReturnValue::NotEnoughLevel)
+    );
+    if let Some(p) = world.creatures.player_mut(cid) {
+        p.level = 60;
+    }
+    assert_eq!(
+        world.player_query_add(cid, slot, item, 1, CylinderFlags::NONE),
+        Ok(())
+    );
+}

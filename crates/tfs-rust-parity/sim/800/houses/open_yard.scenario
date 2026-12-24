@@ -1,0 +1,15 @@
+# 8.0: house yards are not protected yet (8.5, house_items_need_invite from 850). Negative
+# case of sim/860/houses/protected_yard: p2, not invited, puts a sword on a house square.
+name sim_800_house_open_yard
+version 800
+seed 19
+beats 40
+arena 5
+house 2 -2 4 2 p1
+player p1 3 -1
+player p2 1 1
+item 3264 1 0
+at 2 p2 move 3264 1 0 2 0
+expect 2..19 not p2 hears You are not invited.
+expect 19 tile 2 0 has 3264
+expect 19 tile 1 0 has 3264 0

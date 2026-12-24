@@ -34,5 +34,9 @@ path = "src/bin/client_id_pass2.rs"
 name = "restore-772-disguises"
 path = "src/bin/restore_772_disguises.rs"
 
+[[bin]]
+name = "convert-sector-map"
+path = "src/bin/convert_sector_map.rs"
+
 [lints]
 workspace = true

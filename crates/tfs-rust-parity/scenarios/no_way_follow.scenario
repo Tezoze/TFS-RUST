@@ -1,0 +1,11 @@
+# No path to a followed monster: one snapback from the packet, one from the first idle
+# (cract.c TCreature::ToDoGo, crplayer.c TPlayer::IdleStimulus).
+name no_way_follow
+seed 5
+beats 60
+arena 8
+player p1 -3 -1
+vocation p1 knight
+monster m1 bear 5 5
+at 45 p1 follow m1
+wire

@@ -84,6 +84,8 @@ async fn flush_online_players_to_db(world: &mut GameWorld) -> anyhow::Result<()>
     crate::persistence::player_save_queue::drain_player_save_queue(world).await;
     // So do the small ordered writes (deaths, VIP list, bans, online list).
     crate::persistence::db_writer::flush().await;
+    // Bank transfers still looking up their target and credits not written yet.
+    world.flush_bank_on_shutdown().await;
     // Every body still in the world, connected or not: `LogoutAllPlayers` has already
     // unmapped connections, and bodies that could not log out (fight) stay here.
     let cids: Vec<CreatureId> = world.player_by_guid.values().copied().collect();
@@ -186,7 +188,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
             Ok(false)
         }
         crate::persistence::server_save::ServerSaveTick::FlushReboot => {
-            crate::shutdown::run(world, true);
+            crate::shutdown::run(world, true).await;
             world.save_live_map();
             // The process keeps running, so this is the start 7.72 reaches by restarting.
             if let Err(e) = world.process_houses_at_reboot().await {
@@ -198,7 +200,7 @@ async fn handle_pending_save_tick(world: &mut GameWorld) -> anyhow::Result<bool>
         }
         crate::persistence::server_save::ServerSaveTick::FlushShutdown => {
             crate::lua::scope::fire_on_shutdown(world);
-            crate::shutdown::run(world, false);
+            crate::shutdown::run(world, false).await;
             world.save_live_map();
             if let Err(e) = world.persist_houses().await {
                 tracing::warn!(error = %e, "house save on shutdown save failed");
@@ -747,7 +749,7 @@ fn handle_player_loaded(
     } else {
         world.player_saves.forget_load(conn_id);
     }
-    if world.mail_login_should_defer(guid) {
+    if world.mail_login_should_defer(guid) || world.bank_login_should_defer(guid) {
         // The load may have read the depot before or after the write: load again on ack.
         let superseded = world.defer_login_for_mail(
             guid,
@@ -782,6 +784,7 @@ fn handle_player_loaded(
     }
     if !world.player_by_guid.contains_key(&guid) {
         world.apply_outbox_to_loaded(guid, &mut loaded);
+        world.apply_bank_credits_to_loaded(guid, &mut loaded);
     }
     finish_loaded_player(
         world,
@@ -963,6 +966,7 @@ fn handle_player_disconnect(
 fn disconnect_game_side(world: &mut GameWorld, conn_id: ConnId, stop_fight: bool) {
     world.sessions.login_pending.remove(&conn_id);
     world.sessions.logout_at_round.remove(&conn_id);
+    world.sessions.attack_sequence.remove(&conn_id);
     let cid = world.sessions.conn_to_creature.get(&conn_id).copied();
     // Linger window: `Die()` already ran (`sessions.dead`) but `~TCreature` has not.
     // Closing TCP must not `remove_creature` — corpse / AoL / temple save wait for
@@ -1246,9 +1250,27 @@ fn dispatch_command(
             }
             ControlFlow::Continue(())
         }
+        GameCommand::BankTargetLookupFinished { request, found } => {
+            world.apply_bank_target_lookup_finished(request, found);
+            ControlFlow::Continue(())
+        }
+        GameCommand::BankCreditFinished { guid, ok } => {
+            world.apply_bank_credit_finished(guid, ok);
+            if let Some(reload) = world.take_deferred_login_if_mail_ready(guid) {
+                restart_login_loads(
+                    world,
+                    cmd_tx,
+                    pending_login_conns,
+                    login_started,
+                    vec![reload],
+                );
+            }
+            ControlFlow::Continue(())
+        }
         GameCommand::PlayerSaveFinished { job, ok } => {
             let outcome = world.apply_player_save_finished(job, ok);
             world.resume_mail_appends();
+            world.resume_bank_credits();
             restart_login_loads(
                 world,
                 cmd_tx,
@@ -1329,6 +1351,12 @@ fn try_recv_next_command(
     game_rx.try_recv().ok()
 }
 
+/// A lone `SendClearTarget`: `0xA3`, with the 8.60 `u32` attack sequence or without.
+/// No other server packet starts with `0xA3`.
+fn is_clear_target(p: &[u8]) -> bool {
+    p.first() == Some(&0xA3) && (p.len() == 1 || p.len() == 5)
+}
+
 /// Pull lone `0xA3` (`SendClearTarget`) out of `sessions.outgoing` so a raced-beat
 /// `SendAll` after `ReceiveData` does not drop the client's red square in the same
 /// millisecond as an NPC-attack click (lessons 344/346). Walk snapback `0xB5` stays.
@@ -1338,7 +1366,7 @@ fn hold_lone_clear_target_packets(world: &mut GameWorld) -> HashMap<ConnId, Vec<
         let mut rest = Vec::new();
         let mut clear = Vec::new();
         for p in pkts.drain(..) {
-            if p.as_ref() == [0xA3] {
+            if is_clear_target(p.as_ref()) {
                 clear.push(p);
             } else {
                 rest.push(p);
@@ -1635,7 +1663,7 @@ pub async fn run_game_loop(
                 match step {
                     ControlFlow::Break(LoopExit::Shutdown) => {
                         crate::lua::scope::fire_on_shutdown(&mut world);
-                        crate::shutdown::run_interrupt(&mut world);
+                        crate::shutdown::run_interrupt(&mut world).await;
                         world.save_live_map();
                         if let Err(e) = world.persist_houses().await {
                             tracing::warn!(error = %e, "house save on SIGINT failed");
@@ -1702,7 +1730,7 @@ pub async fn run_game_loop(
                             match step {
                                 ControlFlow::Break(LoopExit::Shutdown) => {
                                     crate::lua::scope::fire_on_shutdown(&mut world);
-                                    crate::shutdown::run_interrupt(&mut world);
+                                    crate::shutdown::run_interrupt(&mut world).await;
                                     world.save_live_map();
                                     if let Err(e) = world.persist_houses().await {
                                         tracing::warn!(error = %e, "house save on SIGINT failed");

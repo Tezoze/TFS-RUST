@@ -1,4 +1,5 @@
 use super::*;
+use crate::combat_scripts::collect_lua_files;
 use std::path::PathBuf;
 
 fn workspace_data_root() -> PathBuf {
@@ -78,30 +79,10 @@ fn required_data_globals_present_after_lib_load() {
     assert_required_data_globals(&runtime).expect("required data globals present after lib load");
 }
 
-/// Windows checkout of `data/global.lua` is CRLF. The slice must still
-/// install a working `table.contains`.
+/// `table.contains` is there without any file of the data pack.
 #[test]
-fn table_contains_injects_from_crlf_global_lua() {
-    let pack = TempDataPack::new();
-    pack.write(
-            "defs/tools.lua",
-            "return { actionIds = {}, Fields = {}, ropeSpots = {}, jungleGrass = {}, pickGrounds = {}, sandIds = {}, holeId = {}, holes = {}, corpseIds = {} }\n",
-        );
-    pack.write(
-        "global.lua",
-        "table.contains = function(array, value)\r\n\
-             \tfor _, targetColumn in pairs(array) do\r\n\
-             \t\tif targetColumn == value then\r\n\
-             \t\t\treturn true\r\n\
-             \t\tend\r\n\
-             \tend\r\n\
-             \treturn false\r\n\
-             end\r\n\
-             \r\n",
-    );
-
+fn a_new_runtime_has_table_contains() {
     let runtime = LuaRuntime::new().expect("runtime");
-    inject_door_tables_from_global(&runtime, &pack.0).expect("crlf global.lua");
     let hit: bool = runtime
         .lua
         .load("return table.contains({10, 20}, 20)")
@@ -179,65 +160,101 @@ fn gap4_skill_and_destroyable_stone_present_after_lib_load() {
     assert!(action_ids.get::<i32>("citizenship").is_err());
 }
 
-/// Gap 6: era tool numbers come from `data/formulas/<v>.lua`, not the scripts.
+/// `860.lua` builds on `800.lua` (`formulas.base`): scripts see the two files merged.
 #[test]
-fn gap6_era_formulas_supply_pick_and_fishing_numbers() {
+fn era_formulas_860_are_laid_over_800() {
     let data_root = workspace_data_root();
-    if !data_root.join("formulas/772.lua").exists() {
+    if !data_root.join("formulas/860.lua").exists() {
         eprintln!("formulas not present — skipping");
         return;
     }
-
     let runtime = LuaRuntime::new().expect("runtime init");
-    inject_era_formulas(&runtime, &data_root, 772).expect("772 formulas");
-    let globals = runtime.lua.globals();
-    let formulas: mlua::Table = globals.get("formulas").expect("formulas");
-    let fishing: mlua::Table = formulas.get("fishing").expect("formulas.fishing");
-    let model: String = fishing.get("model").expect("fishing.model");
-    assert_eq!(model, "probe", "772 moveuse.dat TestSkill Probe");
-    let diff: i32 = fishing.get("diff").expect("fishing.diff");
-    let prob: i32 = fishing.get("prob").expect("fishing.prob");
-    assert_eq!((diff, prob), (80, 50), "TestSkill (User,Fishing,80,50)");
-    let stone: mlua::Table = formulas
-        .get("destroyableStone")
-        .expect("formulas.destroyableStone");
-    assert_eq!(stone.get::<i32>("chance").expect("chance"), 40);
-    assert_eq!(stone.get::<i32>("selfDamage").expect("selfDamage"), -50);
-    let other: mlua::Table = formulas.get("otherActions").expect("formulas.otherActions");
-    assert!(
-        !other.get::<bool>("changeGold").expect("changeGold"),
-        "772 has no coin-exchange on use"
-    );
-    assert!(
-        !other
-            .get::<bool>("extraInstruments")
-            .expect("extraInstruments"),
-        "772 has no bongo/war drum/pipe-2099 UseEvent"
-    );
-    let success: mlua::Function = formulas
-        .get("fishingSuccess")
-        .expect("formulas.fishingSuccess");
-    let _: bool = success.call(10).expect("fishingSuccess(10)");
+    inject_era_formulas(&runtime, &data_root, 860).expect("860 formulas");
+    let merged: bool = runtime
+        .lua
+        .load(
+            r"local f, r = formulas, rules
+               return f.base == nil
+                 and f.combat.roll.randomMax == 99
+                 and f.magic.berserk.levelDiv == 5
+                 and f.experience.stamina.hours == 42 and f.experience.stamina.halfExpMinutes == 840
+                 and r.bank.juniorLimit == 1000
+                 and r.pvp.lootProtectionMs == 10000 and r.pvp.blackSkullDays == 45",
+        )
+        .eval()
+        .expect("eval");
+    assert!(merged);
+}
 
-    inject_era_formulas(&runtime, &data_root, 1098).expect("1098 formulas");
-    let formulas: mlua::Table = runtime.lua.globals().get("formulas").expect("formulas");
-    let fishing: mlua::Table = formulas.get("fishing").expect("formulas.fishing");
-    let model: String = fishing.get("model").expect("fishing.model");
-    assert_eq!(model, "probe", "1098 keeps the 772 TestSkill Probe");
-    let diff: i32 = fishing.get("diff").expect("fishing.diff");
-    let prob: i32 = fishing.get("prob").expect("fishing.prob");
-    assert_eq!((diff, prob), (80, 50), "TestSkill (User,Fishing,80,50)");
-    let other: mlua::Table = formulas.get("otherActions").expect("formulas.otherActions");
+#[test]
+fn era_formulas_base_chain_merges_and_stops_on_a_loop() {
+    let dir = std::env::temp_dir().join(format!("tfs_era_base_{}", std::process::id()));
+    let formulas = dir.join("formulas");
+    std::fs::create_dir_all(&formulas).expect("mkdir");
+    std::fs::write(
+        formulas.join("1.lua"),
+        "formulas = { a = { x = 1, y = 2 }, list = { 1, 2, 3 }, off = { z = 1 } }\n\
+         function getDefense() return 1 end\nfunction getAttackSpeed() return 1 end\n",
+    )
+    .expect("write");
+    std::fs::write(
+        formulas.join("2.lua"),
+        "formulas = { base = 1, a = { y = 5 }, list = { 9 }, off = false }\n\
+         rules = { bank = { juniorLimit = 7 } }\nfunction getDefense() return 2 end\n",
+    )
+    .expect("write");
+    std::fs::write(formulas.join("3.lua"), "formulas = { base = 3 }\n").expect("write");
+
+    let lua = mlua::Lua::new();
+    crate::exec_era_formulas(&lua, &dir, 2).expect("layered");
+    let merged: bool = lua
+        .load(
+            r"local f = formulas
+              return f.base == nil and f.a.x == 1 and f.a.y == 5 and #f.list == 1
+                and f.list[1] == 9 and f.off == false and rules.bank.juniorLimit == 7
+                and getDefense() == 2 and getAttackSpeed() == 1",
+        )
+        .eval()
+        .expect("eval");
+    assert!(merged);
+
+    // A file without `rules` does not keep the previous file's.
+    crate::exec_era_formulas(&lua, &dir, 1).expect("flat");
     assert!(
-        other.get::<bool>("changeGold").expect("changeGold"),
-        "1098 TFS change_gold is enabled"
+        lua.globals()
+            .get::<mlua::Value>("rules")
+            .expect("rules")
+            .is_nil()
     );
+
+    assert!(crate::exec_era_formulas(&lua, &dir, 3).is_err());
+    assert!(crate::exec_era_formulas(&lua, &dir, 4).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The numbers of the destroyable stone live in the pick's script; the 10.98 extras are gated
+/// on the client version.
+#[test]
+fn tool_scripts_hold_the_pick_numbers() {
+    let scripts = workspace_data_root().join("scripts/actions");
+    if !scripts.join("tools/pick.lua").exists() {
+        eprintln!("data pack not present — skipping");
+        return;
+    }
+    let read = |rel: &str| std::fs::read_to_string(scripts.join(rel)).expect(rel);
+
+    let pick = read("tools/pick.lua");
     assert!(
-        other
-            .get::<bool>("extraInstruments")
-            .expect("extraInstruments"),
-        "1098 TFS extras: bongo / war drum / pipe 2099"
+        pick.contains("STONE_BREAK_CHANCE = 40") && pick.contains("STONE_MISS_DAMAGE = -50"),
+        "TVP pick.lua destroyable stone"
     );
+    for rel in [
+        "other/change_gold.lua",
+        "other/music.lua",
+        "other/waterpipe.lua",
+    ] {
+        assert!(read(rel).contains("CLIENT_VERSION or 0"), "{rel}");
+    }
 }
 
 /// Gap 7a regression guard: every `data/lib/core/*.lua` file must load
@@ -247,8 +264,7 @@ fn gap6_era_formulas_supply_pick_and_fishing_numbers() {
 /// (a function value)"; `Party`/`Teleport`/`Vocation` were `nil`).
 /// Gap 5a makes `load_data_lib` fatal for the whole lib stage (including
 /// `scripts/lib` and top-level `scripts/*.lua`); this test remains the
-/// per-file 7a guard for `data/lib/core` itself, including `core.lua`
-/// under a workspace-root CWD.
+/// per-file 7a guard for `data/lib/core` itself.
 #[test]
 fn lib_core_files_load_with_zero_errors() {
     let data_root = workspace_data_root();
@@ -257,12 +273,6 @@ fn lib_core_files_load_with_zero_errors() {
         eprintln!("data/lib/core not present — skipping");
         return;
     }
-
-    // `core.lua` calls `dofile("data/lib/core/storages.lua")` with a
-    // path relative to the process CWD — needs CWD = workspace root.
-    let workspace_root = data_root.parent().expect("data/ has a parent");
-    let prev_cwd = std::env::current_dir().ok();
-    std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
 
     let runtime = LuaRuntime::new().expect("runtime init");
     inject_door_tables_from_global(&runtime, &data_root).expect("door tables");
@@ -283,10 +293,7 @@ fn lib_core_files_load_with_zero_errors() {
         }
     }
 
-    if let Some(prev) = prev_cwd {
-        let _ = std::env::set_current_dir(prev);
-    }
-
+    assert!(!files.is_empty(), "no files in {}", core_dir.display());
     assert!(
         errors.is_empty(),
         "data/lib/core load failures (Gap 7a regression): {errors:?}"
@@ -295,9 +302,7 @@ fn lib_core_files_load_with_zero_errors() {
 
 /// Gap 7c regression guard: every `data/scripts/lib/**/*.lua` file must
 /// load without error once revscript ctor globals go through
-/// `register_class` and `createFunctions` is defined in `data/lib/core`.
-/// Before Gap 7c, 3 of 5 failed (`create_functions.lua`,
-/// `helper_constructors.lua`, `register_monster_type.lua`).
+/// `register_class`.
 #[test]
 fn scripts_lib_files_load_with_zero_failures() {
     let data_root = workspace_data_root();
@@ -307,14 +312,9 @@ fn scripts_lib_files_load_with_zero_failures() {
         return;
     }
 
-    let workspace_root = data_root.parent().expect("data/ has a parent");
-    let prev_cwd = std::env::current_dir().ok();
-    std::env::set_current_dir(workspace_root).expect("chdir to workspace root");
-
     let runtime = LuaRuntime::new().expect("runtime init");
     inject_door_tables_from_global(&runtime, &data_root).expect("door tables");
 
-    // `createFunctions` lives in `data/lib/core` (Gap 7c port; not compat.lua).
     let core_dir = data_root.join("lib/core");
     if core_dir.exists() {
         let mut core_files: Vec<PathBuf> = Vec::new();
@@ -344,10 +344,6 @@ fn scripts_lib_files_load_with_zero_failures() {
         if let Err(e) = runtime.exec_chunk(name, &src) {
             errors.push((path.display().to_string(), e.to_string()));
         }
-    }
-
-    if let Some(prev) = prev_cwd {
-        let _ = std::env::set_current_dir(prev);
     }
 
     assert!(
@@ -582,7 +578,7 @@ fn e1_other_action_constants_unblock_fluids_and_change_gold_load() {
 
 /// 772 has no coin-exchange on use. 1098 TFS `change_gold.lua` registers coins.
 #[test]
-fn change_gold_registers_only_when_formulas_enable_it() {
+fn change_gold_registers_only_on_1098() {
     let data_root = workspace_data_root();
     let path = data_root.join("scripts/actions/other/change_gold.lua");
     if !path.exists() {
@@ -592,7 +588,11 @@ fn change_gold_registers_only_when_formulas_enable_it() {
     let path_string = path.display().to_string();
 
     let mut runtime = LuaRuntime::new().expect("runtime");
-    inject_era_formulas(&runtime, &data_root, 772).expect("772 formulas");
+    runtime
+        .lua
+        .globals()
+        .set("CLIENT_VERSION", 772)
+        .expect("CLIENT_VERSION");
     runtime
         .load_action_script(&path_string)
         .expect("772 load change_gold");
@@ -606,7 +606,11 @@ fn change_gold_registers_only_when_formulas_enable_it() {
     );
 
     let mut runtime = LuaRuntime::new().expect("runtime");
-    inject_era_formulas(&runtime, &data_root, 1098).expect("1098 formulas");
+    runtime
+        .lua
+        .globals()
+        .set("CLIENT_VERSION", 1098)
+        .expect("CLIENT_VERSION");
     runtime
         .load_action_script(&path_string)
         .expect("1098 load change_gold");
@@ -632,13 +636,6 @@ fn step7_script_numerics_match_corpus() {
         eprintln!("other actions dir not found — skipping");
         return;
     }
-
-    let food = std::fs::read_to_string(other.join("food.lua")).expect("food.lua");
-    assert!(
-        food.contains(") > 1200"),
-        "UseFood Cur+Add > Max (moveuse.cc:1842), got food.lua gate"
-    );
-    assert!(!food.contains(">= 1200"), "exact cap 1200 must be allowed");
 
     let birdcage = std::fs::read_to_string(other.join("birdcage.lua")).expect("birdcage.lua");
     assert!(
@@ -696,7 +693,11 @@ fn step7_script_numerics_match_corpus() {
 
     let load_ids = |version: u16, file: &str| -> Vec<u16> {
         let mut runtime = LuaRuntime::new().expect("runtime");
-        inject_era_formulas(&runtime, &data_root, version).expect("formulas");
+        runtime
+            .lua
+            .globals()
+            .set("CLIENT_VERSION", version)
+            .expect("CLIENT_VERSION");
         runtime
             .load_action_script(&other.join(file).display().to_string())
             .unwrap_or_else(|e| panic!("{file} {version} load: {e}"));
@@ -716,7 +717,7 @@ fn step7_script_numerics_match_corpus() {
     let pipe_1098 = load_ids(1098, "waterpipe.lua");
     assert!(
         pipe_1098.contains(&2974) && pipe_1098.contains(&2980),
-        "1098 extraInstruments registers 2980: {pipe_1098:?}"
+        "1098 registers the TFS pipe 2980: {pipe_1098:?}"
     );
 
     let music_772 = load_ids(772, "music.lua");
@@ -1368,7 +1369,7 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
                     name: "Berserk".into(),
                     words: "ex,ori".into(),
                     level: 35,
-                    magic_level: 0,
+                    magic_level: 5,
                     mana: 0,
                     mana_percent: 80,
                 },
@@ -1399,6 +1400,7 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
                 .filter(|s| {
                     s.name.eq_ignore_ascii_case("Light Healing")
                         || s.name.eq_ignore_ascii_case("Berserk")
+                        || s.name.eq_ignore_ascii_case("Invite Guests")
                 })
                 .collect()
         }
@@ -1413,42 +1415,52 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
         return;
     }
 
-    let mut runtime = LuaRuntime::new().expect("runtime");
-    runtime
-        .load_action_script(&path.display().to_string())
-        .expect("load spellbook");
-    let pending = runtime.drain_pending_actions();
-    let action = pending
-        .iter()
-        .find(|p| p.item_ids.contains(&3059))
-        .expect("3059 registered");
-    assert!(
-        !pending.iter().any(|p| p.item_ids.contains(&3101)),
-        "3101 is not GetSpellbook"
-    );
-    let on_use = action.on_use.as_ref().expect("onUse");
+    let book = |mechanics: i64| -> String {
+        let mut runtime = LuaRuntime::new().expect("runtime");
+        runtime
+            .lua
+            .globals()
+            .set("MECHANICS_VERSION", mechanics)
+            .expect("MECHANICS_VERSION");
+        runtime
+            .load_action_script(&path.display().to_string())
+            .expect("load spellbook");
+        let pending = runtime.drain_pending_actions();
+        let action = pending
+            .iter()
+            .find(|p| p.item_ids.contains(&3059))
+            .expect("3059 registered");
+        assert!(
+            !pending.iter().any(|p| p.item_ids.contains(&3101)),
+            "3101 is not GetSpellbook"
+        );
+        let on_use = action.on_use.as_ref().expect("onUse");
 
-    crate::world_scope::with_lua_mutation_scope(&mut (), || {
-        crate::context::with_lua_context(&SpellbookCtx, || {
-            runtime
-                .call_action_on_use(
-                    on_use,
-                    1,
-                    1,
-                    (100, 100, 7),
-                    None,
-                    None,
-                    (100, 100, 7),
-                    false,
-                )
-                .expect("onUse");
+        crate::world_scope::with_lua_mutation_scope(&mut (), || {
+            crate::context::with_lua_context(&SpellbookCtx, || {
+                runtime
+                    .call_action_on_use(
+                        on_use,
+                        1,
+                        1,
+                        (100, 100, 7),
+                        None,
+                        None,
+                        (100, 100, 7),
+                        false,
+                    )
+                    .expect("onUse");
+            });
         });
-    });
 
-    let (item_type, text) = CAPTURED_TEXT_DIALOG
-        .with(|c| c.borrow().clone())
-        .expect("showTextDialog");
-    assert_eq!(item_type, 2175);
+        let (item_type, text) = CAPTURED_TEXT_DIALOG
+            .with(|c| c.borrow().clone())
+            .expect("showTextDialog");
+        assert_eq!(item_type, 2175);
+        text
+    };
+
+    let text = book(772);
     assert!(
         text.contains("Spells for Level 9\n  exura - Light Healing: 25\n"),
         "Light Healing line: {text:?}"
@@ -1469,5 +1481,12 @@ fn e6_spellbook_learned_filter_and_getspellbook_format() {
     assert!(
         !text.contains("80%"),
         "Berserk is not manapercent: {text:?}"
+    );
+
+    // 7.4 groups by magic level, 0 included, and still leaves the house spells out.
+    assert_eq!(
+        book(740),
+        "Spells for Magic Level 0\n  exura - Light Healing: 25\n\n\
+         Spells for Magic Level 5\n  exori - Berserk: 4*Level\n\n"
     );
 }

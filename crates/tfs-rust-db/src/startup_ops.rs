@@ -128,6 +128,41 @@ pub async fn save_players_record(pool: &DbPool, record: u32) -> Result<()> {
     Ok(())
 }
 
+/// The map and the rules a server last ran on this database (`server_config` `world_map` and
+/// `world_rules`), to explain why saved items do not fit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastWorld {
+    pub map: String,
+    pub rules: String,
+}
+
+/// `None`: no server has noted it yet.
+pub async fn load_last_world(pool: &DbPool) -> Result<Option<LastWorld>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT `config`, `value` FROM `server_config` \
+         WHERE `config` IN ('world_map', 'world_rules')",
+    )
+    .fetch_all(pool.inner())
+    .await?;
+    let value = |key: &str| rows.iter().find(|r| r.0 == key).map(|r| r.1.clone());
+    Ok(value("world_map")
+        .zip(value("world_rules"))
+        .map(|(map, rules)| LastWorld { map, rules }))
+}
+
+pub async fn save_last_world(pool: &DbPool, world: &LastWorld) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO `server_config` (`config`, `value`) \
+         VALUES ('world_map', ?), ('world_rules', ?) \
+         ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
+    )
+    .bind(&world.map)
+    .bind(&world.rules)
+    .execute(pool.inner())
+    .await?;
+    Ok(())
+}
+
 /// Full startup ops minus house auctions.
 pub async fn run_startup_ops(pool: &DbPool, towns: &[TownInsert], now_unix: i64) -> Result<()> {
     truncate_players_online(pool).await?;

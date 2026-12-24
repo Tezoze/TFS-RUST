@@ -49,7 +49,7 @@ impl GameWorld {
         };
 
         let magic_level_percent = p.magic_percent(&self.mechanics.profile, &self.mechanics.hooks);
-        let magic_level = p.magic_level().clamp(0, 255) as u8;
+        let magic_level = (p.magic_level() + p.buff_magic()).clamp(0, 255) as u8;
         let base_magic = p.skills.maglevel.clamp(0, 255) as u8;
 
         let stats = PlayerStatsWire {
@@ -62,10 +62,11 @@ impl GameWorld {
             level_percent,
             mana: p.mana.max(0).min(i32::from(u16::MAX)) as u16,
             // `SendWord((uint16)Skills[SKILL_MANA]->Max)` (`sending.cc:1201`, `:1219`): the raw
-            // max is truncated, so a level loss below 0 max mana shows as 0xfff6 etc.
+            // max is truncated, so a level loss below 0 max mana shows as 0xfff6 etc. More than
+            // the client can show, which 7.72 cannot reach, stays at the highest number.
             max_mana: (p.max_mana
                 + p.var_stats[tfs_rust_content::item_abilities::STAT_MAXMANAPOINTS])
-                as u16,
+                .min(i32::from(u16::MAX)) as u16,
             magic_level,
             base_magic_level: base_magic,
             magic_level_percent,
@@ -181,6 +182,11 @@ impl GameWorld {
                 cid,
                 &format!("You advanced in {}.", skill.display_name()),
             );
+            let level = self
+                .creatures
+                .player(cid)
+                .map_or(0, |p| skill.level(&p.skills));
+            self.script_skill_advances(cid, skill.try_index(), levels_gained, level);
         }
     }
 
@@ -199,6 +205,12 @@ impl GameWorld {
         self.send_player_advance_message(
             cid,
             &format!("You advanced to magic level {new_maglevel}."),
+        );
+        self.script_skill_advances(
+            cid,
+            crate::player::progress::SKILL_MAGLEVEL,
+            levels_gained,
+            new_maglevel,
         );
     }
 

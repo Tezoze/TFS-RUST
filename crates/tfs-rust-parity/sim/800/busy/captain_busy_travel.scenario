@@ -1,0 +1,29 @@
+# 7.8 busy captains, on 8.0 only (data/versions/800/npc/lib/busy_800.lua): "If a boat or
+# carpet NPC is busy, players can say "Please bring me to city"" (TibiaWiki "Updates/7.8"
+# rev 453121, news 394), premium only ("Boat" rev 126364). Captain Bluebear talks to p1;
+# premium p2 says "bring me to Carlin" and sails at once for 110 gold, the captain going on
+# with p1; p3 without premium stays. The arena is laid at Carlin's harbour (the travel
+# destination, 32387 31821 6), so the passenger lands on the arena centre.
+name sim_800_captain_busy_travel
+version 800
+seed 13
+beats 300
+origin 32387 31821 6
+arena 5
+player p1 2 0
+player p2 3 0
+player p3 3 1
+premium p1
+premium p2
+equip p2 bag 2854
+equip p2 left 3031 500
+equip p3 bag 2854
+equip p3 left 3031 500
+npc n1 captain_bluebear 2 -1
+at 2 p1 say hi
+at 100 p2 say please bring me to Carlin
+at 150 p3 say please bring me to Carlin
+expect 100..299 p2 pos 0 0
+expect 299 p2 carries 3031 = 390
+expect 299 p3 pos 3 1
+expect 299 p3 carries 3031 = 500

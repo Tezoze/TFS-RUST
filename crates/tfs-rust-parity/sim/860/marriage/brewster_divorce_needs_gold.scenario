@@ -1,0 +1,27 @@
+# 8.5 divorce at Brewster: the 5000 gold are paid from what p1 carries (an NPC takes no
+# bank gold in 8.60, "NPC Trade" rev 289772). With the gold only in the bank Brewster
+# refuses ("as poor as a church mouse", his 2010 transcript) and the rings stay engraved.
+name sim_860_marriage_brewster_divorce_needs_gold
+version 860
+seed 23
+beats 600
+arena 5
+player p1 0 0
+player p2 -3 3
+quest p1 8500 2
+quest p2 8500 1
+balance p1 10000
+equip p1 bag 2854
+equip p1 finger 9585
+equip p2 finger 9585
+npc n1 brewster 1 0
+at 2 p1 say hi
+at 100 p1 npcsay divorce
+at 200 p1 npcsay yes
+at 300 p1 npcsay yes
+at 450 p1 npcsay yes
+expect 450..600 p1 hears from:n1 You're as poor as a church mouse.
+expect 600 p1 balance = 10000
+expect 600 p1 slot finger 9585
+expect 600 p2 slot finger 9585
+expect 600 p1 storage 8500 = 2

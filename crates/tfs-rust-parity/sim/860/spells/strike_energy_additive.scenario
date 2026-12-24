@@ -1,0 +1,24 @@
+# 8.1 additive spell formula (spell_coeff ADDITIVE from 810; docs/860/SPELLS_POTIONS_860.md
+# "Mechanics"): Energy Strike (exori vis, TibiaWiki "Energy Strike" rev 277951) deals
+# floor(level/5) + ml*1.403 + 8 to floor(level/5) + ml*2.203 + 13 ("Formulae" rev 322095).
+# Level 20, magic level 15: 4 + 21.045 + 8 = 33 to 4 + 33.045 + 13 = 50, floored. The
+# minotaur takes energy at 100 % (data/versions/860/monster/minotaur.lua). Mana 20.
+name sim_860_strike_energy_additive
+version 860
+seed 11
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 20
+hp p1 500 500
+mana p1 300 300
+skill p1 magic 15
+learn p1 exori vis
+monster m1 minotaur 1 0
+at 1 p1 attack m1
+at 2 p1 say exori vis
+expect 2 p1 mana delta = -20
+expect 2 m1 hp delta <= -33
+expect 2 m1 hp delta >= -50

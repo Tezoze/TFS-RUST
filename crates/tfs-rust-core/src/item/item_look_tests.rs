@@ -40,9 +40,9 @@ fn gm_look_suffix_includes_action_and_unique_id() {
 
 #[test]
 fn weight_format_matches_item_cpp() {
-    assert_eq!(format_weight_oz_tfs(8000), "80.00");
-    assert_eq!(format_weight_oz_tfs(5), "0.05");
-    assert_eq!(format_weight_oz_tfs(50), "0.50");
+    assert_eq!(format_weight_oz(8000, false), "80.00");
+    assert_eq!(format_weight_oz(5, false), "0.05");
+    assert_eq!(format_weight_oz(50, false), "0.50");
 }
 
 /// Regression: armor + `showattributes` magic level + vocation/level lines (`item.cpp` getDescription).
@@ -198,6 +198,59 @@ fn classic_rune_look_shows_magic_level_words_and_charges() {
         s,
         "a spell rune for magic level 3. It's an \"adori gran\"-spell (5x).\nIt weighs 1.20 oz."
     );
+}
+
+/// 7.4: one decimal in the weight, an attack value on shields and "for level" on a rune (docs/740.md).
+#[test]
+fn old_item_text_has_one_decimal_shield_attack_and_a_level_on_runes() {
+    let look = |it: &ItemType, count, weight| {
+        let item = Item::from_item_type(it, count);
+        let wording = LookWording {
+            old_item_text: true,
+            ..Default::default()
+        };
+        item_look_description_with(&item, it, weight, 1, None, None, None, None, true, wording)
+    };
+    let rune = ItemType {
+        name: "spell rune".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        type_tag: 10, // ITEM_TYPE_RUNE
+        rune_spell_name: "adori vita vis".into(),
+        rune_mag_level: 15,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&rune, 1, 120),
+        "a spell rune for level 15. It's an \"adori vita vis\"-spell (1x).\nIt weighs 1.2 oz."
+    );
+    let hammer = ItemType {
+        name: "war hammer".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weapon_type: 2, // WEAPON_CLUB
+        attack: 45,
+        defense: 10,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&hammer, 1, 8500),
+        "a war hammer (Atk:45 Def:10).\nIt weighs 85.0 oz."
+    );
+    let shield = ItemType {
+        name: "steel shield".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weapon_type: crate::inventory::WEAPON_SHIELD,
+        defense: 21,
+        ..Default::default()
+    };
+    assert_eq!(
+        look(&shield, 1, 6900),
+        "a steel shield (Atk:0 Def:21).\nIt weighs 69.0 oz."
+    );
+    assert_eq!(format_weight_oz(10, true), "0.1");
+    assert_eq!(format_weight_oz(10, false), "0.10");
 }
 
 /// C++ `item.cpp` ~1407–1413 / TVP `item.cpp` ~1026–1031 — vial of manafluid.
@@ -438,7 +491,128 @@ fn classic_look_keeps_armor_and_weapon_stats() {
     let sword_item = Item::new_single(sword.id);
     let sword_look =
         item_look_description(&sword_item, &sword, 3500, 1, None, None, None, None, true);
-    assert_eq!(sword_look, "a sword (Atk:14 Def:12).\nIt weighs 35.00 oz.");
+    // The 8.0 defense modifier ("Def:18 +1", TibiaWiki "Defense Modifier" rev 128990);
+    // 7.72 items have none, so a 7.72 look never shows it.
+    assert_eq!(
+        sword_look,
+        "a sword (Atk:14 Def:12 +1).\nIt weighs 35.00 oz."
+    );
     assert!(!sword_look.contains("Hit%"), "classic: {sword_look}");
     assert!(!sword_look.contains("Atk Spd"), "classic: {sword_look}");
+}
+
+/// 7.72 says "wielded by"; from 8.0 (the 8.60 shard, where a weapon below its level is
+/// still used) it says "wielded properly by" (TibiaWiki as of 8.60: Speed Set rev 311498,
+/// Diamond Sceptre rev 281962).
+#[test]
+fn restriction_says_properly_only_with_the_8_0_level_rule() {
+    let giant_sword = ItemType {
+        name: "giant sword".into(),
+        article: "a".into(),
+        flags: FLAG_PICKUPABLE,
+        weight: 18000,
+        weapon_type: 1, // WEAPON_SWORD
+        attack: 46,
+        defense: 22,
+        voc_equip_names: vec!["knight".into()],
+        min_req_level: 55,
+        ..Default::default()
+    };
+    let item = Item::new_single(giant_sword.id);
+    let look = |properly| {
+        item_look_description_with(
+            &item,
+            &giant_sword,
+            18000,
+            1,
+            None,
+            None,
+            None,
+            None,
+            true,
+            LookWording {
+                wield_properly: properly,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(
+        look(false),
+        "a giant sword (Atk:46 Def:22).\nIt can only be wielded by knights of level 55 or higher.\nIt weighs 180.00 oz."
+    );
+    assert_eq!(
+        look(true),
+        "a giant sword (Atk:46 Def:22).\nIt can only be wielded properly by knights of level 55 or higher.\nIt weighs 180.00 oz."
+    );
+
+    let speed_armor = ItemType {
+        name: "elite draken mail".into(),
+        article: "an".into(),
+        armor: 13,
+        voc_equip_names: vec!["paladin".into(), "knight".into()],
+        min_req_level: 100,
+        ..Default::default()
+    };
+    let armor_item = Item::new_single(speed_armor.id);
+    let armor_look = item_look_description_with(
+        &armor_item,
+        &speed_armor,
+        0,
+        1,
+        None,
+        None,
+        None,
+        None,
+        true,
+        LookWording {
+            wield_properly: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        armor_look.ends_with(
+            "\nIt can only be wielded properly by knights and paladins of level 100 or higher."
+        ),
+        "{armor_look}"
+    );
+}
+
+/// 772 `Look` gives a weight only for `TAKE` objects. `allow_pickupable` means things can lie on
+/// the item, as on a quest chest, not that it can be taken.
+#[test]
+fn a_fixed_chest_has_no_weight_in_its_look() {
+    let it = ItemType {
+        id: 2479,
+        name: "chest".into(),
+        article: "a".into(),
+        allow_pickupable: true,
+        weight: 12000,
+        ..Default::default()
+    };
+    let item = Item::new(it.id, 1);
+    let s = item_look_description(&item, &it, 12000, 1, None, None, None, None, true);
+    assert_eq!(s, "a chest.");
+}
+
+/// 7.72 `Look` names the editor of a text read from a distance; before 7.6 nothing did.
+#[test]
+fn a_sign_names_its_last_editor_only_since_7_6() {
+    let sign = ItemType {
+        name: "sign".into(),
+        article: "a".into(),
+        allow_dist_read_override: Some(true),
+        ..Default::default()
+    };
+    let mut item = Item::new_single(sign.id);
+    item.set_text("Keep out");
+    item.set_writer("Bob");
+    let look = |hide_last_editor| {
+        let wording = LookWording {
+            hide_last_editor,
+            ..Default::default()
+        };
+        item_look_description_with(&item, &sign, 0, 1, None, None, None, None, true, wording)
+    };
+    assert_eq!(look(false), "a sign.\nBob has written: Keep out");
+    assert_eq!(look(true), "a sign.\nYou read: Keep out");
 }

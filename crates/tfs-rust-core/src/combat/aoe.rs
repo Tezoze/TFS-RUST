@@ -205,7 +205,29 @@ pub(crate) fn combat_type_from_lua(value: i32) -> CombatType {
         32 => CombatType::LifeDrain,
         64 => CombatType::ManaDrain,
         128 => CombatType::Healing,
+        256 => CombatType::Drown,
+        512 => CombatType::Ice,
+        1024 => CombatType::Holy,
+        2048 => CombatType::Death,
         _ => CombatType::Physical,
+    }
+}
+
+/// The `COMBAT_*` value scripts see, the other way of [`combat_type_from_lua`].
+pub(crate) fn combat_type_to_lua(kind: CombatType) -> i32 {
+    match kind {
+        CombatType::Undefined => 0,
+        CombatType::Physical => 1,
+        CombatType::Energy | CombatType::EnergyPeriodic => 2,
+        CombatType::Earth | CombatType::PoisonPeriodic => 4,
+        CombatType::Fire | CombatType::FirePeriodic => 8,
+        CombatType::LifeDrain => 32,
+        CombatType::ManaDrain => 64,
+        CombatType::Healing => 128,
+        CombatType::Drown => 256,
+        CombatType::Ice => 512,
+        CombatType::Holy => 1024,
+        CombatType::Death => 2048,
     }
 }
 
@@ -229,6 +251,8 @@ const ITEM_MAGICWALL_NOPVP: ItemTypeId = ItemTypeId(20669);
 const ITEM_WILDGROWTH: ItemTypeId = ItemTypeId(2130);
 const ITEM_WILDGROWTH_PERSISTENT: ItemTypeId = ItemTypeId(3635);
 const ITEM_WILDGROWTH_NOPVP: ItemTypeId = ItemTypeId(20670);
+const ITEM_MAGICWALL_SAFE_860: ItemTypeId = ItemTypeId(10181);
+const ITEM_WILDGROWTH_SAFE_860: ItemTypeId = ItemTypeId(10182);
 
 /// Remap CREATEITEM id — TFS `Combat::combatTileEffects` (`combat.cpp:560-614`).
 fn remap_create_item_id(
@@ -337,6 +361,18 @@ impl GameWorld {
             true, // skip NPCs for aggressive — TFS `Combat::canDoCombat` (`combat.cpp:243-248`)
         );
         let mut targets = iter.targets;
+        // The scripts run `combat:execute` on the target's tile; 7.72 `Heal` takes the creature.
+        if let Some(only) = self.script_env.combat_only_target {
+            targets.retain(|(id, _)| *id == only);
+        }
+
+        // The area shows its effects, but players do not hurt each other on a non-PvP world
+        // or below `protectionLevel`.
+        if request.aggressive
+            && let Some(caster) = caster_id
+        {
+            targets.retain(|(id, _)| !self.harm_passes_by(caster, *id));
+        }
 
         // TFS `Combat::canDoCombat` group flags — skip (or cancel single-target) PvP/PvE
         // the caster's group forbids. 772 has no per-player-target right; GMs used `NO_ATTACK`.
@@ -411,7 +447,10 @@ impl GameWorld {
             && let Some(cid) = caster_id
         {
             let from = self.creatures.get(cid).map_or(caster_pos, |k| k.position());
-            self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
+            // Shape spells skip the shot at their own square (`magic.cc:530`).
+            if from != center {
+                self.broadcast_distance_shoot(from, center, request.distance_effect as u8);
+            }
         }
 
         // CREATEITEM invariants — `combatTileEffects` (`combat.cpp:557-631`).
@@ -466,12 +505,23 @@ impl GameWorld {
             if request.create_item > 0
                 && let Some(&(tile_pos, zone)) = create_tiles.iter().find(|(p, _)| *p == tile)
             {
-                let item_type = remap_create_item_id(
+                let mut item_type = remap_create_item_id(
                     ItemTypeId(request.create_item as u16),
                     world_type,
                     zone,
                     caster_is_player_or_summon,
                 );
+                // 8.53 Optional PvP: a character's Magic Wall and Wild Growth do not block
+                // characters (`Wild Growth` rev 319249). The 8.60 catalog has them as
+                // 10181 and 10182 (TFS 8.60 `ITEM_MAGICWALL_SAFE` / `ITEM_WILDGROWTH_SAFE`);
+                // 20669 and 20670 are the 10.98 ids.
+                if self.mechanics.profile.pvp_rules.stacking_rules {
+                    item_type = match item_type {
+                        ITEM_MAGICWALL_NOPVP => ITEM_MAGICWALL_SAFE_860,
+                        ITEM_WILDGROWTH_NOPVP => ITEM_WILDGROWTH_SAFE_860,
+                        other => other,
+                    };
+                }
                 let mut item = Item::new_single(item_type);
                 if let Some(owner) = owner_wire {
                     item.attributes
@@ -496,6 +546,17 @@ impl GameWorld {
                 // `CheckAffectedPlayers` / 1098 `Combat::canDoCombat(caster, target)`.
                 // Non-aggressive buffs (light/haste) still apply to the caster.
                 if request.aggressive && Some(target_id) == caster_id {
+                    continue;
+                }
+
+                // `Skills[HITPOINTS]->Get() <= 0`: a body that has not left the map yet is not
+                // healed, and nobody hears of its health (`Heal`, `MassHeal`).
+                if combat_type == CombatType::Healing
+                    && self
+                        .creatures
+                        .get(target_id)
+                        .is_none_or(|k| k.base().health <= 0)
+                {
                     continue;
                 }
 
@@ -541,11 +602,12 @@ impl GameWorld {
                     };
                     // Dispel is applied after damage so heal+paralyze-clear both work.
                     let params = CombatParams {
+                        origin: crate::combat::HitOrigin::Spell,
                         primary_type: combat_type,
                         dispel: None,
                         apply_condition: None,
                         armor: physical_armor,
-                        skip_pvp_half: false,
+                        full_player_damage: false,
                     };
 
                     self.combat_execute_with_stimulus(caster_id, target_id, &damage, &params);
@@ -643,6 +705,10 @@ impl GameWorld {
         };
         // `Mana->Change(0)` and `Soul->Change(0)` each send player data (`magic.cc:760-763`).
         self.spell_spend_mana(cid, 0, 0);
+        // 8.1: runes use the group clocks (`player_apply_rune_exhaust`).
+        if self.mechanics.profile.spell_groups {
+            return;
+        }
         let delay = self.spell_exhaust_delay_ms(0);
         self.player_apply_spell_exhaust_ms(cid, delay);
     }

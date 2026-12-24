@@ -1,0 +1,13 @@
+# A stop packet ends a follow, also next to the target: `Attack` returns while Following and
+# `Execute` then sees `Stop` (cract.c TCreature::Execute: ToDoClear, SendSnapback). The target
+# walks off and p1 stays.
+name stop_while_following
+seed 7
+beats 200
+arena 7
+player p1 0 0
+player p2 0 1
+at 40 p1 follow p2
+at 80 p1 stop
+at 100 p2 path e e e e
+wire

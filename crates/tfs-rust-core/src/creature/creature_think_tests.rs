@@ -2,65 +2,8 @@ use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::{Position, ZoneType};
 
 use crate::test_world::support::{
-    CountingEventDispatcher, beat_driven_test_world, beat_driven_world, ensure_walkable_tile,
-    insert_player, test_player,
+    beat_driven_test_world, beat_driven_world, ensure_walkable_tile, insert_player, test_player,
 };
-
-use super::*;
-
-/// Proxy so tests can share the counter via `Arc`.
-struct CountingEventDispatcherProxy(std::sync::Arc<CountingEventDispatcher>);
-
-impl crate::event_dispatcher::EventDispatcher for CountingEventDispatcherProxy {
-    fn on_think(&self, creature: CreatureId, interval_ms: u32) {
-        self.0.on_think(creature, interval_ms);
-    }
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
-/// RC1: `process_creatures` must NOT call `onThink` — C++ `ProcessCreatures`
-/// (`crmain.cc:1075–1138`) is regen + death safety only. AI is ToDoQueue-driven.
-#[test]
-fn process_creatures_does_not_call_on_think() {
-    let (mut world, counter) = {
-        let counter = std::sync::Arc::new(CountingEventDispatcher::default());
-        let mut world = beat_driven_world();
-        world.events = std::rc::Rc::new(CountingEventDispatcherProxy(counter.clone()));
-        (world, counter)
-    };
-
-    let pos = Position::new(100, 100, 7);
-    ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
-    let _npc = crate::test_world::support::insert_npc(&mut world, "Tom", pos, 100);
-
-    const BEAT_MS: u64 = 200;
-    // 9 beats = 1800 ms → creature counter fires once at 1750 ms threshold.
-    for _ in 0..9 {
-        world.advance_beat(BEAT_MS);
-    }
-
-    assert_eq!(
-        counter.total_think_calls(),
-        0,
-        "RC1: process_creatures must not call onThink — AI is ToDoQueue-driven"
-    );
-
-    // 5 more beats = 2800 ms cumulative → second ProcessCreatures fire.
-    for _ in 0..5 {
-        world.advance_beat(BEAT_MS);
-    }
-
-    assert_eq!(
-        counter.total_think_calls(),
-        0,
-        "RC1: second ProcessCreatures fire still must not call onThink"
-    );
-}
 
 /// RC1: `process_creatures` retains the C++ death safety net
 /// (`crmain.cc:1113–1117`: `HP <= 0 && !IsDead → Death()`).

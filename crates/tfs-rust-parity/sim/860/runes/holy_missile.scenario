@@ -1,0 +1,20 @@
+# 8.4 Holy Missile rune (3182, TibiaWiki "Holy Missile" rev 313400): paladins, used from
+# level 27 and magic level 4, holy damage floor(level/5) + ml*1.79 + 11 to + ml*3.75 + 24
+# ("Formulae" rev 322095). Level 30, magic level 10: 34 to 67 on the yeti; one of the 5
+# stacked runes is spent.
+name sim_860_rune_holy_missile
+version 860
+seed 26
+beats 6
+arena 5
+player p1 0 0
+vocation p1 paladin
+level p1 30
+hp p1 4000 4000
+skill p1 magic 10
+equip p1 left 3182 5
+monster m1 yeti 1 0
+at 2 p1 useon 3182 left m1
+expect 2..3 m1 hp delta <= -34
+expect 2..3 m1 hp delta >= -67
+expect 3 p1 slot left 3182 = 4

@@ -1,0 +1,25 @@
+# 7.9 Trade and Trade-Rookgaard channels (800: data/versions/800/scripts/chatchannels, which
+# 860 inherits). Wiki `Updates/7.9` rev 128289, `Trade Channel` rev 120522, `Channels`
+# rev 117261 (2007; 2010 revs 257208 and 296717 agree): Trade (id 5) only with a vocation,
+# Trade-Rookgaard (id 8) only without; one offer per two minutes.
+name sim_800_chat_trade_rookgaard
+version 800
+seed 51
+beats 40
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+player p2 1 0
+level p2 20
+at 2 p1 openchannel 5
+at 2 p2 openchannel 5
+at 4 p1 openchannel 8
+at 4 p2 openchannel 8
+at 10 p1 channelsay 5 selling a fire sword
+at 20 p1 channelsay 5 still selling
+expect 3 p1 channel 5
+expect 3 not p2 channel 5
+expect 5 not p1 channel 8
+expect 5 p2 channel 8
+expect 20..30 p1 hears You may only place one offer in two minutes.

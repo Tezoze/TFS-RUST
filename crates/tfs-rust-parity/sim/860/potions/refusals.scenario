@@ -1,0 +1,31 @@
+# 8.1 potion limits (potions.lua; "Potions" rev 315493): the level and vocation are checked on
+# the drinker, who says the potion's text; nothing heals and the potion stays. Strong Health
+# Potion (20236, rev 319017): knights and paladins of level 50. Strong Mana Potion (20237,
+# rev 314323): sorcerers, druids and paladins of level 50. Great Health Potion (20239, rev
+# 322205): knights of level 80.
+name sim_860_potion_refusals
+version 860
+seed 29
+beats 62
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+hp p1 100 400
+mana p1 10 100
+equip p1 bag 2854
+equip p1 left 20236 1
+equip p1 right 20237 1
+equip p1 ammo 20239 1
+at 2 p1 useon 20236 left p1
+at 30 p1 useon 20237 right p1
+at 60 p1 useon 20239 ammo p1
+expect 2..3 p1 hears This potion can only be consumed by knights and paladins of level 50 or higher.
+expect 3 p1 hp = 100
+expect 3 p1 slot left 20236 = 1
+expect 30..31 p1 hears This potion can only be consumed by sorcerers, druids and paladins of level 50 or higher.
+expect 31 p1 mana = 10
+expect 31 p1 slot right 20237 = 1
+expect 60..61 p1 hears This potion can only be consumed by knights of level 80 or higher.
+expect 61 p1 slot ammo 20239 = 1
+expect 61 not p1 carries 20283

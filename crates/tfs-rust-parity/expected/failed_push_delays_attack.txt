@@ -1,0 +1,5 @@
+scenario failed_push_delays_attack
+heap: match (96 lines)
+rng: match (93 lines)
+state: match (27 lines)
+wire: match (74 lines)

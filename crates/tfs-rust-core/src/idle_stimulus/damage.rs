@@ -13,6 +13,16 @@ use tfs_rust_common::enums::{CombatType, ConditionType};
 /// `GraphicalEffect(GetCreatureObject(), 2)` when a mana shield takes a whole hit (`crmain.c`).
 const EFFECT_MANA_SHIELD_HIT: u8 = 2;
 
+/// A damage value (negative) scaled to `percent`, its magnitude rounded up (TFS 8.60
+/// `std::ceil(damage * (100 - elementMod) / 100)`). Heals and 0 pass unchanged.
+pub(crate) fn scale_element_damage(value: i32, percent: u16) -> i32 {
+    if value >= 0 || percent == 100 {
+        return value;
+    }
+    let magnitude = (i64::from(-value) * i64::from(percent) + 99) / 100;
+    -(magnitude.min(i64::from(i32::MAX)) as i32)
+}
+
 impl GameWorld {
     /// Apply combat damage and fire 772 `DamageStimulus` when a monster loses HP.
     ///
@@ -44,10 +54,30 @@ impl GameWorld {
         // invulnerable GM, still refreshes the attacker's infight lock, the victim's black
         // `SendMarkCreature`, and `RecordAttack`. Skip pure heals and condition applications.
         // 772 `IsDead` → return 0 (`crmain.cc:488`) before those arms.
-        if self.creatures.get(target).is_some_and(|k| k.base().is_dead) {
+        // A script of an earlier step may also have removed the target.
+        if self.creatures.get(target).is_none_or(|k| k.base().is_dead) {
+            return 0;
+        }
+        // The callers pass `GetCreature(origin)`: poison, fire or a field whose maker has left
+        // the game has no attacker, so it wakes no monster (`DamageStimulus`).
+        let attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+        // `protectionLevel`, for every hit: no damage, no skull and no logout block. A poison,
+        // fire or energy tick puffs (TFS `ConditionDamage::doDamage`).
+        if let Some(attacker_id) = attacker
+            && crate::protection_level::hit_is_harmful(damage, params)
+            && self.protection_level_blocks(attacker_id, target)
+        {
+            if params.origin == crate::combat::HitOrigin::Condition
+                && let Some(pos) = self.creatures.get(target).map(|k| k.position())
+            {
+                self.broadcast_magic_effect(pos, 3u8); // CONST_ME_POFF
+            }
             return 0;
         }
         let healing = damage.primary.1 > 0 || damage.secondary.1 > 0;
+        if params.apply_condition.is_none() {
+            self.note_party_activity(attacker, target, healing);
+        }
         if let Some(attacker_id) = attacker
             && !healing
             && params.apply_condition.is_none()
@@ -113,7 +143,13 @@ impl GameWorld {
                 (self.creatures.get(attacker_id), self.creatures.get(target),),
                 (Some(CreatureKind::Player(_)), Some(CreatureKind::Player(_)))
             );
-            if both_players && !is_periodic && !params.skip_pvp_half {
+            // 8.5: a black skull takes full PvP damage (`Skull System` rev 297293).
+            // 7.4: a magic field hurts in full (`fields_hit_players_in_full`).
+            if both_players
+                && !is_periodic
+                && !params.full_player_damage
+                && !self.player_has_black_skull(target)
+            {
                 for v in [
                     &mut reduced_damage.primary.1,
                     &mut reduced_damage.secondary.1,
@@ -151,7 +187,12 @@ impl GameWorld {
 
         // 772 `DAMAGE_*_PERIODIC` — after absorb, before mana shield / HP (`crmain.cc:582-613`).
         if is_periodic {
-            return self.apply_periodic_damage_arm(attacker, target, &reduced_damage, params);
+            return self.apply_periodic_damage_arm(
+                attacker,
+                target,
+                &reduced_damage,
+                params.full_player_damage,
+            );
         }
 
         // H1 — Armor subtraction (PHYSICAL only): C++ `Damage` subtracts `GetArmorStrength()`
@@ -187,16 +228,27 @@ impl GameWorld {
         // `GetArmorStrength` before the race checks, so a `NoHit` race still costs one armor
         // draw (`monster_race_ghost` golden). fusion32's `crmain.cc:615-629` swaps the two;
         // follow the oracle. Monster-only; skipped when a condition is being applied.
+        //
+        // 8.1 (`monster_element_modifiers`): ice / holy / death immunities, and an element
+        // the race takes 0% of, block the same way.
+        let elements_on = self.mechanics.profile.monster_element_modifiers;
         if params.apply_condition.is_none() && !is_periodic {
             let immune = self.creatures.get(target).is_some_and(|k| match k {
-                CreatureKind::Monster(m) => match damage.primary.0 {
-                    CombatType::Physical => m.immunity_physical,
-                    CombatType::Earth => m.immunity_poison,
-                    CombatType::Fire => m.immunity_fire,
-                    CombatType::Energy => m.immunity_energy,
-                    CombatType::LifeDrain => m.immunity_life_drain,
-                    _ => false,
-                },
+                CreatureKind::Monster(m) => {
+                    let combat = damage.primary.0;
+                    let typed = match combat {
+                        CombatType::Physical => m.immunity_physical,
+                        CombatType::Earth => m.immunity_poison,
+                        CombatType::Fire => m.immunity_fire,
+                        CombatType::Energy => m.immunity_energy,
+                        CombatType::LifeDrain => m.immunity_life_drain,
+                        CombatType::Ice => elements_on && m.immunity_ice,
+                        CombatType::Holy => elements_on && m.immunity_holy,
+                        CombatType::Death => elements_on && m.immunity_death,
+                        _ => false,
+                    };
+                    typed || (elements_on && m.elements.percent(combat) == 0)
+                }
                 CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
             });
             if immune {
@@ -205,6 +257,21 @@ impl GameWorld {
                     self.broadcast_magic_effect(pos, 4u8);
                 }
                 return 0;
+            }
+            // 8.1 element modifiers (TFS 8.60 `Monster::blockHit`): after armor and the
+            // immunities, each part of the hit is scaled by the percent the race takes
+            // of its element, rounded up.
+            if elements_on
+                && let Some(CreatureKind::Monster(m)) = self.creatures.get(target)
+                && !m.elements.is_neutral()
+            {
+                let elements = m.elements;
+                for (combat, value) in [
+                    (reduced_damage.primary.0, &mut reduced_damage.primary.1),
+                    (reduced_damage.secondary.0, &mut reduced_damage.secondary.1),
+                ] {
+                    *value = scale_element_damage(*value, elements.percent(combat));
+                }
             }
         }
 
@@ -253,6 +320,34 @@ impl GameWorld {
             }
         }
 
+        // `onHealthChange` decides on what is left for the hit points, then `onPrepareDeath`
+        // may refuse the hit that would kill.
+        let mut attacker = attacker;
+        let mut healed_by_script = None;
+        if params.apply_condition.is_none() && params.dispel.is_none() {
+            let before = reduced_damage;
+            if let Some(changed) =
+                self.script_health_change(attacker, target, &before, params.origin)
+            {
+                reduced_damage = changed;
+                if !self.creature_lives(target) {
+                    return mana_absorbed;
+                }
+                attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+                if !healing && reduced_damage.primary.1 + reduced_damage.secondary.1 > 0 {
+                    healed_by_script = self.combat_notify_snapshot(target);
+                }
+            }
+            let lethal = -reduced_damage
+                .primary
+                .1
+                .saturating_add(reduced_damage.secondary.1);
+            if !self.script_allows_death(target, attacker, lethal) {
+                return mana_absorbed;
+            }
+            attacker = attacker.filter(|&a| self.creatures.contains_key(a));
+        }
+
         let stimulus_damage = (-(reduced_damage.primary.1 + reduced_damage.secondary.1)).max(0);
         // 772 `if (Damage > HitPoints) Damage = HitPoints` — `crmain.cc:690-693`.
         // Stimulus already ran on the pre-shield amount. Hit effects use this
@@ -285,6 +380,9 @@ impl GameWorld {
                 credit,
             )
         };
+        if let Some(snapshot) = healed_by_script {
+            self.notify_creature_healed(target, snapshot);
+        }
         if applied {
             // C++ `magic.cc:1512` `CREATURE_SPEED_CHANGED` — announce when a speed-altering
             // condition (haste/paralyze) is applied via spell cast.
@@ -335,7 +433,7 @@ impl GameWorld {
         attacker: Option<CreatureId>,
         target: CreatureId,
         damage: &CombatDamage,
-        params: &CombatParams,
+        full_player_damage: bool,
     ) -> i32 {
         let strength = (-damage.primary.1).max(0);
         if strength <= 0 {
@@ -391,8 +489,7 @@ impl GameWorld {
                             },
                             None,
                         )
-                        .with_skill_timer(3, 3)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(3, 3),
                     )
                 } else {
                     None
@@ -412,8 +509,7 @@ impl GameWorld {
                             ConditionData::Generic { ticks: 0 },
                             Some(cycle),
                         )
-                        .with_skill_timer(interval, interval)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(interval, interval),
                     ),
                     true,
                 )
@@ -431,8 +527,7 @@ impl GameWorld {
                             ConditionData::Generic { ticks: 0 },
                             Some(cycle),
                         )
-                        .with_skill_timer(interval, interval)
-                        .with_field_dot(params.skip_pvp_half),
+                        .with_skill_timer(interval, interval),
                     ),
                     true,
                 )
@@ -450,7 +545,8 @@ impl GameWorld {
             }
         }
 
-        if let Some(cond) = cond {
+        if let Some(mut cond) = cond {
+            cond.full_player_damage = full_player_damage;
             if self.creatures.player(target).is_some() {
                 self.send_player_icons_timer_cleared(target, ctype);
             }
@@ -465,7 +561,8 @@ impl GameWorld {
         if let Some(attacker_id) = attacker {
             self.monster_damage_stimulus(target, attacker_id, strength);
             let target_is_player = self.creatures.player(target).is_some();
-            self.player_block_logout_infight(attacker_id, target_is_player);
+            let block_pz = self.attack_blocks_pz(attacker_id, target);
+            self.player_block_logout_infight(attacker_id, block_pz);
             if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id)
             {
                 self.player_record_attack(resp, target);
@@ -501,14 +598,16 @@ impl GameWorld {
         if target_is_player {
             self.send_mark_creature_on_attacker(target, attacker_id);
         }
-        self.player_block_logout_infight(attacker_id, target_is_player);
+        // 8.5: no protection-zone block for self-defence or a party member (`pvp_rules.rs`).
+        let block_pz = self.attack_blocks_pz(attacker_id, target);
+        self.player_block_logout_infight(attacker_id, block_pz);
         let master = self
             .creatures
             .get(attacker_id)
             .and_then(|k| k.base().master)
             .filter(|m| self.creatures.contains_key(*m));
         if let Some(master) = master {
-            self.player_block_logout_infight(master, target_is_player);
+            self.player_block_logout_infight(master, block_pz);
         }
         if target_is_player && let Some(resp) = self.player_responsible_for_attack(attacker_id) {
             self.player_record_attack(resp, target);
@@ -626,7 +725,9 @@ impl GameWorld {
 
     /// Clear `ConditionType::Invisible` on a non-player and tell clients.
     ///
-    /// 772 restores `OrgOutfit` and sends the outfit (`crmain.cc:636-641`).
+    /// 772 ends the timer, which announces the still empty outfit (`crskill.cc`
+    /// `TSkillIllusion::SetTimer`), then restores `OrgOutfit` and sends that
+    /// (`crmain.cc:636-641`).
     /// 8.0 / 10.98 add the creature back onto the tile (`800src/player.h`
     /// `sendCreatureChangeVisible`). Player targets are excluded by the caller.
     fn clear_nonplayer_invisibility(&mut self, cid: CreatureId) {
@@ -673,10 +774,14 @@ impl GameWorld {
                 .active_conditions
                 .retain(|c| c.ctype != ConditionType::Invisible);
         }
-        // Announce the outfit change so spectators see the creature reappear.
-        // Mirrors C++ `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`.
-        let msg = self.codec.encode_creature_outfit(wire_id, &outfit_wire);
-        self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
+        // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)`, for the empty and the real outfit.
+        for outfit in [
+            tfs_rust_net::creature_encode::OutfitWire::default(),
+            outfit_wire,
+        ] {
+            let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
+            self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
+        }
     }
 
     /// C++ `TMonster::DamageStimulus` — `crnonpl.cc:2278`.
@@ -756,3 +861,7 @@ impl GameWorld {
         // Phase 3: 1098 synchronous `searchTarget` deleted — both eras use idle `Strategy[]`.
     }
 }
+
+#[cfg(test)]
+#[path = "damage_element_tests.rs"]
+mod element_tests;

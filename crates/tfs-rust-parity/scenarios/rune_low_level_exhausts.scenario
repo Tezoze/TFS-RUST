@@ -1,0 +1,12 @@
+# A rune use that fails still sets `EarliestMultiuseTime` (cract.c TCreature::Use), so the next one
+# waits.
+name rune_low_level_exhausts
+seed 5
+beats 60
+arena 7
+player p2 1 2
+vocation p2 knight
+equip p2 left 3190 4
+at 3 p2 usewith 3190 left 102 3 4
+at 17 p2 usewith 3190 left 102 -3 4
+wire

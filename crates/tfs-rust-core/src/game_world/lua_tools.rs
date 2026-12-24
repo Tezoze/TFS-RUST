@@ -38,6 +38,10 @@ impl GameWorld {
             // C++ still returns `true` when the player userdata exists.
             return Ok(self.creatures.player(cid).is_some());
         };
+        if self.creatures.player(cid).is_none() {
+            return Ok(false);
+        }
+        let tries = self.script_skill_tries(cid, skill_nr.try_index(), tries);
         let profile = self.mechanics.profile;
         let levels_gained = {
             let hooks = &self.mechanics.hooks;
@@ -158,7 +162,8 @@ impl GameWorld {
         // single-target back door around `Combat:execute`. Healing still applies.
         if combat_type != CombatType::Healing
             && let Some(attacker) = attacker_id
-            && self.player_group_blocks_attack_on(attacker, target_id)
+            && (self.player_group_blocks_attack_on(attacker, target_id)
+                || self.protection_level_blocks(attacker, target_id))
         {
             if let Some(conn) = self.conn_for_creature(attacker) {
                 let rv = match self.creatures.get(target_id) {
@@ -193,11 +198,12 @@ impl GameWorld {
             secondary: (CombatType::Undefined, 0),
         };
         let params = CombatParams {
+            origin: crate::combat::HitOrigin::Spell,
             primary_type: combat_type,
             dispel: None,
             apply_condition: None,
             armor: physical_armor,
-            skip_pvp_half: false,
+            full_player_damage: false,
         };
         self.combat_execute_with_stimulus(attacker_id, target_id, &damage, &params);
 

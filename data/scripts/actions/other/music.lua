@@ -25,7 +25,7 @@ local instruments = {
 	[3103] = {effect = CONST_ME_SOUND_GREEN, itemId = 3592, itemCount = 10, failItemCount = 9, chance = 95, transformOnFail = 3592},
 }
 
-if formulas and formulas.otherActions and formulas.otherActions.extraInstruments then
+if (CLIENT_VERSION or 0) >= 1098 then -- TFS extras
 	instruments[2951] = {effect = CONST_ME_SOUND_BLUE} -- bongo drum
 	instruments[2966] = {effect = CONST_ME_SOUND_RED} -- war drum
 end

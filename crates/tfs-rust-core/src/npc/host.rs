@@ -141,7 +141,7 @@ impl NpcActionHost for GameWorld {
             .persist
             .as_mut()
             .ok_or_else(|| "teach_spell: player has no persist baseline".to_string())?;
-        if !crate::spell::learn::persist_knows_spell_nr(&persist.spells, spell) {
+        if !crate::spell::learn::persist_knows_spell_nr(&self.spells, &persist.spells, spell) {
             persist.spells.push(name);
         }
         Ok(())
@@ -551,6 +551,11 @@ impl GameWorld {
 
     pub(crate) fn npc_world_pvp_flags(&self) -> (bool, bool) {
         match self.settings.pvp.world_type {
+            // The scripts' `pvpenforced` property only withholds blessings and the amulet
+            // of loss, which 8.53 Hardcore PvP offers (`Hardcore PvP` rev 286592).
+            WorldType::PvpEnforced if self.mechanics.profile.pvp_rules.hardcore_pvp_rules => {
+                (false, false)
+            }
             WorldType::PvpEnforced => (true, false),
             WorldType::NoPvp => (false, true),
             WorldType::Pvp => (false, false),

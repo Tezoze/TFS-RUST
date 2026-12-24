@@ -1,3 +1,7 @@
+-- Destroyable stone: percent chance to break it, and the damage taken on a miss.
+local STONE_BREAK_CHANCE = 40
+local STONE_MISS_DAMAGE = -50
+
 local action = Action()
 
 function action.onUse(player, item, fromPosition, target, toPosition)
@@ -6,12 +10,11 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 	end
 	
 	if target:getActionId() == actionIds.destroyableStone then
-		local stone = formulas.destroyableStone
-		if math.random(1, 100) <= stone.chance then
+		if math.random(1, 100) <= STONE_BREAK_CHANCE then
 			target:remove()
 			toPosition:sendMagicEffect(3)
 		else
-			doTargetCombatHealth(0, player, COMBAT_PHYSICALDAMAGE, stone.selfDamage, stone.selfDamage)
+			doTargetCombatHealth(0, player, COMBAT_PHYSICALDAMAGE, STONE_MISS_DAMAGE, STONE_MISS_DAMAGE)
 			toPosition:sendMagicEffect(3)
 		end
 		return true

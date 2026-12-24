@@ -1,0 +1,20 @@
+# 8.60 creature hit points (data/versions/860/monster, docs/860/MONSTERS_860.md, TibiaWiki pages
+# as of 8.60): hydra 2250 -> 2350 (rev in the overlay header), Demodras 3750 -> 4500, merlkin
+# 230 -> 235, Ferumbras 28000 -> 35000, mimic 29 -> 30. Checked at the end of setup.
+name sim_860_monsters_hp
+version 860
+seed 11
+beats 1
+arena 7
+player p1 0 0
+level p1 50
+monster h1 hydra -5 -5
+monster d1 demodras 5 -5
+monster k1 merlkin -5 5
+monster f1 ferumbras 5 5
+monster c1 mimic 0 6
+expect 0 h1 maxhp = 2350
+expect 0 d1 maxhp = 4500
+expect 0 k1 maxhp = 235
+expect 0 f1 maxhp = 35000
+expect 0 c1 maxhp = 30

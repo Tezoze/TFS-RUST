@@ -173,6 +173,10 @@ pub fn player_from_loaded(
         tfs_rust_common::PlayerSex::Female
     };
 
+    // The first stats packet goes out before `refresh_player_active_vocation_profile`, so the
+    // soul points must already fit the vocation (7.4 has none).
+    let soul = (p.soul as i32).min(vocation_profile.soul_max.max(0));
+
     Player {
         base,
         account_id,
@@ -209,7 +213,7 @@ pub fn player_from_loaded(
         },
         economy: PlayerEconomy {
             balance: p.balance,
-            soul: p.soul as i32,
+            soul,
         },
         social: PlayerSocial {
             party_id: None,
@@ -226,6 +230,7 @@ pub fn player_from_loaded(
                 .map_or(0, |g| u8::try_from(g.rank_level).unwrap_or(1)),
             party_leaving_round: 0,
             former_party_id: None,
+            party_activity_round: 0,
         },
         town_id: p.town_id,
         premium_ends_at: data.premium_ends_at,
@@ -243,7 +248,7 @@ pub fn player_from_loaded(
         lastip: 0,
         equipment_slots: std::array::from_fn(|_| None),
         inventory_weight: 0,
-        items_light: crate::creature::LightInfo::default(),
+        items_light: crate::creature::LightMix::default(),
         internal_light: crate::creature::LightInfo::default(),
         inventory_abilities: [false; 11],
         dact_skills: [0; 7],
@@ -298,13 +303,12 @@ pub fn player_from_loaded(
         client_icons: 0,
         client_skills: None,
         talk_guard: Default::default(),
-        message_buffer_count: 0,
-        message_buffer_ticks: 0,
         blessings: blessing_bits,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
         death_unjustified: Default::default(),
-        registered_creature_events: HashSet::new(),
+        registered_creature_events: Default::default(),
+        skill_rate_carry: Default::default(),
     }
 }
 
@@ -496,7 +500,7 @@ pub fn apply_loaded_player(
             }
         }
         // `lastlogin` stamp + `onLogin` run in `finalize_player_login` after the
-        // login packet burst (`login.lua` welcome text + promotion demotion).
+        // login packet burst (`login.lua` welcome text).
         world
             .houses
             .name_to_guid
@@ -538,6 +542,7 @@ pub fn apply_loaded_player(
         lastlogout,
         world.mechanics.profile.stamina_max_minutes,
         world.mechanics.profile.stamina_regen_seconds,
+        &world.mechanics.profile.stamina_rules,
     );
     // 772 `TPlayer::TPlayer` calls `CheckOutfit` (`crplayer.cc:124`); later
     // clients have more outfits, so this stays a 7.72 rule.
@@ -545,6 +550,10 @@ pub fn apply_loaded_player(
         let (sex, account_type) = (player.sex, player.account_type);
         crate::player::outfit_check::check_outfit(&mut player.base.outfit, sex, account_type);
     }
+    crate::condition_blob::rebase_loaded_buffs(
+        &mut player.base.active_conditions,
+        world.clock.server_ms,
+    );
     // 772 `TPlayer::LoadData` restores the exhaust and mute timers (`crplayer.cc:504-510`).
     world.restore_relog_timers(PlayerGuid::new(guid), &mut player);
     player.operating_system = operating_system;

@@ -1,0 +1,22 @@
+# 8.11 Great Spirit Potion (7642, TibiaWiki rev 314329): paladins of level 80, 250-350 hit
+# points and 125-185 mana (the 2010 page: "around 300 hit points and 150 mana"; ranges from
+# today's wiki with the same average, docs/860/SPELLS_POTIONS_860.md), large flask (20284).
+name sim_860_potion_great_spirit
+version 860
+seed 30
+beats 6
+arena 5
+player p1 0 0
+vocation p1 paladin
+level p1 80
+hp p1 100 1000
+mana p1 10 1000
+equip p1 bag 2854
+equip p1 left 7642 1
+at 2 p1 useon 7642 left p1
+expect 2..3 p1 hp delta >= 250
+expect 2..3 p1 hp delta <= 350
+expect 2..3 p1 mana delta >= 125
+expect 2..3 p1 mana delta <= 185
+expect 3 p1 carries 20284 = 1
+expect 3 p1 slot left empty

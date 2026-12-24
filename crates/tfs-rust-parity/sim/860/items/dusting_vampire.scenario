@@ -1,0 +1,16 @@
+# 7.8 dusting with the Blessed Wooden Stake on 8.0 and 8.60 (data/versions/800/scripts/actions/tools/
+# skinning.lua; TibiaWiki "Blessed Wooden Stake" rev 113225 (2007) / 317453, "Skinning" rev
+# 265644): a slain vampire (4137), more than 10 s old, gives vampire dust (5905; chance 6%, TFS
+# 8.60; this seed succeeds) and rots to its next state (4138).
+name sim_860_dusting_vampire
+version 860
+seed 53
+beats 240
+arena 3
+player p1 0 0
+equip p1 right 5942
+item 4137 0 1
+at 220 p1 usewith 5942 right 4137 0 1
+expect 222 p1 carries 5905 1
+expect 222 tile 0 1 has 4138
+expect 222 tile 0 1 has 4137 0

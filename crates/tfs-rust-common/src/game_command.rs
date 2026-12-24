@@ -100,6 +100,15 @@ pub enum GameCommand {
     },
     /// Offline mail DB append finished (`mail/delivery.rs`).
     MailDeliveryFinished { guid: crate::PlayerGuid, ok: bool },
+    /// Bank transfer target looked up by name (`tfs-rust-core` `bank.rs`).
+    BankTargetLookupFinished {
+        /// The transfer waiting for this answer.
+        request: u64,
+        /// Guid, stored name and vocation; `None` when no living character has the name.
+        found: Option<(crate::PlayerGuid, String, i32)>,
+    },
+    /// Offline bank credit written (`tfs-rust-core` `bank.rs`).
+    BankCreditFinished { guid: crate::PlayerGuid, ok: bool },
     /// A queued player save finished on the I/O pool (`persistence/player_save_queue.rs`).
     PlayerSaveFinished { job: u64, ok: bool },
     /// House policy eviction candidates from async SQL (`EvictFreeAccounts` /

@@ -82,9 +82,12 @@ tibia-ipchanger-master/build/
 /tests/fixtures/npc/
 /docs/*
 !/docs/COMPILING.md
+!/docs/OWN_CONTENT.md
+!/docs/SPELLS.md
 !/docs/DOCKER.md
 !/docs/ARCHITECTURE.md
 !/docs/772_OTB_OBJECTS_SRV_FLAG_MAPPING.md
+!/docs/740.md
 !/docs/860/
 
 # ---------------------------------------------------------------------------

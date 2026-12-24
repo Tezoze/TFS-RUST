@@ -353,6 +353,10 @@ async fn login_logout_churn_leaves_no_per_connection_state() {
             "cycle {i}: logout_at_round"
         );
         assert!(
+            !s.attack_sequence.contains_key(&conn),
+            "cycle {i}: attack_sequence"
+        );
+        assert!(
             !s.idle_kicks.iter().any(|(c, _)| *c == conn),
             "cycle {i}: idle_kicks"
         );

@@ -1,0 +1,14 @@
+# A stop while the next step is blocked: the catch sends one snapback and yields; a stop during that
+# yield is answered too (cract.c TCreature::Execute).
+name stop_at_blocked_step
+seed 5
+beats 80
+arena 7
+player p1 3 0
+player p2 2 0
+player p3 0 0
+at 15 p2 path nw sw w
+at 43 p2 stop
+at 60 p2 path w
+at 61 p2 stop
+wire

@@ -429,30 +429,13 @@ fn rope_on_creature_or_item_does_not_climb() {
     assert_eq!(world.creatures.get(cid).unwrap().position(), pos);
 }
 
+/// 7.72 `CheckTopMultiuseObject` stops at the rope spot, a `ForceUse` ground (`objects.srv` 386
+/// and 421): it is the only target there, whatever lies or stands on it.
 #[test]
-fn multiuse_rope_spot_requires_the_ground() {
+fn multiuse_on_a_covered_rope_spot_takes_the_ground_only() {
     use crate::creature::todo::ActionObjectRef;
 
     let (mut world, pos, cid) = rope_spot_world();
-    world.map.get_tile_mut(pos).unwrap().remove_creature(cid);
-    let ground = ActionObjectRef {
-        pos,
-        stack_pos: 0,
-        sprite_id: 386,
-        creature_id: None,
-    };
-    assert!(world.multiuse_target_is_best(ground));
-
-    world.map.register_creature_at(pos, cid);
-    assert!(!world.multiuse_target_is_best(ground));
-    let on_creature = ActionObjectRef {
-        creature_id: Some(cid),
-        ..ground
-    };
-    assert!(world.multiuse_target_is_best(on_creature));
-
-    let (mut world, pos, cid) = rope_spot_world();
-    world.map.get_tile_mut(pos).unwrap().remove_creature(cid);
     let bag = world.items.insert(Item::new_single(2001));
     world.map.get_tile_mut(pos).unwrap().add_item(bag);
     let ground = ActionObjectRef {
@@ -461,10 +444,13 @@ fn multiuse_rope_spot_requires_the_ground() {
         sprite_id: 386,
         creature_id: None,
     };
-    assert!(!world.multiuse_target_is_best(ground));
-    let on_bag = ActionObjectRef {
+    assert!(world.multiuse_target_is_best(ground));
+    assert!(!world.multiuse_target_is_best(ActionObjectRef {
+        creature_id: Some(cid),
+        ..ground
+    }));
+    assert!(!world.multiuse_target_is_best(ActionObjectRef {
         sprite_id: 2001,
         ..ground
-    };
-    assert!(world.multiuse_target_is_best(on_bag));
+    }));
 }

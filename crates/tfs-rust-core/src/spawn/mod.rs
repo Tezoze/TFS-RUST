@@ -5,6 +5,7 @@
 pub(crate) mod lifecycle;
 pub(crate) mod placement;
 mod set_on_map_772;
+mod spawn_ring_740;
 
 use std::collections::HashMap;
 
@@ -294,7 +295,7 @@ impl SpawnManager {
         self.last_check = Some(now_round);
     }
 
-    /// Arm (or reset) a home timer. Call sites pass [`GameWorld::compute_respawn_delay_ms`].
+    /// Arm (or reset) a home timer. Call sites pass [`GameWorld::compute_respawn_delay_rounds`].
     pub fn arm_home(&mut self, home_index: usize, now_round: u32, delay_rounds: u32) {
         if let Some(home) = self.homes.get_mut(home_index) {
             home.timer_at = Some(now_round.saturating_add(delay_rounds));

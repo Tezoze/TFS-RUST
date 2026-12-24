@@ -1,7 +1,7 @@
 //! 772 elevation-climb walk tests (audit Step 8 G1–G4).
 //!
 //! Corpus: `GetHeight` (`info.cc:689`), `GoExec` climb (`cract.cc` ~415–431),
-//! `JumpPossible` (`info.cc:702`). Part A (7.4 step-up limit) is not in scope.
+//! `JumpPossible` (`info.cc:702`). The 7.4 step-up limit is at the end.
 
 use std::time::Instant;
 use tfs_rust_common::ItemTypeId;
@@ -256,4 +256,106 @@ fn try_player_elevation_climb_up_uses_jump_possible() {
         .expect("no PZ/house throw")
         .expect("climb dest");
     assert_eq!(climbed, climb_dest);
+}
+
+/// A player on `own` boxes next to `dest` boxes, under the rules of `version`.
+fn box_scene(
+    version: tfs_rust_common::MechanicsVersion,
+    own: usize,
+    dest: usize,
+) -> (GameWorld, CreatureId) {
+    let mut world = beat_driven_test_world();
+    world.mechanics.profile = crate::formulas::MechanicsProfile::for_version(version);
+    register_height_item(&mut world, 0);
+    for x in 100..=103 {
+        for y in 99..=101 {
+            let pos = Position::new(x, y, 7);
+            ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        }
+    }
+    place_n_height_items(&mut world, Position::new(100, 100, 7), own);
+    place_n_height_items(&mut world, Position::new(101, 100, 7), dest);
+    let cid = insert_player_on_tile(&mut world, "Walker", Position::new(100, 100, 7));
+    (world, cid)
+}
+
+#[test]
+fn a_player_climbs_one_box_at_a_time_in_740() {
+    let v740 = tfs_rust_common::MechanicsVersion::V740;
+    // Boxes under the player, boxes on the next tile, may they step there.
+    for (own, dest, may) in [
+        (0, 1, true),
+        (0, 2, false),
+        (0, 5, false),
+        (1, 2, true),
+        (1, 3, false),
+        (2, 3, true),
+        (2, 4, false),
+        (3, 4, true),
+        (3, 5, false),
+        // From four boxes the next stack never looks higher.
+        (4, 7, true),
+        (3, 0, true),
+    ] {
+        let (mut world, cid) = box_scene(v740, own, dest);
+        let want = if may {
+            Ok(Position::new(101, 100, 7))
+        } else {
+            Err(ReturnValue::NotPossible)
+        };
+        assert_eq!(walk_east(&mut world, cid), want, "{own} -> {dest}");
+    }
+}
+
+#[test]
+fn a_diagonal_step_onto_two_boxes_is_refused_in_740() {
+    let (mut world, cid) = box_scene(tfs_rust_common::MechanicsVersion::V740, 0, 0);
+    place_n_height_items(&mut world, Position::new(101, 101, 7), 2);
+    assert_eq!(
+        world
+            .internal_move_creature_step(cid, Direction::SouthEast, Instant::now())
+            .map(|_| ()),
+        Err(ReturnValue::NotPossible)
+    );
+}
+
+#[test]
+fn a_player_walks_onto_any_stack_since_750() {
+    use tfs_rust_common::ProtocolVersion;
+    for version in [ProtocolVersion::V772, ProtocolVersion::V860] {
+        for dest in 1..=5 {
+            let (mut world, cid) = box_scene(version.into(), 0, dest);
+            assert_eq!(
+                walk_east(&mut world, cid),
+                Ok(Position::new(101, 100, 7)),
+                "{version:?} {dest}"
+            );
+        }
+    }
+}
+
+/// A refused stack is not a reason to climb a floor: that needs a wall or a gap beside it.
+#[test]
+fn a_stack_two_higher_does_not_lift_the_player_a_floor_in_740() {
+    let (mut world, cid) = box_scene(tfs_rust_common::MechanicsVersion::V740, 3, 5);
+    let above = Position::new(101, 100, 6);
+    ensure_walkable_tile(&mut world.map, above, TEST_SYNTHETIC_GROUND_WP);
+    assert_eq!(walk_east(&mut world, cid), Err(ReturnValue::NotPossible));
+}
+
+/// Walking to something goes around a stack the player cannot step onto.
+#[test]
+fn a_path_goes_around_a_high_stack_in_740() {
+    use tfs_rust_common::ProtocolVersion;
+    let to = Position::new(103, 100, 7);
+    let first = |version, boxes| {
+        let (world, cid) = box_scene(version, 0, boxes);
+        world.get_creature_path_to(cid, to, 0, 0, usize::MAX)
+    };
+    let v740 = tfs_rust_common::MechanicsVersion::V740;
+    let straight = Some(vec![Direction::East; 3]);
+    assert_eq!(first(v740, 1), straight);
+    assert_eq!(first(ProtocolVersion::V772.into(), 2), straight);
+    let around = first(v740, 2).expect("a way around");
+    assert_ne!(around[0], Direction::East);
 }

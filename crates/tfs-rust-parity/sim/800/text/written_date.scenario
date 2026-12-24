@@ -1,0 +1,18 @@
+# 7.9 writable objects carry the date of the last writing (container/ui.rs, client >= 790;
+# TibiaWiki `Updates/7.9` rev 257208; the 8.60 client, like 8.0, reads the text window as 0x96 u32 id,
+# item, u16 max length, text, writer, date, docs/860/CLIENT_860_RECV.md). p1 writes on a
+# scroll; opened again, the window names the writer and then the date ("%d %b %Y", 11
+# letters: 0b 00). The date is the real day, so only its length is checked.
+name sim_800_text_written_date
+version 800
+seed 4601
+beats 30
+arena 3
+player p1 0 0
+equip p1 right 2815
+at 5 p1 use 2815 right
+at 10 p1 send u8:0x89 text:1 str:Hello_world
+at 20 p1 use 2815 right
+expect 5..7 p1 got 0x96
+expect 20..22 p1 got 0x96 'Hello_world'
+expect 20..22 p1 got 0x96 'Parity_p1' 0b 00

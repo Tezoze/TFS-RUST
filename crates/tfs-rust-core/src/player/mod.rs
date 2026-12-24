@@ -21,6 +21,7 @@ pub(crate) mod depot;
 pub(crate) mod flags;
 pub(crate) mod inventory;
 pub(crate) mod ping;
+pub(crate) mod progress;
 pub(crate) mod stats;
 
 // Re-exports so `crate::player::<item>` resolves for new code. Legacy

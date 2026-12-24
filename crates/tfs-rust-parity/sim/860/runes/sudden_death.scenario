@@ -1,0 +1,31 @@
+# 8.1 Sudden Death rune (3155, TibiaWiki "Sudden Death" rev 311192): death damage
+# floor(level/5) + ml*4.605 + 28 to + ml*7.395 + 46 ("Formulae" rev 322095); used from
+# level 45 and magic level 15 (runes check the level on use). Level 50, magic level 20:
+# 130 to 203 on the element-neutral yeti; one of the 3 stacked runes is spent. A level-40
+# sorcerer is refused and keeps the rune.
+name sim_860_rune_sudden_death
+version 860
+seed 25
+beats 6
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+hp p1 4000 4000
+skill p1 magic 20
+equip p1 left 3155 3
+player p2 0 2
+vocation p2 sorcerer
+level p2 40
+hp p2 4000 4000
+skill p2 magic 20
+equip p2 left 3155 3
+monster m1 yeti 1 0
+at 2 p1 useon 3155 left m1
+at 4 p2 useon 3155 left m1
+expect 2..3 m1 hp delta <= -130
+expect 2..3 m1 hp delta >= -203
+expect 3 p1 slot left 3155 = 2
+expect 5 p2 slot left 3155 = 3
+expect 4..5 m1 hp delta = 0
+expect 4..5 p2 hears Your level is too low

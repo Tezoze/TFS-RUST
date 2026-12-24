@@ -1,0 +1,39 @@
+# Henricus (Thais jail, new in the 8.60 overlay; TibiaWiki rev 281412), the Blessing of the
+# Inquisition: all five blessings for 5.5 times the 8.41 price of one ("Blessing of the
+# Inquisition" rev 270860): 1100 x (level - 20), 33000 at level 50. He offers it only after
+# The Inquisition Quest (quest value 8200, not set by any script yet). p1 without it gets
+# no offer; p2 with it buys all five (quest values 101-105).
+name sim_860_blessing_henricus
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+equip p1 bag 2854
+equip p1 left 3043 4
+player p2 0 1
+vocation p2 knight
+level p2 50
+quest p2 8200 1
+equip p2 bag 2854
+equip p2 left 3043 3
+equip p2 right 3035 30
+npc n1 henricus 1 0
+at 2 p1 say hi
+at 3 p2 say hi
+at 150 p1 npcsay blessing
+at 151 p2 npcsay blessing
+at 300 p2 npcsay yes
+expect 150..299 not p1 hears from:n1 blessing of the inquisition
+expect 150..299 p2 hears from:n1 Do you want to receive the blessing of the inquisition - which means all five available blessings - for 33000 gold?
+expect 499 p1 storage 104 = -1
+expect 499 p1 carries 3043 = 4
+expect 499 p2 storage 101 = 1
+expect 499 p2 storage 102 = 1
+expect 499 p2 storage 103 = 1
+expect 499 p2 storage 104 = 1
+expect 499 p2 storage 105 = 1
+expect 499 p2 carries 3043 = 0
+expect 499 p2 carries 3035 = 0

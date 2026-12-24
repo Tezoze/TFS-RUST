@@ -1,0 +1,21 @@
+# 8.0 one shield only (one_shield_only from 800, tibia.com news 536; docs/860/README.md 800 row):
+# a knight with a steel shield (3409) in the left hand cannot take a dwarven shield (3425) into
+# the right: "You may use only one shield." A sword goes into the right hand.
+name sim_860_one_shield
+version 860
+seed 31
+beats 20
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+equip p1 left 3409
+item 3425 1 0
+item 3264 -1 0
+at 2 p1 take 3425 1 0 right
+at 8 p1 take 3264 -1 0 right
+expect 2..4 p1 hears msg You may use only one shield.
+expect 4 p1 slot right empty
+expect 4 tile 1 0 has 3425
+expect 10 p1 slot right 3264
+expect 10 p1 slot left 3409

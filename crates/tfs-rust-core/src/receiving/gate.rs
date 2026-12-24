@@ -138,6 +138,9 @@ pub(super) fn game_packet_requires_timed_action(packet: &GamePacket) -> bool {
             | GamePacket::ProcessRuleViolation { .. }
             | GamePacket::RemoveRuleViolation { .. }
             | GamePacket::CancelRuleViolation
+            // The 8.55-8.60 report dialog (`0xF2`) only logs and answers; the client waits
+            // for the `0xF2` answer, so it is never dropped by the action lockout.
+            | GamePacket::RuleViolationReport(_)
     )
 }
 

@@ -1,0 +1,12 @@
+# 8.0 side of the 8.2 tutorial hints and automap marks (caps.tutorial_and_map_marks from
+# 820): the 8.0 client has no such packets, so the same script calls send nothing.
+name sim_800_scripts_no_tutorial_or_map_mark
+version 800
+seed 1
+beats 6
+arena 3
+player p1 0 0
+at 2 world lua Player($p1):sendTutorial(3)
+at 4 world lua Player($p1):addMapMark(Position(32016, 32016, 7), 5, "Temple")
+expect 2..6 p1 not got 0xdc
+expect 2..6 p1 not got 0xdd

@@ -13,7 +13,6 @@ use tfs_rust_common::enums::{BloodType, CombatType, Direction, SkullType, ZoneTy
 use tfs_rust_content::monsters::{LootBlock, MonsterOutfit, MonsterType};
 use tfs_rust_content::npcs::{DialoguePolicy, NpcAppearance};
 use tfs_rust_net::codec::wire::{ItemTemplateArgs, TextWindowWire};
-use tfs_rust_net::creature_known::check_creature_known;
 use tracing::{debug, info, warn};
 
 use crate::creature::CreatureBase;
@@ -231,7 +230,7 @@ impl GameWorld {
         else {
             return;
         };
-        let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
+        let delay = self.compute_respawn_delay_rounds(regen);
         self.spawns.arm_home(home_index, now_round, delay);
     }
 
@@ -316,7 +315,7 @@ impl GameWorld {
                     .homes
                     .get(home_index)
                     .map_or(0, |h| h.spawntime_ms);
-                let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
+                let delay = self.compute_respawn_delay_rounds(regen);
                 self.spawns.arm_home(home_index, now_round, delay);
                 continue;
             }
@@ -343,7 +342,7 @@ impl GameWorld {
                     .homes
                     .get(home_index)
                     .map_or(0, |h| h.spawntime_ms);
-                let delay = crate::spawn::ms_to_rounds(self.compute_respawn_delay_ms(regen));
+                let delay = self.compute_respawn_delay_rounds(regen);
                 self.spawns.arm_home(home_index, now_round, delay);
             }
         }
@@ -514,8 +513,8 @@ impl GameWorld {
 
         if !startup {
             let pos = self.creatures.get(cid).map_or(center, |k| k.position());
+            // No effect: `ProcessMonsterhomes` passes `ShowEffect = false` to `CreateMonster`.
             self.broadcast_creature_appear(cid, pos);
-            self.broadcast_magic_effect(pos, 4);
         }
 
         Some(cid)
@@ -964,7 +963,7 @@ impl GameWorld {
         for entry in &chain {
             match entry {
                 crate::tile::MapStackEntry::Ground(sid) => {
-                    if self.items_db.is_avoid_hazard(*sid) {
+                    if self.items_db.is_avoid(*sid) {
                         return false;
                     }
                 }
@@ -973,9 +972,7 @@ impl GameWorld {
                         return false;
                     };
                     let sid = item.item_type;
-                    if self.items_db.is_avoid_hazard(sid)
-                        || self.items_db.is_unpassable_for_field(sid)
-                    {
+                    if self.items_db.is_avoid(sid) || self.items_db.is_unpassable_for_field(sid) {
                         return false;
                     }
                 }
@@ -1317,15 +1314,16 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "registerEvent: creature not found".to_string())?;
-        let Some(player) = self.creatures.player_mut(cid) else {
-            return Ok(false);
+        let names = match self.creatures.get_mut(cid) {
+            Some(CreatureKind::Player(p)) => &mut p.registered_creature_events,
+            Some(CreatureKind::Monster(m)) => &mut m.registered_creature_events,
+            _ => return Ok(false),
         };
-        let changed = if register {
-            player.registered_creature_events.insert(name)
+        Ok(if register {
+            names.insert(name)
         } else {
-            player.registered_creature_events.remove(&name)
-        };
-        Ok(changed)
+            names.remove(&name)
+        })
     }
 
     /// `player:showTextDialog(itemId, text)` — E6. TFS `luaPlayerShowTextDialog`
@@ -1563,11 +1561,9 @@ impl GameWorld {
         self.reconcile_known_creatures_for_send(conn, &mut known);
         let mut can_see = |id: u32| self.can_see_creature_for_known_set(viewer, id);
         let limit = self.codec.caps().known_creature_limit as usize;
-        let (known_flag, remove_known) =
-            check_creature_known(wire_id, &mut known, &mut can_see, limit);
         let mut wire = build_add_creature_wire(self, cid, viewer);
-        wire.apply_known_check(known_flag, remove_known);
         wire.id = wire_id;
+        wire.check_known(&mut known, &mut can_see, limit);
         let packet = self
             .codec
             .encode_add_tile_creature(pos, stack_pos, &wire, false)
@@ -1681,17 +1677,14 @@ impl GameWorld {
         if let Some(slot_index) = self.spawn_slot_by_creature.remove(&cid) {
             // The respawn draw happens only when this death starts the home timer
             // (`crnonpl.cc:1510`); a death while the timer runs draws nothing.
-            let delay_ms = if self.spawns.death_starts_home_timer(slot_index) {
+            let delay_rounds = if self.spawns.death_starts_home_timer(slot_index) {
                 let regen_ms = self.spawns.slot(slot_index).map_or(0, |s| s.spawntime_ms);
-                self.compute_respawn_delay_ms(regen_ms)
+                self.compute_respawn_delay_rounds(regen_ms)
             } else {
                 0
             };
-            self.spawns.on_creature_removed(
-                slot_index,
-                self.clock.round_nr,
-                crate::spawn::ms_to_rounds(delay_ms),
-            );
+            self.spawns
+                .on_creature_removed(slot_index, self.clock.round_nr, delay_rounds);
         }
     }
 
@@ -1702,30 +1695,41 @@ impl GameWorld {
     /// else if (NumPlayers > 200) MaxTimer = MaxTimer * 200 / (NumPlayers/2 + 100);
     /// Timer = random(MaxTimer/2, MaxTimer);   // glibc parity stream
     /// ```
-    /// 1098 (`RespawnModel::Fixed`) returns `regen_ms` unchanged. The parity draw runs on the
-    /// game thread (this is called from `remove_creature` → `on_creature_removed_for_spawn`).
-    pub fn compute_respawn_delay_ms(&self, regen_ms: u64) -> u64 {
-        if self.mechanics.profile.respawn_model != crate::formulas::RespawnModel::Monsterhome772 {
-            return regen_ms;
-        }
-        if regen_ms == 0 {
+    /// The draw is in whole seconds, which are rounds. `RespawnModel::Fixed` waits `regen_ms`.
+    /// `rateSpawn` divides `MaxTimer` before the draw.
+    /// A one-second home always waits one round. The original can draw 0 there, which stops the
+    /// timer for good, but only its trap throwers have such homes and nothing can kill them.
+    pub fn compute_respawn_delay_rounds(&self, regen_ms: u64) -> u32 {
+        let regen = crate::spawn::ms_to_rounds(regen_ms);
+        if regen == 0 {
             return 0;
+        }
+        // `rateSpawn` 2 is twice as fast; the start refuses 0.
+        let rate = self.config.rate_spawn().unwrap_or(1.0);
+        let rated = |rounds: u64| {
+            if rate == 1.0 || rate <= 0.0 {
+                rounds
+            } else {
+                ((rounds as f64 / rate).round() as u64).max(1)
+            }
+        };
+        if self.mechanics.profile.respawn_model != crate::formulas::RespawnModel::Monsterhome772 {
+            return u32::try_from(rated(u64::from(regen))).unwrap_or(u32::MAX);
         }
         let num_players = self.player_by_name.len() as u64;
         // C++ integer math — `MaxTimer * 2 / 5` and `MaxTimer * 200 / (NumPlayers/2 + 100)`.
         let max_timer = if num_players > 800 {
-            regen_ms.saturating_mul(2) / 5
+            u64::from(regen) * 2 / 5
         } else if num_players > 200 {
-            let denom = (num_players / 2).saturating_add(100).max(1);
-            regen_ms.saturating_mul(200) / denom
+            u64::from(regen) * 200 / (num_players / 2 + 100)
         } else {
-            regen_ms
+            u64::from(regen)
         };
-        let max_timer = max_timer.max(1);
-        let half = max_timer / 2;
+        let max_timer = i32::try_from(rated(max_timer)).unwrap_or(i32::MAX);
         // `parity_random(min, max)` returns `[min, max]` inclusive on glibc `random()`.
-        let draw = self.parity_random(half as i32, max_timer as i32);
-        draw.max(0) as u64
+        self.parity_random(max_timer / 2, max_timer)
+            .max(1)
+            .unsigned_abs()
     }
 }
 

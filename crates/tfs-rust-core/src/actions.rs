@@ -105,6 +105,6 @@ impl ActionRegistry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.by_item_id.is_empty() && self.by_action_id.is_empty() && self.by_unique_id.is_empty()
+        self.len() == 0
     }
 }

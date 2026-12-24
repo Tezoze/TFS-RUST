@@ -4,7 +4,7 @@
 //! `luaTownGetName` / `luaTownGetTemplePosition`. Town list is OTBM
 //! `TownData` (`map.towns`).
 
-use mlua::{UserData, UserDataMethods, Value};
+use mlua::{MetaMethod, UserData, UserDataMethods, Value};
 
 use crate::context::current_ctx;
 use crate::userdata::position::PositionRef;
@@ -44,6 +44,14 @@ impl UserData for TownRef {
             })
             .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
             .and_then(|r| r)
+        });
+
+        methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
+            crate::class_registry::class_index_lookup(
+                lua,
+                crate::class_registry::TOWN_INDEX_CHAIN,
+                key,
+            )
         });
     }
 }

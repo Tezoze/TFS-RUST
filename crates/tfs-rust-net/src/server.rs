@@ -20,6 +20,7 @@ use crate::protocol_game::encrypt_xtea_game_frame;
 use crate::protocol_login_out::{
     LoginSuccess, build_game_login_error, build_login_error, build_login_success,
 };
+use crate::status::{self, StatusService};
 use crate::xtea_tfs::expand_key;
 
 /// Per-connection writer registry — I/O thread insert/remove only; game thread mirrors via commands (GL-3).
@@ -64,6 +65,8 @@ pub struct LoginWireConfig {
     pub free_premium: bool,
     pub protocol_version: ProtocolVersion,
     pub protocol_caps: ProtocolCaps,
+    /// Set when server lists ask on this port too.
+    pub status: Option<Arc<StatusService>>,
 }
 
 /// Wait after a failed `accept` before trying again.
@@ -87,21 +90,27 @@ impl Server {
     }
 
     pub async fn accept_loop(&mut self) {
-        self.accept_loop_inner(None, None).await;
+        self.accept_loop_inner(None, None, None).await;
     }
 
     pub async fn accept_loop_with_game(&mut self, wire: GameWireConfig) {
-        self.accept_loop_inner(Some(wire), None).await;
+        self.accept_loop_inner(Some(wire), None, None).await;
     }
 
     pub async fn accept_loop_with_login(&mut self, wire: LoginWireConfig) {
-        self.accept_loop_inner(None, Some(wire)).await;
+        self.accept_loop_inner(None, Some(wire), None).await;
+    }
+
+    /// A port of its own for the queries of server lists.
+    pub async fn accept_loop_with_status(&mut self, status: Arc<StatusService>) {
+        self.accept_loop_inner(None, None, Some(status)).await;
     }
 
     async fn accept_loop_inner(
         &mut self,
         game: Option<GameWireConfig>,
         login: Option<LoginWireConfig>,
+        status: Option<Arc<StatusService>>,
     ) {
         let guard = AcceptGuard::global();
         loop {
@@ -115,12 +124,20 @@ impl Server {
                     };
                     let game = game.clone();
                     let login = login.clone();
+                    let status = status.clone();
                     let peer = addr;
                     tokio::spawn(async move {
                         let r = match (game, login) {
                             (Some(w), _) => handle_game_connection(stream, w, permit).await,
                             (None, Some(l)) => handle_login_connection(stream, l, permit).await,
-                            _ => drain_connection(stream).await,
+                            _ => match status {
+                                // The permit lasts as long as the query.
+                                Some(s) => {
+                                    let _permit = permit;
+                                    handle_status_connection(stream, &s).await
+                                }
+                                None => drain_connection(stream).await,
+                            },
                         };
                         if let Err(e) = r {
                             // Debug, not error: any client can trigger these (audit M2).
@@ -173,6 +190,27 @@ async fn drain_connection(mut stream: TcpStream) -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn handle_status_connection(
+    mut stream: TcpStream,
+    status: &StatusService,
+) -> anyhow::Result<()> {
+    let body = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_sized_payload(&mut stream)).await??;
+    if body.is_some_and(|b| status::is_query(&b)) {
+        send_status(&mut stream, status).await?;
+    }
+    Ok(())
+}
+
+/// The answer is bare text, without the length bytes of other packets.
+async fn send_status(stream: &mut TcpStream, status: &StatusService) -> anyhow::Result<()> {
+    let peer = stream.peer_addr()?.ip().to_canonical();
+    if let Some(xml) = status.answer(peer, std::time::Instant::now()) {
+        tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(xml.as_bytes())).await??;
+        stream.shutdown().await?;
+    }
+    Ok(())
+}
+
 async fn handle_login_connection(
     mut stream: TcpStream,
     cfg: LoginWireConfig,
@@ -190,6 +228,12 @@ async fn handle_login_connection(
             Ok(Err(e)) => return Err(e.into()),
             Err(_) => return Err(anyhow::anyhow!("login handshake timed out")),
         };
+
+    if let Some(status) = &cfg.status
+        && status::is_query(&first_body)
+    {
+        return send_status(&mut stream, status).await;
+    }
 
     let parsed = parse_first_client_packet(&first_body, &cfg.rsa_private_key, &cfg.protocol_caps)
         .map_err(|e| anyhow::anyhow!("{e}"))?;

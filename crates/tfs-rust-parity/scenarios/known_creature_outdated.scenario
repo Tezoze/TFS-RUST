@@ -1,0 +1,13 @@
+# A creature that changes out of a player's sight is resent in the 0x62 form when it comes back
+# (operate.c AnnounceChangedCreature, sending.c SendMapObject).
+name known_creature_outdated
+seed 294280
+beats 110
+arena 7
+wire
+player p1 2 3
+vocation p1 sorcerer
+player p2 1 -3
+vocation p2 paladin
+monster m4 troll -2 -5
+at 53 p2 path ne e s e

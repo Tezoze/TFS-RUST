@@ -232,7 +232,7 @@ impl GameWorld {
         &mut self,
         guid: PlayerGuid,
     ) -> Option<LoginReload> {
-        if self.mail_login_should_defer(guid) {
+        if self.mail_login_should_defer(guid) || self.bank_login_should_defer(guid) {
             return None;
         }
         self.mail.deferred_login.remove(&guid)

@@ -1,0 +1,27 @@
+# 7.9 quest log (caps.quest_log; TibiaWiki `Updates/7.9` rev 257208 "The Quest Log", `Quest
+# Log` rev 314487: started questlines are listed with their missions). The data's only
+# quest is the example in data/XML/quests.xml (storage 1001: mission 1 at 1-3, mission 2 at
+# 4-5). A script starting it (storage 1001 = 1) tells the player "Your questlog has been
+# updated." (npc/host.rs `questlog_toast`, the TFS text: the 2010 wiki quotes none); a
+# storage no quest uses changes silently. The log then lists the quest (u16 id, name, not
+# completed), the quest line its first mission with the description of the value (2).
+# p2 has started nothing: an empty log.
+name sim_860_quests_questlog_update_and_contents
+version 860
+seed 1
+beats 20
+arena 3
+player p1 0 0
+player p2 0 1
+at 2 world lua Player($p1):setStorageValue(1001, 1) Player($p1):setStorageValue(1001, 2)
+at 4 world lua Player($p1):setStorageValue(5000, 1)
+at 8 p1 questlog
+at 12 p1 questline 1
+at 8 p2 questlog
+expect 2 p1 hears msg Your questlog has been updated.
+expect 2 p1 storage 1001 = 2
+expect 4..6 p1 not hears Your questlog has been updated.
+expect 8..10 p1 got 0xf0 01 00 01 00 0f 00 'Example_Quest_I' 00
+expect 12..14 p1 got 0xf1 01 00 01 11 00 'Example_Mission_1'
+expect 12..14 p1 got 0xf1 'Example_description_2'
+expect 8..10 p2 got 0xf0 00 00

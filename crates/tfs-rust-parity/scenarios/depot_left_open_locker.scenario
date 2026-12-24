@@ -1,0 +1,21 @@
+# A player opens the depot locker and walks off. The original saves the depot and takes
+# every object out of the locker before the step (moveuse.cc SaveDepotBox), so the open window
+# loses its chest (0x72) before the locker is out of reach and closes.
+name depot_left_open_locker
+seed 71001
+beats 60
+arena 10
+origin 32679 31683 3
+hole 0 0
+item 452 0 0
+item 3498 -1 0
+player p1 1 0
+premium p1
+hp p1 2000 2000
+depotid -1 0 4
+watch 0 0
+watch -1 0
+at 2 p1 go w
+at 15 p1 send u8:0x82 pos:-1:0 u16:3498 u8:1 u8:0
+at 30 p1 go e
+wire

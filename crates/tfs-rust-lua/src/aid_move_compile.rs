@@ -5,8 +5,10 @@
 
 use std::path::Path;
 
-use crate::combat_scripts::collect_lua_files;
+use tfs_rust_common::{DataPaths, ProtocolVersion};
+
 use crate::move_events::MoveEventKind;
+use crate::script_files::{ScriptFiles, without_comments};
 
 const AID_MIN: u16 = 3000;
 const AID_MAX: u16 = 3123;
@@ -100,23 +102,32 @@ pub enum EffectPosition {
 
 /// Scan `data/scripts/movements/**/*.lua` and return compilable AID handlers.
 pub fn compile_aid_move_handlers(data_dir: &Path) -> Vec<CompiledAidMoveEntry> {
-    let movements_dir = data_dir.join("scripts/movements");
-    let mut lua_files = Vec::new();
-    collect_lua_files(&movements_dir, &mut lua_files);
-    lua_files.sort();
+    let base = DataPaths::base(data_dir, ProtocolVersion::V772);
+    compile_aid_move_handlers_in(&base, &ScriptFiles::default())
+}
 
+/// As [`compile_aid_move_handlers`], through the overlays of `paths`. `scripts`: the loaded
+/// scripts; an action id has the native version of the file that has it.
+pub fn compile_aid_move_handlers_in(
+    paths: &DataPaths,
+    scripts: &ScriptFiles,
+) -> Vec<CompiledAidMoveEntry> {
     let mut out = Vec::new();
-    for path in lua_files {
+    for path in paths.files("scripts/movements", true) {
+        if path.extension().is_none_or(|e| e != "lua") {
+            continue;
+        }
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        out.extend(parse_movement_file(&content));
+        let compiled = parse_movement_file(&content).into_iter();
+        out.extend(compiled.filter(|c| scripts.has_move(c.kind, c.aid, &path)));
     }
     out
 }
 
 fn parse_movement_file(content: &str) -> Vec<CompiledAidMoveEntry> {
-    split_move_event_blocks(content)
+    split_move_event_blocks(&without_comments(content))
         .into_iter()
         .filter_map(|block| parse_move_event_block(&block))
         .collect()
@@ -145,10 +156,10 @@ fn parse_move_event_block(block: &str) -> Option<CompiledAidMoveEntry> {
     let (kind, callback_field) = parse_kind(block)?;
     let body = extract_callback_body(block, callback_field)?;
 
-    if !uses_only_compiled_calls(&body) {
+    let gate = parse_gate(&body, kind);
+    if !has_only_what_compiles(&body, &gate) {
         return None;
     }
-    let gate = parse_gate(&body, kind);
     let reloc = parse_reloc_spec(&body, &gate)?;
     let effect = parse_magic_effect(&body);
     let set_town = parse_set_town(&body);
@@ -163,42 +174,106 @@ fn parse_move_event_block(block: &str) -> Option<CompiledAidMoveEntry> {
     })
 }
 
-/// Whether every call in the callback is one this compiler turns into native code. Any
-/// other call (an item check, a removal, a second effect) stays a Lua script, so the
-/// native handler never silently drops part of it.
-fn uses_only_compiled_calls(body: &str) -> bool {
-    const ALLOWED: &[&str] = &[
-        "onStepIn",
-        "onAddItem",
-        "isPlayer",
-        "getPlayer",
-        "getLevel",
-        "isPremium",
-        "getVocation",
-        "getId",
-        "getPosition",
-        "doRelocate",
-        "sendMagicEffect",
-        "setTown",
-        "Town",
-    ];
-    let bytes = body.as_bytes();
-    for (i, &b) in bytes.iter().enumerate() {
-        if b != b'(' {
-            continue;
-        }
-        let start = body[..i]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |j| j + 1);
-        let name = &body[start..i];
-        if !name.is_empty() && !ALLOWED.contains(&name) {
-            return false;
-        }
-        if name == "sendMagicEffect" && !body[..start].ends_with("Game.") {
-            return false;
+/// Whether the callback holds nothing but what this compiler reads: one `doRelocate`, or one in
+/// each arm for a vocation, an effect and a new home town after it, and a condition [`AidMoveGate`]
+/// can say. Anything else stays a Lua script, so the native handler never drops part of it.
+fn has_only_what_compiles(body: &str, gate: &AidMoveGate) -> bool {
+    let Some((_, code)) = body.split_once(')') else {
+        return false;
+    };
+    let mut shape: String = code.split_whitespace().collect();
+    for (call, short) in [("doRelocate(", "R;"), ("Game.sendMagicEffect(", "E;")] {
+        while let Some(start) = shape.find(call) {
+            let args = start + call.len();
+            let Some(close) = find_matching_paren(&shape[args..]) else {
+                return false;
+            };
+            if !split_args(&shape[args..args + close]).all(is_known_argument) {
+                return false;
+            }
+            shape.replace_range(start..=args + close, short);
         }
     }
-    body.matches("sendMagicEffect(").count() <= 1
+    if let Some(start) = shape.find("creature:getPlayer():setTown(Town(\"") {
+        let Some(len) = shape[start..].find("\"))") else {
+            return false;
+        };
+        shape.replace_range(start..start + len + "\"))".len(), "T;");
+    }
+    let inner = match gate {
+        AidMoveGate::None => shape.strip_suffix("end"),
+        _ => shape
+            .strip_prefix("if")
+            .and_then(|s| s.split_once("then"))
+            .filter(|(cond, _)| is_known_condition(cond, gate))
+            .and_then(|(_, rest)| rest.strip_suffix("endend")),
+    };
+    match gate {
+        AidMoveGate::VocationBranch { .. } => inner == Some("R;elseR;"),
+        _ => matches!(inner, Some("R;" | "R;E;" | "R;T;" | "R;T;E;")),
+    }
+}
+
+/// The arguments of a call, whitespace taken out.
+fn split_args(args: &str) -> impl Iterator<Item = &str> {
+    let comma = find_top_level_comma(args).unwrap_or(args.len());
+    [&args[..comma], args.get(comma + 1..).unwrap_or("")].into_iter()
+}
+
+/// A number, the place of the item, or `{x = , y = , z = }` of numbers and offsets to the item.
+fn is_known_argument(arg: &str) -> bool {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let of_item = |s: &str| {
+        ["item:getPosition()", "tileitem:getPosition()"]
+            .iter()
+            .find_map(|item| s.strip_prefix(item).map(str::to_string))
+    };
+    if number(arg) || of_item(arg).is_some_and(|rest| rest.is_empty()) {
+        return true;
+    }
+    let Some(fields) = arg.strip_prefix('{').and_then(|a| a.strip_suffix('}')) else {
+        return false;
+    };
+    let fields: Vec<&str> = fields.split(',').collect();
+    fields.len() == 3
+        && fields.iter().zip(["x", "y", "z"]).all(|(field, axis)| {
+            let Some(value) = field.strip_prefix(axis).and_then(|f| f.strip_prefix('=')) else {
+                return false;
+            };
+            let offset = |rest: &str| {
+                rest.strip_prefix('.')
+                    .and_then(|r| r.strip_prefix(axis))
+                    .is_some_and(|r| r.is_empty() || r.strip_prefix(['+', '-']).is_some_and(number))
+            };
+            number(value) || axis != "z" && of_item(value).is_some_and(|rest| offset(&rest))
+        })
+}
+
+/// Whether `cond`, whitespace taken out, says what `gate` does and no more.
+fn is_known_condition(cond: &str, gate: &AidMoveGate) -> bool {
+    const PLAYER: &str = "creature:isPlayer()";
+    match gate {
+        AidMoveGate::None => false,
+        AidMoveGate::IsPlayer => cond == PLAYER,
+        AidMoveGate::PlayerLevelBelow { level } => {
+            cond == format!("{PLAYER}andcreature:getPlayer():getLevel()<{level}")
+        }
+        AidMoveGate::PlayerNotPremium => {
+            cond == format!("{PLAYER}andnotcreature:getPlayer():isPremium()")
+        }
+        AidMoveGate::VocationBranch {
+            is_player,
+            vocation_ids,
+        } => {
+            let one = |id: &u8| format!("creature:getPlayer():getVocation():getId()=={id}");
+            let any = vocation_ids.iter().map(one).collect::<Vec<_>>().join("or");
+            match (is_player, vocation_ids.len()) {
+                (true, 1) => cond == format!("{PLAYER}and{any}"),
+                (true, _) => cond == format!("{PLAYER}and({any})"),
+                (false, _) => cond == any,
+            }
+        }
+    }
 }
 
 fn has_skip_complexity(block: &str) -> bool {
@@ -761,6 +836,44 @@ moveevent:register()
                 }
             }
         );
+    }
+
+    /// An edited script that says more than the native version can runs as Lua.
+    #[test]
+    fn a_script_that_says_more_stays_lua() {
+        let edit = |script: &str, from: &str, to: &str| {
+            assert!(script.contains(from), "{from}");
+            parse_movement_file(&script.replacen(from, to, 1)).len()
+        };
+        let all = parse_movement_file(LEVEL_2_BRIDGE).len();
+        for (from, to) in [
+            ("getLevel() < 2", "getLevel() > 50"),
+            ("getLevel() < 2", "getLevel() < 2 or true"),
+            ("item:getPosition(),", "creature:getPosition(),"),
+            ("y = 32176", "y = 32176 + 1"),
+            ("\t\tGame.", "\t\tlocal there = 5\n\t\tGame."),
+            (
+                "\t\tGame.",
+                "\t\tGame.sendMagicEffect(position, 3)\n\t\tGame.",
+            ),
+            ("\tend\nend", "\tend\n\treturn false\nend"),
+        ] {
+            assert_eq!(edit(LEVEL_2_BRIDGE, from, to), all - 1, "{to}");
+        }
+        // A comment is not a change.
+        assert_eq!(
+            edit(LEVEL_2_BRIDGE, "\t\tGame.", "\t\t-- back\n\t\tGame."),
+            all
+        );
+        assert_eq!(edit(DRUID_PORTAL, "getId() == 6", "getId() ~= 6"), 0);
+        assert_eq!(edit(DRUID_PORTAL, "\telse\n", "\telseif x then\n"), 0);
+    }
+
+    /// The shipped scripts that have a native version. A script edited here on purpose may leave.
+    #[test]
+    fn the_shipped_teleports_compile() {
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        assert_eq!(compile_aid_move_handlers(&data_dir).len(), 39);
     }
 
     #[test]

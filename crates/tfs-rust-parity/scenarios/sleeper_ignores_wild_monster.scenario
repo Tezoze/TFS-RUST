@@ -1,0 +1,12 @@
+# A sleeping monster is not woken by a wild monster's step (crnonpl.c TMonster::CreatureMoveStimulus).
+name sleeper_ignores_wild_monster
+seed 413983
+beats 78
+arena 7
+player p1 -3 -1
+monster m1 black_knight 3 5
+monster m2 beholder 4 2
+monster m3 beholder -5 1
+monster m4 amazon 6 -5
+monster m5 lich -5 -3
+wire

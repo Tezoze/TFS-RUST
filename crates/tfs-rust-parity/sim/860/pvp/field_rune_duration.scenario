@@ -1,0 +1,21 @@
+# 8.60 field runes on Optional PvP last as long as on Open PvP (860 catalog, FIXES_860 in
+# tools/items-860/build_items_860.py: the PvP fields 2131-2135 get their durations). Wiki
+# `Updates/8.60` rev 320953. On an Optional PvP world p1's energy field rune makes the
+# harmless field 2135, which now lasts 100 s: still there after 10 s and 90 s, gone after 110 s.
+name sim_860_pvp_field_rune_duration
+version 860
+world optional
+seed 69
+beats 2200
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 30
+skill p1 magic 20
+mana p1 500 500
+equip p1 left 3164 3
+at 5 p1 usewith 3164 left 102 2 0
+expect 6 tile 2 0 has 2135
+expect 200 tile 2 0 has 2135
+expect 1800 tile 2 0 has 2135
+expect 2200 tile 2 0 has 2135 0

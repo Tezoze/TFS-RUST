@@ -1,0 +1,16 @@
+# 8.5 marriage: without a wedding ring and a wedding outfit box Lynda does not start the
+# ceremony (the later Lynda line, "Lynda/Transcripts" rev 552953; marriage.lua `needItems`).
+name sim_860_marriage_lynda_needs_items
+version 860
+seed 23
+beats 300
+arena 5
+player p1 0 0
+equip p1 finger 3004
+npc n1 lynda 1 0
+at 2 p1 say hi
+at 100 p1 npcsay marriage
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 Before we can start the marriage ceremony, each of you need to hand me a blank wedding ring and a box with a wedding outfit.
+expect 200..299 not p1 hears from:n1 In the Name of the Gods of good
+expect 299 p1 slot finger 3004

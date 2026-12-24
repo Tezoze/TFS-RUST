@@ -127,6 +127,13 @@ pub(crate) struct FlushJob {
     pub world_houses: Option<Arc<HouseWorldSave>>,
 }
 
+/// The write a flush found running. Its task says whether it committed; `job` is written
+/// again if it did not, and is `None` when the flush already took the snapshot over.
+pub(crate) struct FlushInFlight {
+    handle: JoinHandle<bool>,
+    job: Option<FlushJob>,
+}
+
 /// Job id of the ack `write_flush` sends itself so logins a drained save was holding
 /// start again. Real job ids start at 1.
 pub(crate) const FLUSH_RELEASE_JOB: u64 = 0;
@@ -193,7 +200,7 @@ pub(crate) struct SaveAckOutcome {
 #[derive(Default)]
 pub(crate) struct PlayerSaveQueue {
     waiting: VecDeque<SaveJob>,
-    in_flight: Option<(SaveJob, Option<JoinHandle<()>>)>,
+    in_flight: Option<(SaveJob, Option<JoinHandle<bool>>)>,
     next_job_id: u64,
     /// `guid` → number of queued or in-flight jobs holding a snapshot of it.
     pending: HashMap<PlayerGuid, usize>,
@@ -276,17 +283,17 @@ impl PlayerSaveQueue {
         self.in_step = true;
     }
 
-    /// Take the in-flight handle and every queued job, in order (shutdown).
+    /// Take the in-flight write and every queued job, in order (shutdown).
     /// The queue is empty afterwards; a late ack for the taken job is ignored.
-    pub(crate) fn take_for_flush(&mut self) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
+    pub(crate) fn take_for_flush(&mut self) -> (Option<FlushInFlight>, Vec<FlushJob>) {
         self.take_for_flush_up_to(u64::MAX)
     }
 
     /// As `take_for_flush`, but drop every job whose snapshot was taken after `max_seq`.
     /// A job queued inside a step never starts before the step ends (`in_step`), so the
     /// in-flight job is always older than the failing step; the abort is only a backstop.
-    fn take_for_flush_up_to(&mut self, max_seq: u64) -> (Option<JoinHandle<()>>, Vec<FlushJob>) {
-        let (handle, retrying) = match self.in_flight.take() {
+    fn take_for_flush_up_to(&mut self, max_seq: u64) -> (Option<FlushInFlight>, Vec<FlushJob>) {
+        let (in_flight, retrying) = match self.in_flight.take() {
             Some((job, Some(h))) if job.seq > max_seq => {
                 h.abort();
                 (None, None)
@@ -298,9 +305,13 @@ impl PlayerSaveQueue {
                 if let Some(h) = &h {
                     h.abort();
                 }
-                (h, Some(job.into_flush()))
+                let stopped = h.map(|handle| FlushInFlight { handle, job: None });
+                (stopped, Some(job.into_flush()))
             }
-            Some((_, h)) => (h, None),
+            Some((job, h)) => {
+                let job = Some(job.into_flush());
+                (h.map(|handle| FlushInFlight { handle, job }), None)
+            }
             None => (None, None),
         };
         let queued = retrying
@@ -321,7 +332,7 @@ impl PlayerSaveQueue {
         }
         self.released_logins
             .extend(self.waiting_logins.drain().flat_map(|(_, logins)| logins));
-        (handle, queued)
+        (in_flight, queued)
     }
 
     /// Queue `players` as one job. A solo snapshot replaces a queued, not yet started
@@ -418,6 +429,10 @@ impl GameWorld {
         reason: &'static str,
     ) {
         if datas.is_empty() {
+            return;
+        }
+        if let Some(capture) = self.save_capture.as_mut() {
+            capture.extend(datas.into_iter().map(|d| (reason, d)));
             return;
         }
         let houses = self.take_linked_house_saves(&mut datas);
@@ -601,7 +616,7 @@ fn spawn_save(
     tx: tokio::sync::mpsc::UnboundedSender<GameCommand>,
     job: &SaveJob,
     delay: std::time::Duration,
-) -> Option<JoinHandle<()>> {
+) -> Option<JoinHandle<bool>> {
     let job_id = job.id;
     let reason = job.reason;
     let players = job.players.clone();
@@ -647,6 +662,7 @@ fn spawn_save(
             }
         };
         ack.send(ok);
+        ok
     })
 }
 
@@ -693,13 +709,19 @@ pub(crate) async fn drain_player_save_queue_before_step(world: &mut GameWorld) -
     total.saturating_sub(kept)
 }
 
-async fn write_flush(world: &mut GameWorld, flush: (Option<JoinHandle<()>>, Vec<FlushJob>)) {
-    let (handle, queued) = flush;
-    if let Some(h) = handle {
-        let _ = h.await;
-    }
+/// Wait for the running write. No ack is handled any more, so nothing else would retry it:
+/// if it failed or died, its snapshot is returned to be written first.
+async fn failed_in_flight(in_flight: Option<FlushInFlight>) -> Option<FlushJob> {
+    let FlushInFlight { handle, job } = in_flight?;
+    let committed = handle.await.unwrap_or(false);
+    if committed { None } else { job }
+}
+
+async fn write_flush(world: &mut GameWorld, flush: (Option<FlushInFlight>, Vec<FlushJob>)) {
+    let (in_flight, queued) = flush;
+    let failed = failed_in_flight(in_flight).await;
     let db = world.save_db.clone();
-    for job in queued {
+    for job in failed.into_iter().chain(queued) {
         if let Err(e) = save_with_retry(
             &db,
             &job.players,
@@ -955,6 +977,31 @@ mod tests {
             .map(|job| job.players[0].player.level)
             .collect();
         assert_eq!(levels, vec![10, 20], "the retrying job is written first");
+    }
+
+    /// Shutdown handles no acks, so a write that fails or dies while it waits must be
+    /// written again by the flush. It used to be lost.
+    #[tokio::test]
+    async fn flush_writes_a_job_again_when_its_running_write_failed() {
+        async fn level_written_again(write: JoinHandle<bool>) -> Option<i32> {
+            let mut world = world_with_ack_lane();
+            world.queue_player_save(save_data(1, 10), "logout all");
+            world.player_saves.in_flight.as_mut().unwrap().1 = Some(write);
+            let (in_flight, queued) = world.player_saves.take_for_flush();
+            assert!(queued.is_empty());
+            let job = failed_in_flight(in_flight).await?;
+            Some(job.players[0].player.level)
+        }
+        assert_eq!(
+            level_written_again(tokio::spawn(async { true })).await,
+            None
+        );
+        assert_eq!(
+            level_written_again(tokio::spawn(async { false })).await,
+            Some(10)
+        );
+        let died = tokio::spawn(async { panic!("write died") });
+        assert_eq!(level_written_again(died).await, Some(10));
     }
 
     #[test]

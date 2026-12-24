@@ -16,6 +16,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use mlua::{Lua, Value};
 use tfs_rust_common::Position;
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_lua::ScriptResult;
 
 /// `MESSAGE_STATUS_DEFAULT` / `MESSAGE_INFO_DESCR` text classes.
@@ -35,8 +36,12 @@ pub struct SteppingTileMaps {
 
 /// Load `data/defs/tiles.lua`. Missing/invalid → empty maps.
 pub fn load_from_data_dir(data_dir: &Path) -> SteppingTileMaps {
-    let path = data_dir.join("defs/tiles.lua");
-    match load_from_file(&path) {
+    load_table(&data_dir.join("defs/tiles.lua"))
+}
+
+/// As [`load_from_data_dir`], from one file (a layer may replace the shipped one).
+pub fn load_table(path: &Path) -> SteppingTileMaps {
+    match load_from_file(path) {
         Ok(maps) => {
             tracing::info!(
                 file = %path.display(),
@@ -68,6 +73,9 @@ fn load_from_file(path: &Path) -> ScriptResult<SteppingTileMaps> {
     let Value::Table(root) = value else {
         return Err("tiles.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", &["schema", "stepIn", "stepOut"]);
+    check.warn(&path.display().to_string());
     Ok(SteppingTileMaps {
         step_in: parse_id_map(&root, "stepIn")?,
         step_out: parse_id_map(&root, "stepOut")?,
@@ -112,8 +120,8 @@ pub(crate) fn on_creature_leave(world: &mut GameWorld, cid: CreatureId, from: Po
         if let Some(&dest) = world.stepping_tiles.step_out.get(&item.item_type.get())
             && locker_next_to(world, item.item_id).is_some()
         {
-            world.unload_depot_box(cid);
             transform_floor(world, item.item_id, ItemTypeId(dest));
+            world.unload_depot_box(cid);
         }
     }
 }

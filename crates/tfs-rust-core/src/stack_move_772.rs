@@ -25,7 +25,7 @@ use crate::return_value::ReturnValue;
 
 /// Where a stack lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+pub(crate) enum Place {
     Tile(Position),
     Container(ItemId),
     Slot(CreatureId, u8),
@@ -104,6 +104,23 @@ impl GameWorld {
             } else if aimed_type == item_type {
                 merge_into = Some(aimed_id);
             }
+        }
+        // 8.60 auto-stacking (`container_autostack_any_slot`): a part that would make a
+        // stack of its own in a container joins a stack of its kind anywhere in it, as
+        // `Container::queryDestination` does for whole stacks (not within one container).
+        if merge_into.is_none()
+            && self.mechanics.profile.container_autostack_any_slot
+            && let Place::Container(c) = dest
+            && from.as_container() != Some(c)
+            && !flags.contains(CylinderFlags::IGNORE_AUTO_STACK)
+        {
+            merge_into = self.container_registry.get(c).and_then(|cont| {
+                cont.items.iter().copied().find(|&other| {
+                    other != item_id
+                        && self.items_stack_mergeable(item_id, other)
+                        && self.items.get(other).is_some_and(|o| o.count < 100)
+                })
+            });
         }
         if merge_into.is_none() && count >= self.items.get(item_id)?.count {
             return None;
@@ -274,45 +291,64 @@ impl GameWorld {
             }
             Place::Tile(_) => return Err(ReturnValue::NotPossible),
         }
-        let whole = count >= self.items.get(obj).map_or(0, |i| i.count);
-        let part = if whole {
-            self.stack_take_out(obj, from)?;
-            obj
-        } else {
-            self.split_stack_part(obj, count)?
-        };
-        let placed = match dest {
-            Place::Container(c) => self.container_add_thing_quiet(c, 0, part),
-            Place::Slot(cid, slot) => self
-                .internal_add_item_to_inventory_slot(cid, slot, part)
-                .map(|()| self.send_player_inventory_slot(cid, slot, Some(part))),
-            Place::Tile(_) => Err(ReturnValue::NotPossible),
-        };
-        if let Err(rv) = placed {
-            if !whole {
-                self.unsplit_stack_part(obj, part, count);
-            }
+        if count >= self.items.get(obj).map_or(0, |i| i.count) {
+            self.move_whole_object_772(obj, from, dest)?;
+            return Ok(obj);
+        }
+        let part = self.split_stack_part(obj, count)?;
+        if let Err(rv) = self.put_object_772(part, dest) {
+            self.unsplit_stack_part(obj, part, count);
             return Err(rv);
         }
-        self.notify_trades(part);
-        if whole {
-            self.stack_notify_taken_out(obj, from, dest);
-        } else {
-            self.stack_announce_amount(obj, from);
-            self.stack_notify_carrier(from);
+        self.stack_announce_amount(obj, from);
+        self.stack_notify_carrier(from);
+        self.notify_put_object_772(part, from, dest);
+        Ok(part)
+    }
+
+    /// The end of `::Move` for a whole object between body slots and containers: it is
+    /// announced as gone, then at its new place, and only then does `NotifyCreature` send
+    /// the player data to the old and to the new carrier. The caller has checked the move.
+    pub(crate) fn move_whole_object_772(
+        &mut self,
+        obj: ItemId,
+        from: Place,
+        dest: Place,
+    ) -> Result<(), ReturnValue> {
+        self.stack_take_out(obj, from)?;
+        self.put_object_772(obj, dest)?;
+        self.stack_notify_taken_out(obj, from, dest);
+        self.notify_put_object_772(obj, from, dest);
+        Ok(())
+    }
+
+    /// `MoveObject(Obj, Con)`, `AnnounceChangedObject(Obj, 1)` and `NotifyTrades(Obj)`.
+    fn put_object_772(&mut self, item_id: ItemId, dest: Place) -> Result<(), ReturnValue> {
+        match dest {
+            Place::Container(c) => self.container_add_thing_quiet(c, 0, item_id)?,
+            Place::Slot(cid, slot) => {
+                self.internal_add_item_to_inventory_slot(cid, slot, item_id)?;
+                self.send_player_inventory_slot(cid, slot, Some(item_id));
+            }
+            Place::Tile(_) => return Err(ReturnValue::NotPossible),
         }
+        self.notify_trades(item_id);
+        Ok(())
+    }
+
+    /// `NotifyCreature` for the new carrier after [`Self::put_object_772`].
+    fn notify_put_object_772(&mut self, item_id: ItemId, from: Place, dest: Place) {
         match dest {
             Place::Slot(cid, slot) => self.player_post_add_notification(
                 cid,
-                part,
+                item_id,
                 slot,
                 crate::cylinder::CylinderLink::Owner,
                 from.as_parent(),
             ),
             _ => self.stack_notify_carrier(dest),
         }
-        self.start_decay(part);
-        Ok(part)
+        self.start_decay(item_id);
     }
 
     /// `AnnounceChangedObject(Obj, 2)` and `NotifyTrades(Obj)` for a new amount.

@@ -1,0 +1,28 @@
+# 7.72 side of sim_772_spells_rune_damage_magic_level: the same heavy magic missiles
+# scale by (level * 2 + magicLevel * 3) / 100 (magic.cc ComputeDamage, floored at 100 %),
+# with no level bonus: magic level 20 is 100 %, 20 to 40; magic level 40 is 160 %, 32 to 64.
+name sim_772_spells_rune_damage_magic_level
+version 772
+seed 31
+beats 6
+arena 5
+player p1 0 -2
+vocation p1 sorcerer
+level p1 20
+skill p1 magic 20
+hp p1 2000 2000
+equip p1 left 3198 5
+player p2 0 2
+vocation p2 sorcerer
+level p2 20
+skill p2 magic 40
+hp p2 2000 2000
+equip p2 left 3198 5
+monster m1 orc_warlord 3 -2
+monster m2 orc_warlord 3 2
+at 2 p1 useon 3198 left m1
+at 2 p2 useon 3198 left m2
+expect 2..4 m1 hp delta <= -20
+expect 2..4 m1 hp delta >= -40
+expect 2..4 m2 hp delta <= -32
+expect 2..4 m2 hp delta >= -64

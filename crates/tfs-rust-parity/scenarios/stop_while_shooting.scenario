@@ -1,0 +1,17 @@
+# The same stop with a bow: `ToDoAttack` puts a 100 ms wait in front of each shot
+# (cract.c TCreature::ToDoAttack).
+name stop_while_shooting
+seed 11
+beats 300
+arena 7
+player p1 0 0
+vocation p1 paladin
+level p1 30
+hp p1 5000 5000
+skill p1 distance 50
+equip p1 right 3350
+equip p1 ammo 3447 50
+monster m1 cyclops 5 0
+at 10 p1 attack m1
+at 130 p1 stop
+wire

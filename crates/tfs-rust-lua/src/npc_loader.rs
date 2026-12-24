@@ -24,6 +24,7 @@ use crate::context::CreatureRef;
 pub type XyzPos = (u16, u16, u8);
 use crate::npc_type::PendingNpc;
 use crate::runtime::{LuaError, LuaRuntime};
+use crate::script_watch::ScriptType;
 
 impl LuaRuntime {
     /// Load NPC definition scripts from `data_dir/npc/scripts/**/*.lua`.
@@ -37,7 +38,41 @@ impl LuaRuntime {
     ) -> Result<NpcDatabase, String> {
         let defs_dir = data_dir.join("npc/scripts");
         let catalogs_dir = data_dir.join("npc/catalogs");
-        self.load_npc_definitions_dir(&defs_dir, Some(&catalogs_dir), items)
+        self.load_npc_lib(&data_dir.join("npc/lib"))?;
+        let mut db = self.load_npc_definitions_dir(&defs_dir, Some(&catalogs_dir), items)?;
+        let moved = db.move_destinations(&self.npc_travel());
+        if moved > 0 {
+            tracing::info!(moved, "NPC destinations moved for this map");
+        }
+        Ok(db)
+    }
+
+    /// Run `npc/lib/*.lua` (through the version overlays) with fresh `NpcSharedActions` and
+    /// `NpcSharedPredicates` tables: callbacks any NPC's rules may name without registering
+    /// them itself (`NpcSharedAction(name, fn)`, `NpcSharedPredicate(name, fn)`).
+    pub fn load_npc_lib(&mut self, lib_dir: &Path) -> Result<(), String> {
+        for table in ["NpcSharedActions", "NpcSharedPredicates"] {
+            self.lua
+                .globals()
+                .set(table, self.lua.create_table().map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        }
+        self.lua
+            .load(
+                "function NpcSharedAction(name, fn) NpcSharedActions[name] = fn end\n\
+                 function NpcSharedPredicate(name, fn) NpcSharedPredicates[name] = fn end\n",
+            )
+            .set_name("npc_lib_shared")
+            .exec()
+            .map_err(|e| e.to_string())?;
+        for path in self.lua_files_in(lib_dir, false) {
+            let path_str = path.display().to_string();
+            let source = std::fs::read_to_string(&path)
+                .map_err(|e| format!("failed to read NPC lib {path_str}: {e}"))?;
+            self.exec_script_file(&path_str, &path_str, &source, &[])
+                .map_err(|e| format!("failed to load NPC lib {path_str}: {e}"))?;
+        }
+        Ok(())
     }
 
     /// `/reload npcs`, step 1: load `data_dir/npc/scripts` again next to the running set.
@@ -124,20 +159,19 @@ impl LuaRuntime {
                 .map_err(|e| e.to_string())?;
         }
 
-        let mut lua_files: Vec<PathBuf> = Vec::new();
-        collect_lua_files(defs_dir, &mut lua_files);
+        let mut lua_files: Vec<PathBuf> = self.files_in(defs_dir, true);
         lua_files.retain(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| !n.starts_with('#'))
+            p.extension().is_some_and(|ext| ext == "lua")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !n.starts_with('#'))
         });
-        lua_files.sort();
 
         for path in &lua_files {
             let path_str = path.display().to_string();
             let source = std::fs::read_to_string(path)
                 .map_err(|e| format!("failed to read NPC definition {path_str}: {e}"))?;
-            self.exec_chunk(&path_str, &source)
+            self.exec_script_file(&path_str, &path_str, &source, &[ScriptType::NpcType])
                 .map_err(|e| format!("failed to load NPC definition {path_str}: {e}"))?;
         }
 
@@ -184,6 +218,9 @@ impl LuaRuntime {
         // overwrites a callback that live NPCs still point at.
         let mut next_callback_id = self.npc_callbacks.keys().map(|k| k.0).max().unwrap_or(0) + 1;
         let mut defs: Vec<PendingNpcDefinition> = Vec::new();
+        // Shared callbacks (`NpcSharedAction` / `NpcSharedPredicate` from `npc/lib`): one id
+        // per name for every NPC whose rules use it without registering its own.
+        let mut shared_ids: HashMap<(bool, String), NpcCallbackId> = HashMap::new();
 
         for pair in pending.pairs::<i64, mlua::AnyUserData>() {
             let (idx, ud) = pair.map_err(|e| e.to_string())?;
@@ -251,6 +288,76 @@ impl LuaRuntime {
                             ));
                         }
                     }
+                }
+            }
+
+            // Names this NPC uses but does not register come from the shared callbacks.
+            let mut shared_wanted: Vec<(bool, String)> = Vec::new();
+            if let Some(dialogue) = def.dialogue.as_ref() {
+                for rule in &dialogue.rules {
+                    for pred in &rule.predicates {
+                        if let DialoguePredicate::Custom { name, .. } = pred
+                            && !pred_name_to_id.contains_key(name)
+                        {
+                            shared_wanted.push((false, name.clone()));
+                        }
+                    }
+                    for action in &rule.actions {
+                        if let DialogueAction::Custom { name, .. } = action
+                            && !action_name_to_id.contains_key(name)
+                        {
+                            shared_wanted.push((true, name.clone()));
+                        }
+                    }
+                }
+            }
+            for key in shared_wanted {
+                let (is_action, name) = key.clone();
+                let known = if is_action {
+                    action_name_to_id.contains_key(&name)
+                } else {
+                    pred_name_to_id.contains_key(&name)
+                };
+                if known {
+                    continue;
+                }
+                let id = match shared_ids.get(&key) {
+                    Some(&id) => id,
+                    None => {
+                        let table = if is_action {
+                            "NpcSharedActions"
+                        } else {
+                            "NpcSharedPredicates"
+                        };
+                        let Ok(mlua::Value::Table(shared)) =
+                            self.lua.globals().get::<mlua::Value>(table)
+                        else {
+                            continue;
+                        };
+                        let Ok(func) = shared.get::<mlua::Function>(name.as_str()) else {
+                            continue;
+                        };
+                        let id = NpcCallbackId(next_callback_id);
+                        next_callback_id += 1;
+                        let reg_key = self
+                            .lua
+                            .create_registry_value(func)
+                            .map_err(|e| e.to_string())?;
+                        self.register_npc_callback(id, reg_key);
+                        shared_ids.insert(key, id);
+                        id
+                    }
+                };
+                let slot = NpcCallbackSlot {
+                    name: name.clone(),
+                    id,
+                };
+                if is_action {
+                    action_name_to_id.insert(name, id);
+                    def.custom_actions.push(slot);
+                } else {
+                    pred_name_to_id.insert(name, id);
+                    def.custom_predicates.push(slot);
                 }
             }
 
@@ -411,6 +518,9 @@ impl LuaRuntime {
         table
             .set("text", vars.text.as_str())
             .map_err(LuaError::Init)?;
+        table
+            .set("message", vars.message.as_str())
+            .map_err(LuaError::Init)?;
         let result = self.call_lua(&function, (npc_ud, player_ud, table.clone()));
         let read = |name: &str, old: i32| -> i32 {
             match table.get::<mlua::Value>(name) {
@@ -424,6 +534,9 @@ impl LuaRuntime {
         vars.amount = read("amount", vars.amount);
         vars.item_type = read("type", vars.item_type);
         vars.data = read("data", vars.data);
+        if let Ok(mlua::Value::String(s)) = table.get::<mlua::Value>("text") {
+            vars.text = s.to_string_lossy();
+        }
         match result {
             Ok(mlua::Value::Boolean(b)) => Ok(b),
             Ok(_) => Ok(true),
@@ -569,10 +682,9 @@ impl LuaRuntime {
     fn load_npc_catalogs(&mut self, dir: &Path) -> Result<(), String> {
         let catalogs = self.lua.create_table().map_err(|e| e.to_string())?;
         if dir.is_dir() {
-            let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-                .map_err(|e| format!("read catalogs {}: {e}", dir.display()))?
-                .filter_map(std::result::Result::ok)
-                .map(|e| e.path())
+            let files: Vec<PathBuf> = self
+                .files_in(dir, false)
+                .into_iter()
                 .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("lua"))
                 .filter(|p| {
                     p.file_name()
@@ -580,7 +692,6 @@ impl LuaRuntime {
                         .is_some_and(|n| !n.starts_with('#'))
                 })
                 .collect();
-            files.sort();
             for path in files {
                 let stem = path
                     .file_stem()
@@ -609,20 +720,6 @@ impl LuaRuntime {
             .set("NpcCatalogs", catalogs)
             .map_err(|e| e.to_string())?;
         Ok(())
-    }
-}
-
-fn collect_lua_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_lua_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "lua") {
-            out.push(path);
-        }
     }
 }
 

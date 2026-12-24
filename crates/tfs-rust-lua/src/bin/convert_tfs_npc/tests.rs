@@ -65,9 +65,8 @@ fn converts_a_tfs_captain() {
     assert_eq!(conv.callbacks.len(), 1);
 
     // The output loads through the native NPC loader.
-    let ron = tfs_rust_content::items::ItemDatabase::ron_path(
+    let ron = tfs_rust_content::items::ItemDatabase::base_path(
         &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data"),
-        tfs_rust_common::ProtocolVersion::V772,
     );
     let items = tfs_rust_content::items::ItemDatabase::load_ron(&ron).expect("items");
     let dir = std::env::temp_dir().join(format!("convert-test-{}", std::process::id()));

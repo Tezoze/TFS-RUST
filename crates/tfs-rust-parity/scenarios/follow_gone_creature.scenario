@@ -1,0 +1,10 @@
+# As attack_gone_creature, following.
+name follow_gone_creature
+seed 5
+beats 120
+arena 7
+player p1 -3 -3
+player p2 3 -2
+at 62 p1 logout
+at 85 p2 follow p1
+wire

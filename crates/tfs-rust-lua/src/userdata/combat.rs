@@ -304,6 +304,10 @@ impl CombatDef {
             32 => CombatType::LifeDrain,
             64 => CombatType::ManaDrain,
             128 => CombatType::Healing,
+            256 => CombatType::Drown,
+            512 => CombatType::Ice,
+            1024 => CombatType::Holy,
+            2048 => CombatType::Death,
             _ => CombatType::Physical,
         }
     }
@@ -530,7 +534,7 @@ impl UserData for CombatRef {
                         }
                         // `COMBAT_FORMULA_SKILL` — TFS API shape (`combat.cpp:120-129`);
                         // magnitude is one player attack roll from the era
-                        // `MechanicsProfile` (`attackTuning` in `data/formulas/<v>.lua`).
+                        // `MechanicsProfile` (`combat.weapon` in `data/formulas/<v>.lua`).
                         FormulaType::Skill => {
                             let (mina, minb, maxa, maxb) = (f.min_a, f.min_b, f.max_a, f.max_b);
                             crate::context::current_ctx(|ctx| {

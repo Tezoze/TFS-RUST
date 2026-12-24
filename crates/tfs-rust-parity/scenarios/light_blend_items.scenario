@@ -1,0 +1,19 @@
+# GetCreatureLight (info.cc:1218-1286) mixes the light of every object in a body slot: the
+# strongest red, green and blue of all of them. p1 holds a torch (7, orange), then takes frozen
+# starlight (6, blue) and a fire sword (3, red) and puts the torch away. p2 watches.
+name light_blend_items
+seed 42
+beats 160
+arena 5
+player p1 0 0
+player p2 2 0
+equip p1 left 2921
+item 3249 1 0
+item 3280 -1 0
+at 2 p1 take 3249 1 0 right
+at 30 p1 shift 3249 right ammo
+at 50 p1 drop 2921 left 0 1
+at 80 p1 take 3280 -1 0 left
+at 110 p1 drop 3249 ammo 1 1
+at 140 p1 drop 3280 left 1 1
+wire

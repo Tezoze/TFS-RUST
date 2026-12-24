@@ -1,0 +1,32 @@
+# Moving a carried object between a hand and one's own bag: the slot, the window, then the skills and the
+# weight, all after the object has arrived (operate.c Move, NotifyCreature).
+name hand_into_own_bag
+seed 5
+beats 330
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 3264
+equip p1 right 2920
+equip p1 finger 3052
+player p2 2 0
+vocation p2 knight
+equip p2 bag 2854
+equip p2 left 3031 50
+equip p2 right 2853
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 5 p2 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 inv:left u16:3264 u8:0 cont:0:0 u8:1
+at 60 p1 send u8:0x78 inv:right u16:2920 u8:0 cont:0:0 u8:1
+at 90 p1 send u8:0x78 inv:finger u16:3052 u8:0 cont:0:0 u8:1
+at 120 p1 send u8:0x78 cont:0:2 u16:3264 u8:2 inv:left u8:1
+at 150 p1 send u8:0x78 inv:left u16:3264 u8:0 inv:right u8:1
+at 180 p1 send u8:0x87 u8:0
+at 210 p1 send u8:0x78 inv:right u16:3264 u8:0 inv:bag u8:1
+at 30 p2 send u8:0x78 inv:left u16:3031 u8:0 cont:0:0 u8:20
+at 60 p2 send u8:0x78 inv:left u16:3031 u8:0 cont:0:0 u8:30
+at 90 p2 send u8:0x78 cont:0:0 u16:3031 u8:0 inv:left u8:50
+at 120 p2 send u8:0x78 inv:right u16:2853 u8:0 cont:0:0 u8:1
+at 180 p2 send u8:0x78 inv:left u16:3031 u8:0 inv:bag u8:50
+wire

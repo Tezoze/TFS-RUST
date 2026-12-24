@@ -1,0 +1,5 @@
+scenario death_no_light_update
+heap: match (23 lines)
+rng: match (47 lines)
+state: match (12 lines)
+wire: match (11 lines)

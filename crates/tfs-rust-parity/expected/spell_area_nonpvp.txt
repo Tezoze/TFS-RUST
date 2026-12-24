@@ -1,0 +1,5 @@
+scenario spell_area_nonpvp
+heap: match (114 lines)
+rng: match (223 lines)
+state: match (60 lines)
+wire: match (87 lines)

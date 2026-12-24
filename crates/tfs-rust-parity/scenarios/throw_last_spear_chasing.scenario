@@ -1,0 +1,24 @@
+# A player in chase mode throws the last spear: the hand is empty now, so the next ToDoAttack walks to the
+# target at once (crplayer.c TPlayer::IdleStimulus, crcombat.c CanToDoAttack). With spears left, or
+# standing still, nobody walks before the next throw is due.
+name throw_last_spear_chasing
+seed 853179
+beats 140
+arena 9
+player p1 -3 3
+vocation p1 paladin
+equip p1 right 3277
+player p2 3 3
+vocation p2 paladin
+hp p2 9000 9000
+player p3 -3 -3
+vocation p3 paladin
+equip p3 right 3277
+player p4 3 -3
+vocation p4 paladin
+hp p4 9000 9000
+at 5 p1 send u8:0xA0 u8:2 u8:1 u8:0
+at 10 p1 attack p2
+at 5 p3 send u8:0xA0 u8:2 u8:0 u8:0
+at 10 p3 attack p4
+wire

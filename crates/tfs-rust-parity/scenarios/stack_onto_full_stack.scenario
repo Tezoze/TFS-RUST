@@ -1,0 +1,20 @@
+# A stack dropped on a full stack of its kind in a hand: Merge has no room and Move drops DestObj, so the
+# answer is "not enough room" and the two do not change places (cract.c TCreature::Move). Another kind does.
+name stack_onto_full_stack
+seed 5
+beats 200
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 right 3031 100
+equip p1 left 3031 60
+equip p1 bag 2854
+item 3031 0 1 60
+item 3035 1 0 30
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 inv:right u8:50
+at 60 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:right u8:60
+at 90 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:right u8:20
+at 120 p1 send u8:0x78 pos:1:0 u16:3035 u8:1 inv:right u8:30
+at 150 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 cont:0:0 u8:60
+wire

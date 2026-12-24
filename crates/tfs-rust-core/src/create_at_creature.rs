@@ -25,13 +25,37 @@ impl GameWorld {
         item_type: ItemTypeId,
         count: u16,
     ) -> Option<ItemId> {
-        let pos = self.creatures.get(cid).map(|k| k.position())?;
+        self.creatures.get(cid)?;
         let item = match self.items_db.items.get(&item_type) {
             Some(it) => Item::from_item_type(it, count),
             None => Item::new(item_type, count),
         };
         let iid = self.items.insert(item);
-        let amount = u32::from(count);
+        match self.place_at_creature(cid, iid, true) {
+            Some(placed) => Some(placed),
+            None => {
+                self.items.remove(iid);
+                None
+            }
+        }
+    }
+
+    /// Put the detached item `iid` on player `cid` the way `CreateAtCreature` places a new
+    /// object: too heavy or not takeable goes to the floor, otherwise the first empty body
+    /// slot that takes it (body containers first for `MOVEMENTEVENT` objects), then the
+    /// first body container, then the floor. With `floor` false nothing goes to the floor:
+    /// `None` and the item stays detached (Lua `addItem` without `canDropOnMap`).
+    pub(crate) fn place_at_creature(
+        &mut self,
+        cid: CreatureId,
+        iid: ItemId,
+        floor: bool,
+    ) -> Option<ItemId> {
+        let pos = self.creatures.get(cid).map(|k| k.position())?;
+        let (item_type, amount) = self
+            .items
+            .get(iid)
+            .map(|i| (i.item_type, u32::from(i.count.max(1))))?;
 
         // `CheckWeight(CreatureID, Type, Value, 0)` first (`operate.cc:2700-2704`, `:840-880`):
         // an object without `TAKE` or one over the carry limit goes straight to the floor.
@@ -40,43 +64,122 @@ impl GameWorld {
             .items
             .get(&item_type)
             .is_some_and(|it| it.pickupable());
-        if !takeable || !self.player_has_capacity(cid, iid, amount, CylinderFlags::NONE) {
-            return self.create_at_creature_on_floor(pos, iid);
-        }
-
-        let slots = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.equipment_slots,
-            _ => [None; 11],
-        };
-        let mut containers_first = self.item_has_movement_event(item_type);
-        for _ in 0..2 {
-            let placed = if containers_first {
-                self.create_in_body_container(&slots, iid)
-            } else {
-                self.create_in_empty_body_slot(cid, &slots, iid, amount)
+        if takeable && self.player_has_capacity(cid, iid, amount, CylinderFlags::NONE) {
+            let slots = match self.creatures.get(cid) {
+                Some(CreatureKind::Player(p)) => p.equipment_slots,
+                _ => [None; 11],
             };
-            match placed {
-                Placed::Done => return Some(iid),
-                Placed::TooHeavy => break,
-                Placed::NotYet => containers_first = !containers_first,
+            if let Some(joined) = self.autostack_at_creature(cid, &slots, iid) {
+                return Some(joined);
+            }
+            let mut containers_first = self.item_has_movement_event(item_type);
+            for _ in 0..2 {
+                let placed = if containers_first {
+                    self.create_in_body_container(&slots, iid)
+                } else {
+                    self.create_in_empty_body_slot(cid, &slots, iid, amount)
+                };
+                match placed {
+                    Placed::Done => return Some(iid),
+                    Placed::TooHeavy => break,
+                    Placed::NotYet => containers_first = !containers_first,
+                }
             }
         }
-        self.create_at_creature_on_floor(pos, iid)
+        if !floor {
+            return None;
+        }
+        self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
+            .ok()
     }
 
-    /// `Create(GetMapContainer(Creature->CrObject), …)`: the creature's own field.
-    fn create_at_creature_on_floor(
+    /// 8.60 auto-stacking (`container_autostack_any_slot`; TibiaWiki `Updates/8.60` rev
+    /// 320953: "Items will automatically stack (food and money from npcs, creature products
+    /// skinned)"): a new stackable object first fills the stacks of its kind in the body
+    /// slots, then in the body containers and the containers inside them. `Some` with the
+    /// last stack it joined when nothing is left over (the new object is dropped); `None`
+    /// leaves the rest to the 7.72 placement.
+    fn autostack_at_creature(
         &mut self,
-        pos: tfs_rust_common::Position,
+        cid: CreatureId,
+        slots: &[Option<ItemId>; 11],
         iid: ItemId,
     ) -> Option<ItemId> {
-        match self.internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT) {
-            Ok(placed) => Some(placed),
-            Err(_) => {
-                self.items.remove(iid);
-                None
+        if !self.mechanics.profile.container_autostack_any_slot {
+            return None;
+        }
+        let item_type = self.items.get(iid)?.item_type;
+        if !self.items_db.items.get(&item_type)?.stackable() {
+            return None;
+        }
+        // Stacks with room, in the order they are filled: body slots, then containers
+        // breadth first.
+        let mut targets: Vec<(Option<u8>, Option<ItemId>, ItemId)> = Vec::new();
+        let mut queue: Vec<ItemId> = Vec::new();
+        for slot in BODY_SLOTS {
+            let Some(body) = slots[usize::from(slot - 1)] else {
+                continue;
+            };
+            if self.items_stack_mergeable(iid, body) {
+                targets.push((Some(slot), None, body));
+            } else if self
+                .items
+                .get(body)
+                .is_some_and(|b| self.items_db.is_container(b.item_type))
+            {
+                queue.push(body);
             }
         }
+        let mut next = 0;
+        while next < queue.len() && queue.len() < 64 {
+            let container = queue[next];
+            next += 1;
+            self.hydrate_container_if_needed(container);
+            let inside = self
+                .container_registry
+                .get(container)
+                .map_or_else(Vec::new, |c| c.items.clone());
+            for child in inside {
+                if self.items_stack_mergeable(iid, child) {
+                    targets.push((None, Some(container), child));
+                } else if self
+                    .items
+                    .get(child)
+                    .is_some_and(|c| self.items_db.is_container(c.item_type))
+                {
+                    queue.push(child);
+                }
+            }
+        }
+        let mut joined = None;
+        for (slot, container, target) in targets {
+            let left = self.items.get(iid).map_or(0, |i| i.count);
+            let part = left.min(self.stack_merge_room(target));
+            if part == 0 {
+                continue;
+            }
+            self.merge_detached_stack_counts(target, part);
+            if let Some(item) = self.items.get_mut(iid) {
+                item.count -= part;
+            }
+            match (slot, container) {
+                (Some(slot), _) => self.broadcast_player_inventory_slot(cid, slot, Some(target)),
+                (None, Some(container)) => self.notify_container_stack_merge(container, target),
+                (None, None) => {}
+            }
+            joined = Some(target);
+            if part == left {
+                break;
+            }
+        }
+        joined?;
+        self.recompute_player_inventory_weight(cid);
+        self.send_player_stats(cid);
+        if self.items.get(iid).is_some_and(|i| i.count == 0) {
+            self.items.remove(iid);
+            return joined;
+        }
+        None
     }
 
     /// 7.72 `MOVEMENTEVENT` (objects.srv): in the 7.72 item set these are the rings

@@ -1,0 +1,16 @@
+# A stop packet during a melee fight: the strike that was due still lands, then `Execute`
+# sees `Stop` and queues no more (cract.c TCreature::Execute).
+name stop_while_attacking
+seed 7
+beats 300
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 30
+hp p1 5000 5000
+skill p1 sword 60
+equip p1 right 3264
+monster m1 cyclops 1 0
+at 40 p1 attack m1
+at 130 p1 stop
+wire

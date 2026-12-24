@@ -1,0 +1,19 @@
+# 8.60: the map's lasting 7.72 searing fire 2141 (objects.srv Disguise, shown as 2137) burns
+# for 300 on entry, and a player cannot be sent past blocking sandstone 426 (shown as 424).
+name sim_860_map_disguised_fire
+version 860
+seed 5
+beats 40
+arena 7
+player p1 0 0
+hp p1 1000 1000
+item 2141 0 2
+player p2 4 0
+hole 5 0
+item 426 5 0
+at 5 p1 path s s
+at 5 p2 path e
+expect 39 p1 pos 0 2
+expect 5..39 p1 hp delta <= -300
+expect 39 p1 condition fire
+expect 39 p2 pos 4 0

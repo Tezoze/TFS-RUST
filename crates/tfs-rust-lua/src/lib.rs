@@ -23,19 +23,22 @@ pub mod lua_creature_id;
 pub mod lua_database;
 pub mod lua_defs;
 pub mod lua_game;
+mod lua_game_world;
 pub mod lua_mutation;
+mod monster_npc_ctors;
 mod monster_spawn;
 pub mod move_events;
 pub mod npc_dialogue;
 pub mod npc_loader;
 mod npc_shop;
 pub mod npc_type;
-mod player_move_item;
-mod player_report_bug;
 pub mod runtime;
 mod script_depth;
 pub mod script_error;
+mod script_events;
+mod script_files;
 pub mod script_host;
+mod script_watch;
 mod scripts_interface;
 mod spell_combat_compile;
 mod stdlib_allowlist;
@@ -48,24 +51,21 @@ pub mod world_scope;
 
 // Re-export commonly used types
 pub use actions::{
-    ActionDef, assert_required_data_globals, inject_door_tables_from_global, inject_era_formulas,
-    load_action_scripts, load_data_lib,
+    ActionDef, assert_required_data_globals, exec_era_formulas, inject_door_tables_from_global,
+    inject_era_formulas, load_action_scripts, load_data_lib,
 };
 pub use aid_move_compile::{
     AidMoveEffectSpec, AidMoveGate, AidMoveRelocSpec, CompiledAidMoveEntry, EffectPosition,
-    RelocFrom, RelocTo, compile_aid_move_handlers,
+    RelocFrom, RelocTo, compile_aid_move_handlers, compile_aid_move_handlers_in,
 };
 pub use chat_channels::{ChatChannelDef, load_chat_channel_scripts};
+pub use combat_scripts::ReloadedSpells;
 pub use constants::register_constants;
 pub use context::{
     CreatureData, CreatureId, ItemData, ItemId, ItemRef, LuaContext, with_lua_context,
 };
 pub use creature_events::{CreatureEventKind, DeathEventArgs, is_blocked_creature_event_name};
 pub use data_lib_native::register_data_lib_native;
-pub use event_callback::{
-    EVENT_CALLBACK_ONITEMMOVED, EVENT_CALLBACK_ONMOVEITEM, EVENT_CALLBACK_ONREPORTBUG,
-    EVENT_CALLBACK_ONSPAWN,
-};
 pub use instruction_budget::DEFAULT_LUA_INSTRUCTION_BUDGET;
 pub use lua_database::{
     LuaDbBridge, LuaDbOutcome, LuaDbRequest, register_lua_database, register_lua_db_bridge,
@@ -92,17 +92,18 @@ pub use move_events::{
 };
 pub use npc_dialogue::{NpcDialogueProgram, register_npc_dialogue};
 pub use npc_type::{NpcTypeBuilder, PendingNpc, register_npc_type};
-pub use player_move_item::MoveItemCylinder;
 pub use runtime::{
     CallbackRef, DEFAULT_LUA_MEMORY_LIMIT_BYTES, LuaError, LuaRuntime, PendingAction,
     PendingChatChannel, PendingMoveEvent, PendingTalkAction, RegisterLuaFunctions,
 };
 pub use script_depth::{MAX_SCRIPT_DEPTH, SCRIPT_DEPTH_EXCEEDED};
 pub use script_error::{ScriptError, ScriptResult};
-pub use script_host::ScriptHost;
+pub use script_files::ScriptFiles;
+pub use script_host::{BankRequest, ScriptHost};
 pub use scripts_interface::load_scripts_interface;
 pub use spell_combat_compile::{
     AdditiveSpell, CompiledNativeSpellCombat, CompiledSpellDamage, compile_native_spell_combats,
+    compile_native_spell_combats_in,
 };
 pub use talkactions::{TalkActionDef, load_all_talkaction_scripts, load_talkaction_scripts};
 pub use timer_events::{

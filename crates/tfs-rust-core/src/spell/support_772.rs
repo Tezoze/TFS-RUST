@@ -8,7 +8,7 @@
 //! their checks inside `onCastSpell`, after Rust had already spent the mana, so a refused
 //! cast cost mana and exhausted the caster.
 //!
-//! [`GameWorld::support_precheck_772`] runs the pre-`CheckMana` part of each handler:
+//! [`GameWorld::spoken_rule_precheck`] runs the pre-`CheckMana` part of each handler:
 //!
 //! - Summon Creature (`SummonCreature`): race name, `GetRaceNoSummon`, more than one
 //!   summon (`TOOMANYSLAVES`), `SearchSummonField(…, 2)` (`NOROOM`); the mana is the race's
@@ -22,74 +22,33 @@
 //! - Poison Storm (`MassCombat`, arm 56): `CheckAffectedPlayers`.
 //! - Undead Legion (`MassRaiseDead`, arm 85): nothing before `CheckMana`.
 //!
-//! Summon Creature, Creature Illusion, Magic Rope, Levitate, Cancel Invisibility, Poison
-//! Storm and Undead Legion then
-//! run natively in [`GameWorld::cast_support_spell_772`]; the others keep their scripts.
+//! Which of them a spell runs, and with what numbers, is the `spell:rule(...)` of its file
+//! (`docs/SPELLS.md`). [`GameWorld::cast_spoken_rule`] then does the rest; Find Person, Enchant
+//! Staff and Wild Growth leave it to the file's `onCastSpell`.
 
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
-use tfs_rust_common::enums::{CombatType, Direction, ZoneType};
+use tfs_rust_common::enums::{Direction, ZoneType};
+use tfs_rust_content::spell_rule::SpellRule;
 
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::inventory::InventorySlot;
 use crate::return_value::ReturnValue;
-use crate::rune::combat_772::CombatRune;
 
 /// `GetNewObjectType(90, 25)`, the staff Enchant Staff changes.
 const STAFF: ItemTypeId = ItemTypeId(3289);
 /// `EFFECT_TELEPORT`: `GraphicalEffect(x, y, z, 11)` after a rope or levitate move.
 const EFFECT_TELEPORT: u8 = 11;
-/// `CreatureIllusion(cr, …, 200)`: the illusion lasts 200 rounds.
-const ILLUSION_SECONDS: i32 = 200;
 /// `GraphicalEffect(cr, 13)` after a summon or an illusion.
 const EFFECT_MAGIC_BLUE: u8 = 13;
-/// `EFFECT_POISON` (wire 9), Poison Storm's circle effect.
-const EFFECT_POISON_STORM: u8 = 9;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Support {
-    Summon,
-    FindPerson,
-    Illusion,
-    Rope,
-    Levitate,
-    Enchant,
-    WildGrowth,
-    CancelInvisibility,
-    PoisonStorm,
-    UndeadLegion,
-}
-
-fn support_spell(words: &str) -> Option<Support> {
-    let key: String = words
-        .chars()
-        .filter(|c| !matches!(c, ',' | ' '))
-        .collect::<String>()
-        .to_ascii_lowercase();
-    Some(match key.as_str() {
-        "utevores" => Support::Summon,
-        "exiva" => Support::FindPerson,
-        "utevoresina" => Support::Illusion,
-        "exanitera" => Support::Rope,
-        "exanihur" => Support::Levitate,
-        "exetavis" => Support::Enchant,
-        "exevogravvita" => Support::WildGrowth,
-        "exanaina" => Support::CancelInvisibility,
-        "exevogranmaspox" => Support::PoisonStorm,
-        "exanamasmort" => Support::UndeadLegion,
-        _ => return None,
-    })
-}
 
 /// What the pre-`CheckMana` part of a support spell found.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SupportPrep772 {
     /// Mana `CheckMana` takes instead of the spell's (the summon cost).
     pub mana: Option<u32>,
-    /// The handler runs natively after `CheckMana`; the script is skipped.
-    pub native: bool,
     /// Where the summon or the climb goes.
     dest: Option<Position>,
 }
@@ -112,103 +71,94 @@ fn step(pos: Position, dir: Direction) -> Option<Position> {
 }
 
 impl GameWorld {
-    /// The pre-`CheckMana` checks of a support spell. `None` when `words` is not one of
-    /// them; `Some(Err)` is the result 7.72 throws.
-    pub(crate) fn support_precheck_772(
+    /// What the rule of a spoken spell does before `CheckMana`: its checks (`Err` is the result
+    /// 7.72 throws), a mana cost of its own, and where the caster or the summon goes.
+    pub(crate) fn spoken_rule_precheck(
         &self,
-        words: &str,
+        rule: &SpellRule,
         actor: CreatureId,
         param: &str,
-    ) -> Option<Result<SupportPrep772, ReturnValue>> {
-        let kind = support_spell(words)?;
+    ) -> Result<SupportPrep772, ReturnValue> {
         let (pos, dir) = match self.creatures.get(actor) {
             Some(k) => (k.position(), k.base().direction),
-            None => return Some(Err(ReturnValue::NotPossible)),
+            None => return Err(ReturnValue::NotPossible),
         };
         let param = param.trim().trim_matches('"').trim();
-        Some(match kind {
-            Support::Summon => self.summon_precheck_772(actor, pos, param),
-            Support::FindPerson => self
-                .identify_player_772(param)
-                .map(|_| SupportPrep772::default()),
-            Support::Illusion => match self.monsters_db.get_by_name(param) {
-                None => Err(ReturnValue::CreatureNameDoesNotExist),
-                Some(m) if !m.flags.illusionable => Err(ReturnValue::NotPossible),
-                Some(_) => Ok(SupportPrep772 {
-                    native: true,
-                    ..Default::default()
-                }),
-            },
-            Support::Rope => {
-                if self.coordinate_rope_spot_772(pos) {
-                    let dest = Position::new(pos.x, pos.y.saturating_add(1), pos.z.wrapping_sub(1));
-                    Ok(SupportPrep772 {
-                        native: true,
-                        dest: Some(dest),
-                        ..Default::default()
-                    })
-                } else {
-                    Err(ReturnValue::NotPossible)
-                }
+        let go = |dest: Position| SupportPrep772 {
+            dest: Some(dest),
+            ..Default::default()
+        };
+        match rule {
+            SpellRule::HealFriend(_) => {
+                self.heal_friend_check_772(actor, param)?;
             }
-            Support::Levitate => self
-                .levitate_target_772(actor, pos, dir, param)
-                .map(|dest| SupportPrep772 {
-                    native: true,
-                    dest: Some(dest),
+            SpellRule::Party(party) => {
+                let mana = self.party_precheck(actor, party.mana)?;
+                return Ok(SupportPrep772 {
+                    mana: Some(mana),
                     ..Default::default()
-                }),
-            Support::Enchant => {
+                });
+            }
+            SpellRule::Summon { max_summons } => {
+                return self.summon_precheck_772(actor, pos, param, *max_summons);
+            }
+            // From the summer 2007 update the mana goes even when the name is not online;
+            // the script then says so.
+            SpellRule::FindPerson if self.mechanics.profile.spell_rules_2007 => {}
+            SpellRule::FindPerson => {
+                self.identify_player_772(param)?;
+            }
+            SpellRule::Illusion { .. } => match self.monsters_db.get_by_name(param) {
+                None => return Err(ReturnValue::CreatureNameDoesNotExist),
+                Some(m) if !m.flags.illusionable => return Err(ReturnValue::NotPossible),
+                Some(_) => {}
+            },
+            SpellRule::MagicRope => {
+                if !self.coordinate_rope_spot_772(pos) {
+                    return Err(ReturnValue::NotPossible);
+                }
+                let (y, z) = (pos.y.saturating_add(1), pos.z.wrapping_sub(1));
+                return Ok(go(Position::new(pos.x, y, z)));
+            }
+            SpellRule::Levitate => {
+                return self.levitate_target_772(actor, pos, dir, param).map(go);
+            }
+            SpellRule::EnchantStaff => {
                 let has_staff = |slot: InventorySlot| {
                     self.get_player_inventory_item(actor, slot as u8)
                         .and_then(|iid| self.items.get(iid))
                         .is_some_and(|item| item.item_type == STAFF)
                 };
-                if has_staff(InventorySlot::Right) || has_staff(InventorySlot::Left) {
-                    Ok(SupportPrep772::default())
-                } else {
-                    Err(ReturnValue::YouNeedAMagicItemToCastSpell)
+                if !has_staff(InventorySlot::Right) && !has_staff(InventorySlot::Left) {
+                    return Err(ReturnValue::YouNeedAMagicItemToCastSpell);
                 }
             }
-            // `CancelInvisibility` targets the caster's own tile: `ThrowPossible` holds.
-            Support::CancelInvisibility => Ok(SupportPrep772 {
-                native: true,
-                ..Default::default()
-            }),
-            // `MassRaiseDead` on the caster's field: `ThrowPossible` holds.
-            Support::UndeadLegion => Ok(SupportPrep772 {
-                native: true,
-                ..Default::default()
-            }),
             // `MassCombat` (`magic.c`): `CheckAffectedPlayers` throws before `CheckMana`;
             // the caster's own field always passes `ThrowPossible`.
-            Support::PoisonStorm => {
-                if self.check_affected_players(actor, pos) {
-                    Ok(SupportPrep772 {
-                        native: true,
-                        ..Default::default()
-                    })
-                } else {
-                    Err(ReturnValue::TurnSecureModeToAttackUnmarkedPlayers)
+            SpellRule::Damage(_) => {
+                if !self.check_affected_players(actor, pos) {
+                    return Err(ReturnValue::TurnSecureModeToAttackUnmarkedPlayers);
                 }
             }
-            Support::WildGrowth => {
+            SpellRule::WildGrowth => {
                 let target = step(pos, dir).unwrap_or(pos);
                 let in_pz = self
                     .map
                     .get_tile(target)
                     .is_some_and(|t| t.body().zone == ZoneType::Protection);
                 if in_pz && self.creatures.player(actor).is_some() {
-                    Err(ReturnValue::ActionNotPermittedInProtectionZone)
+                    return Err(ReturnValue::ActionNotPermittedInProtectionZone);
                 } else if !self.field_possible_772(target, true) {
-                    Err(ReturnValue::NotEnoughRoom)
+                    return Err(ReturnValue::NotEnoughRoom);
                 } else if !self.map.throw_possible(pos, target, 0) {
-                    Err(ReturnValue::CannotThrow)
-                } else {
-                    Ok(SupportPrep772::default())
+                    return Err(ReturnValue::CannotThrow);
                 }
             }
-        })
+            // The rest checks nothing. `CancelInvisibility` and `MassRaiseDead` are for the
+            // caster's own field, so `ThrowPossible` holds.
+            _ => {}
+        }
+        Ok(SupportPrep772::default())
     }
 
     /// `SummonCreature(cr, Mana, RaceName, false)` up to `CheckMana`.
@@ -217,6 +167,7 @@ impl GameWorld {
         actor: CreatureId,
         pos: Position,
         race: &str,
+        max_summons: u32,
     ) -> Result<SupportPrep772, ReturnValue> {
         let Some(mtype) = self.monsters_db.get_by_name(race) else {
             return Err(ReturnValue::CreatureNameDoesNotExist);
@@ -231,7 +182,7 @@ impl GameWorld {
             .iter()
             .filter(|(_, k)| k.base().master == Some(actor))
             .count();
-        if !can_summon_all && summons > 1 {
+        if !can_summon_all && summons >= max_summons as usize {
             return Err(ReturnValue::CannotControlMoreCreatures);
         }
         // `SearchSummonField` draws its tie-breaks whether or not the cast goes on.
@@ -240,7 +191,6 @@ impl GameWorld {
         };
         Ok(SupportPrep772 {
             mana: Some(mtype.mana_cost),
-            native: true,
             dest: Some(dest),
         })
     }
@@ -288,15 +238,19 @@ impl GameWorld {
         }
     }
 
-    /// `CancelInvisibility(cr, cr, …, 4)` after `CheckMana`: rings 1 to 4 around the
-    /// caster, skipping tiles out of sight or in a protection zone. Each invisible creature
+    /// `CancelInvisibility(cr, cr, …, Radius)` after `CheckMana`: ring 1 and up around the
+    /// caster (7.72: to 4), skipping tiles out of sight or in a protection zone. Each invisible creature
     /// gets `SetTimer(SKILL_ILLUSION, 0, …)`, which announces its (still invisible) outfit;
     /// `Get()` is then 0, so `Outfit = OrgOutfit` is announced and nearby creatures are
     /// notified. A tile shows `EFFECT_MAGIC_BLUE` unless its creature kept an illusion,
     /// which `Get() == 0` rules out.
-    fn cancel_invisibility_772(&mut self, center: Position) {
+    fn cancel_invisibility_772(&mut self, actor: CreatureId, center: Position, radius: usize) {
         let no_pvp = self.settings.pvp.world_type == tfs_rust_common::WorldType::NoPvp;
-        for ring in crate::combat::circles::DISC_RINGS.iter().take(5).skip(1) {
+        for ring in crate::combat::circles::DISC_RINGS
+            .iter()
+            .take(radius + 1)
+            .skip(1)
+        {
             for &(dx, dy) in *ring {
                 let (Ok(x), Ok(y)) = (
                     u16::try_from(i32::from(center.x) + dx),
@@ -305,15 +259,14 @@ impl GameWorld {
                     continue;
                 };
                 let tile = Position::new(x, y, center.z);
-                let Some(t) = self.map.get_tile(tile) else {
-                    continue;
-                };
-                if t.body().zone == ZoneType::Protection
-                    || !self.map.throw_possible(center, tile, 0)
-                {
+                // A square without a floor shows the effect as well.
+                if self.tile_in_protection_zone(tile) || !self.map.throw_possible(center, tile, 0) {
                     continue;
                 }
-                let creatures: Vec<CreatureId> = t.body().creatures().to_vec();
+                let creatures: Vec<CreatureId> = self
+                    .map
+                    .get_tile(tile)
+                    .map_or_default(|t| t.body().creatures().to_vec());
                 for cid in creatures {
                     let invisible = self.creatures.get(cid).is_some_and(|k| {
                         k.base()
@@ -321,7 +274,10 @@ impl GameWorld {
                             .iter()
                             .any(|c| c.ctype == tfs_rust_common::enums::ConditionType::Invisible)
                     });
-                    if !invisible || (no_pvp && self.creature_is_peaceful_772(cid)) {
+                    if !invisible
+                        || (no_pvp && self.creature_is_peaceful_772(cid))
+                        || self.protection_level_blocks(actor, cid)
+                    {
                         continue;
                     }
                     if let Some(k) = self.creatures.get_mut(cid) {
@@ -337,14 +293,19 @@ impl GameWorld {
         }
     }
 
-    /// `TCreature::IsPeaceful`: players, NPCs and a player's summons.
-    /// `MassRaiseDead(cr, cr, …, 4)` (`magic.c`, arm 85) after `CheckMana`: ring by ring,
+    /// `MassRaiseDead(cr, cr, …, Radius)` (`magic.c`, arm 85) after `CheckMana`: ring by ring,
     /// each field the centre can throw to gets effect 13, then each human corpse on it
-    /// (`CORPSETYPE` 1) with a free field next to it becomes a skeleton serving the caster,
+    /// (`CORPSETYPE` 1) with a free field next to it becomes a monster serving the caster,
     /// created without the energy effect.
-    fn mass_raise_dead_772(&mut self, actor: CreatureId, center: Position) {
+    fn mass_raise_dead_772(
+        &mut self,
+        actor: CreatureId,
+        center: Position,
+        monster: &str,
+        radius: usize,
+    ) {
         let master_is_player = self.creatures.player(actor).is_some();
-        for ring in crate::combat::circles::DISC_RINGS.iter().take(5) {
+        for ring in crate::combat::circles::DISC_RINGS.iter().take(radius + 1) {
             for &(dx, dy) in *ring {
                 let (Ok(x), Ok(y)) = (
                     u16::try_from(i32::from(center.x) + dx),
@@ -380,7 +341,7 @@ impl GameWorld {
                     let _ = self.monster_create_summon_772(
                         actor,
                         master_is_player,
-                        "skeleton",
+                        monster,
                         false,
                         place_at,
                     );
@@ -389,6 +350,7 @@ impl GameWorld {
         }
     }
 
+    /// `TCreature::IsPeaceful`: players, NPCs and a player's summons.
     fn creature_is_peaceful_772(&self, cid: CreatureId) -> bool {
         match self.creatures.get(cid) {
             Some(CreatureKind::Player(_) | CreatureKind::Npc(_)) => true,
@@ -444,28 +406,32 @@ impl GameWorld {
                 .any(|&iid| self.items.get(iid).is_some_and(|it| rope(it.item_type)))
     }
 
-    /// The part of a native support spell after `CheckMana`. `None` when the prep says the
-    /// script runs instead.
-    pub(crate) fn cast_support_spell_772(
+    /// What the rule of a spoken spell does after `CheckMana`. `None`: only checks, the
+    /// script does the rest.
+    pub(crate) fn cast_spoken_rule(
         &mut self,
-        words: &str,
+        rule: &SpellRule,
         actor: CreatureId,
         param: &str,
         prep: SupportPrep772,
     ) -> Option<bool> {
-        if !prep.native {
+        if rule.only_checks() {
             return None;
         }
-        let kind = support_spell(words)?;
         let from = self.creatures.get(actor).map(|k| k.position())?;
-        match kind {
-            Support::Illusion => {
+        let param = param.trim().trim_matches('"').trim();
+        let done = match rule {
+            SpellRule::Haste(haste) => self.cast_haste_772(actor, haste),
+            SpellRule::HealFriend(heal) => self.cast_heal_friend_772(heal, actor, param),
+            SpellRule::Challenge { radius } => self.cast_challenge_772(actor, *radius),
+            SpellRule::Stance(stance) => self.cast_stance(actor, stance),
+            SpellRule::Party(party) => self.cast_party_buff(actor, party),
+            SpellRule::Illusion { seconds } => {
                 // `CreatureIllusion`: `if (Skills[SKILL_ILLUSION]->Get() == 0)` sets
                 // `Outfit = GetRaceOutfit(Race)` and `SetTimer(SKILL_ILLUSION, 1, 200, 200)`.
                 // `SetTimer` never touches `Act`, so `Get()` is 0 and a recast replaces a
                 // running illusion; `GraphicalEffect(cr, 13)` follows.
-                let race = param.trim().trim_matches('"').trim();
-                let outfit = self.monsters_db.get_by_name(race).map(|m| {
+                let outfit = self.monsters_db.get_by_name(param).map(|m| {
                     let color = |v: i32| u8::try_from(v.clamp(0, 255)).unwrap_or(0);
                     crate::monster::illusion::IllusionOutfit {
                         look_type: m.outfit.look_type,
@@ -477,56 +443,44 @@ impl GameWorld {
                     }
                 });
                 if let Some(outfit) = outfit {
-                    self.outfit_impact_handle_creature(actor, Some(outfit), ILLUSION_SECONDS);
+                    self.outfit_impact_handle_creature(actor, Some(outfit), *seconds);
                 }
                 self.broadcast_magic_effect(from, EFFECT_MAGIC_BLUE);
-                return Some(true);
+                true
             }
-            Support::CancelInvisibility => {
-                self.cancel_invisibility_772(from);
-                return Some(true);
+            SpellRule::CancelInvisibility { radius } => {
+                self.cancel_invisibility_772(actor, from, *radius);
+                true
             }
-            Support::UndeadLegion => {
-                self.mass_raise_dead_772(actor, from);
-                return Some(true);
+            SpellRule::RaiseDead { monster, radius } => {
+                self.mass_raise_dead_772(actor, from, monster, radius.unwrap_or(0));
+                true
             }
-            Support::PoisonStorm => {
-                // `case 56`: `ComputeDamage(cr, 56, 200, 50)` then `MassCombat(cr, cr, ...,
-                // Damage, EFFECT 9, radius 8, DAMAGE_POISON, no animation)`: every
-                // creature in the circle gets the rolled poison strength.
-                let storm = CombatRune {
-                    base: 200,
-                    variation: 50,
-                    min_multiplier: false,
-                    radius: Some(8),
-                    effect: EFFECT_POISON_STORM,
-                    animation: 0,
-                    damage_type: CombatType::PoisonPeriodic,
-                };
-                let damage = self.rune_compute_damage(actor, storm);
-                self.rune_circle_shape(actor, from, from, storm, damage);
-                return Some(true);
+            SpellRule::Damage(damage) => {
+                // `case 56` (Poison Storm): `ComputeDamage(cr, 56, 200, 50)` then
+                // `MassCombat(cr, cr, ...)`: every creature in the circle gets the roll.
+                let rolled = self.rune_compute_damage(actor, *damage);
+                self.rune_circle_shape(actor, from, from, *damage, rolled);
+                true
             }
-            _ => {}
-        }
-        let dest = prep.dest?;
-        match kind {
-            Support::Summon => {
+            SpellRule::Summon { .. } => {
                 // `CreateMonster(Race, x, y, z, 0, cr->ID, true)`, then the caster's effect.
-                let race = param.trim().trim_matches('"').trim();
+                let dest = prep.dest?;
                 let place_at = self.search_free_field(dest, 2).unwrap_or(dest);
-                let summoned = self.monster_create_summon_at(actor, true, race, true, place_at);
+                let summoned = self.monster_create_summon_at(actor, true, param, true, place_at);
                 self.broadcast_magic_effect(from, EFFECT_MAGIC_BLUE);
-                Some(summoned.is_some())
+                summoned.is_some()
             }
-            Support::Rope | Support::Levitate => {
+            SpellRule::MagicRope | SpellRule::Levitate => {
                 // `Move(0, Obj, GetMapContainer(dest), -1, false, NONE)`, then the effect on
                 // the tile left behind.
-                self.move_creature_772(actor, dest);
+                self.move_creature_772(actor, prep.dest?);
                 self.broadcast_magic_effect(from, EFFECT_TELEPORT);
-                Some(true)
+                true
             }
-            _ => None,
-        }
+            // Rune rules; `SpellRule::check_place` keeps them out of spoken spells.
+            _ => return None,
+        };
+        Some(done)
     }
 }

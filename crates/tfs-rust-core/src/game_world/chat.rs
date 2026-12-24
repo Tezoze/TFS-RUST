@@ -33,7 +33,9 @@ use crate::player::flags::{
     PLAYER_FLAG_IGNORE_SPELL_CHECK,
 };
 use crate::return_value::ReturnValue;
+use crate::spell::support_772::SupportPrep772;
 use tfs_rust_common::PlayerGuid;
+use tfs_rust_content::spell_rule::{HealFriendRule, SpellRule};
 use tfs_rust_content::spells::InstantSpellDef;
 use tfs_rust_lua::{ScriptError, ScriptResult};
 use tfs_rust_net::ChannelOpenWire;
@@ -66,6 +68,17 @@ const TALKTYPE_ANONYMOUS_BROADCAST: u8 = 13;
 const TALKTYPE_ANONYMOUS_MESSAGE: u8 = 15;
 /// 7.72 `Talk`: `EarliestYellRound = RoundNr + 30`.
 const YELL_DELAY_ROUNDS: u32 = 30;
+
+/// Mana a spoken spell costs: per level, plus a share of the caster's whole mana or a fixed cost.
+fn spoken_mana_cost(spell: &InstantSpellDef, level: i32, max_mana: i32) -> u32 {
+    let [level, max_mana] = [level, max_mana].map(|v| u32::try_from(v).unwrap_or(0));
+    let cost = if spell.mana_percent > 0 {
+        max_mana.saturating_mul(spell.mana_percent) / 100
+    } else {
+        spell.mana
+    };
+    cost.saturating_add(level.saturating_mul(spell.mana_per_level))
+}
 
 impl GameWorld {
     /// `creature:say(text[, type])` — E5. Viewport broadcast only.
@@ -132,6 +145,7 @@ impl GameWorld {
                 channel_id,
                 addressee,
                 check_spamming: true,
+                npc_partner: None,
             },
         );
         // `ToDoStart` clamps Delay < 1 to 1 (`cract.cc:1016-1018`); `TDTalk` has no
@@ -197,6 +211,12 @@ impl GameWorld {
         // C++ `player->resetIdleTime();` — `player.cpp`. Mirrors `walk/mod.rs` inline reset.
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_activity = Instant::now();
+        }
+
+        // 8.2 NPC channel: only the NPCs hear the line (`npc/channel.rs`).
+        if speak_class == tfs_rust_net::talk_modes::TALK_TO_NPC {
+            self.player_talk_to_npcs(cid, text);
+            return None;
         }
 
         // Pack talkactions run first (TFS `TalkActions::playerSaySpell`); `onSay` returning
@@ -300,9 +320,11 @@ impl GameWorld {
                 })
                 .is_some_and(|b| crate::spell::learn::persist_knows_spell(&b.spells, spell));
         }
-        if spell.vocations.is_empty() {
-            return true;
-        }
+        spell.vocations.is_empty() || self.has_vocation(cid, &spell.vocations)
+    }
+
+    /// Whether the player's vocation is one of `names`.
+    pub(crate) fn has_vocation(&self, cid: CreatureId, names: &[String]) -> bool {
         let voc_id = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.vocation_id,
             _ => return false,
@@ -312,10 +334,7 @@ impl GameWorld {
             .vocations
             .get(&(voc_id as u16))
             .map_or("", |v| v.name.as_str());
-        spell
-            .vocations
-            .iter()
-            .any(|v| v.eq_ignore_ascii_case(voc_name))
+        names.iter().any(|v| v.eq_ignore_ascii_case(voc_name))
     }
 
     /// TFS `Game::playerSaySpell` — `gameserver/src/game.cpp:3375-3398`.
@@ -335,13 +354,13 @@ impl GameWorld {
     /// - 772 `BlockLogout` — `crmain.cc:433-457` (PZ lock on aggressive cast).
     /// - 772 `SendResult` — `sending.cc:325-336` (status messages).
     /// - 1098 `InstantSpell::playerCastInstant` — `spells.cpp`.
-    fn player_say_spell(&mut self, cid: CreatureId, _speak_class: u8, text: &str) -> bool {
+    pub(crate) fn player_say_spell(
+        &mut self,
+        cid: CreatureId,
+        _speak_class: u8,
+        text: &str,
+    ) -> bool {
         // Talkactions ran in `player_say`, before the mute check.
-        // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74): native first.
-        if self.house_spell_772(cid, text) {
-            return true;
-        }
-
         // Look up the spell by matching player-typed text against registered
         // spell words. C++ `Spells::getInstantSpell` — `spells.cpp:223-251`.
         // This handles comma-separated registered words (e.g. `"ex,evo, vis, lux"`)
@@ -351,7 +370,9 @@ impl GameWorld {
             // If a talkaction matched but returned `Continue`, the text is not a
             // spell — return `false` so the caller proceeds to the `/`-prefix
             // access-player drop (line 3229 in C++).
-            return false; // Not a known spell — plain chat.
+            // 7.72 house spells (`magic.cc` CharacterRightSpell 71-74) have no file; a spell
+            // file with their words takes over.
+            return self.house_spell_772(cid, text);
         };
         let spell = spell.clone();
 
@@ -385,16 +406,7 @@ impl GameWorld {
                 ),
                 _ => return false,
             };
-        // Berserk mana is `level * 4` (`magic.cc:3560`), not the pack `manaPercent`;
-        // the post-8.0 weapon berserk costs `formulas.berserk.mana`.
-        let mana_cost = crate::combat::corpus_spells::spoken_mana_cost(
-            &self.mechanics.profile.berserk,
-            &spell.words,
-            player_level,
-            player_max_mana,
-            spell.mana,
-            spell.mana_percent,
-        );
+        let mana_cost = spoken_mana_cost(&spell, player_level, player_max_mana);
 
         if !ignore_spell_check {
             // Learn gate before vocation — TFS `isInstant() && isLearnable()` then
@@ -430,12 +442,26 @@ impl GameWorld {
             }
         }
 
+        // 8.4 Protector, Swift Foot and Sharpshooter forbid some spells while they last.
+        if self.spell_buff_blocks(cid, spell.is_aggressive) {
+            self.send_spell_fail(cid, ReturnValue::NotPossible);
+            return true;
+        }
+
         // Exhaustion — 772 `CastSpell` `magic.cc:3399-3401` (outside spellbook/vocation
         // gates; only `HasNoExhaustion` / `NO_EXHAUSTION` skips). Was wrongly nested under
         // `IgnoreSpellCheck`, and `spell.cooldown == 0` made `delay_spell_ms` a no-op.
         // TFS `:group` / `:groupCooldown` is an additive map gate (not a second 772 clock).
         let server_ms = self.clock.server_ms;
-        if !no_exhaustion {
+        let spell_groups = self.mechanics.profile.spell_groups;
+        let exhaust_group = spell_exhaust_group(spell.group, spell.is_aggressive);
+        if !no_exhaustion && spell_groups {
+            // 8.1: only the spell's own group clock blocks it.
+            if !self.spell_group_ready(cid, exhaust_group, server_ms) {
+                self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
+                return true;
+            }
+        } else if !no_exhaustion {
             let spell_ready = self
                 .creatures
                 .get(cid)
@@ -474,36 +500,63 @@ impl GameWorld {
             }
         }
 
-        // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
-        if crate::conjure::rune_spell_without_blank(self, cid, &spell.words) {
-            self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
-            return true;
-        }
-
-        // 772 `HealFriend` finds the target and checks its range before `CheckMana`, after the
-        // `ComputeDamage` roll (`magic.cc:2193-2238`, `:3576-3579`).
-        if let Some(Err(rv)) = self.heal_friend_target_772(&spell.words, cid, &param) {
-            let _ = self.heal_friend_roll_772();
+        // 8.41 attack delay, 8.5 black skull, 8.53 stacking (`pvp_rules.rs`).
+        let spell_target = if spell.need_target {
+            self.creatures.get(cid).and_then(|k| k.base().attack_target)
+        } else {
+            None
+        };
+        if let Some(rv) = self.pvp_cast_refusal(
+            cid,
+            spell.is_aggressive,
+            !spell.need_target || spell_target.is_none(),
+            spell_target,
+            &spell.name,
+        ) {
             self.send_spell_fail(cid, rv);
             return true;
         }
 
-        // 7.72 support spells throw their own checks before `CheckMana`
-        // (`spell/support_772.rs`); a refused cast spends nothing and says nothing.
-        let support = match self.support_precheck_772(&spell.words, cid, &param) {
-            Some(Err(rv)) => {
-                // A handler that rolls `ComputeDamage` first draws it before throwing.
-                if let Some(v) = crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
-                {
-                    let _ = self.parity_random(-v, v);
+        // 772 `RuneSpell`: no blank rune in either hand → `MAGICITEM`, nothing spent.
+        if crate::conjure::reagent_missing(self, cid, spell.reagent) {
+            self.send_spell_fail(cid, ReturnValue::YouNeedAMagicItemToCastSpell);
+            return true;
+        }
+
+        // 7.72 spells throw their own checks before `CheckMana`, after the `ComputeDamage` roll
+        // of those that have one (`magic.cc:3411-3600`): a refused cast spends nothing and says
+        // nothing, but still draws the roll.
+        let roll = match &spell.rule {
+            Some(SpellRule::Damage(damage)) => Some(damage.variation),
+            Some(SpellRule::HealFriend(HealFriendRule::Roll { variation, .. })) => Some(*variation),
+            _ => crate::combat::corpus_spells::roll_before_mana_check(&spell.words),
+        };
+        let refuse = |world: &mut Self, reason: ReturnValue| {
+            if let Some(variation) = roll {
+                let _ = world.parity_random(-variation, variation);
+            }
+            world.send_spell_fail(cid, reason);
+        };
+        let prep = match &spell.rule {
+            Some(rule) => match self.spoken_rule_precheck(rule, cid, &param) {
+                Ok(prep) => prep,
+                Err(rv) => {
+                    refuse(self, rv);
+                    return true;
                 }
+            },
+            None => SupportPrep772::default(),
+        };
+        let mana_cost = prep.mana.unwrap_or(mana_cost);
+
+        // 8.1 targeted instants: the caster's attack target, before any mana is spent.
+        let spell_target = match self.instant_spell_target(cid, &spell) {
+            Ok(target) => target,
+            Err(rv) => {
                 self.send_spell_fail(cid, rv);
                 return true;
             }
-            Some(Ok(prep)) => Some(prep),
-            None => None,
         };
-        let mana_cost = support.and_then(|p| p.mana).unwrap_or(mana_cost);
 
         // Mana / soul — 772 `CheckMana` (`magic.cc:731-774`) runs inside the spell's
         // handler, after the exhaustion and PZ checks and after the handler's
@@ -512,17 +565,12 @@ impl GameWorld {
             && ((!infinite_mana && player_mana < mana_cost as i32)
                 || (!infinite_soul && player_soul < spell.soul as i32))
         {
-            if let Some(variation) =
-                crate::combat::corpus_spells::roll_before_mana_check(&spell.words)
-            {
-                let _ = self.parity_random(-variation, variation);
-            }
             let fail = if !infinite_mana && player_mana < mana_cost as i32 {
                 ReturnValue::NotEnoughMana
             } else {
                 ReturnValue::NotEnoughSoul
             };
-            self.send_spell_fail(cid, fail);
+            refuse(self, fail);
             return true;
         }
 
@@ -531,9 +579,21 @@ impl GameWorld {
         self.spell_spend_mana(cid, mana_cost, spell.soul);
 
         // Exhaustion set — 772 `CheckMana` Delay + TFS groupCooldown knob.
-        let cooldown_ms = self.spell_exhaust_delay_ms(spell.cooldown);
-        self.player_apply_spell_exhaust_ms(cid, cooldown_ms);
-        if spell.group != 0
+        let cooldown_ms = if spell_groups {
+            spell_group_exhaust_ms(spell.group, spell.group_cooldown, spell.is_aggressive)
+        } else {
+            self.spell_exhaust_delay_ms(spell.cooldown)
+        };
+        if spell_groups {
+            if !no_exhaustion {
+                self.player_apply_spell_group_exhaust(cid, exhaust_group, cooldown_ms);
+                self.attack_spell_delays_swing(cid, exhaust_group, cooldown_ms);
+            }
+        } else {
+            self.player_apply_spell_exhaust_ms(cid, cooldown_ms);
+        }
+        if !spell_groups
+            && spell.group != 0
             && spell.group_cooldown > 0
             && !no_exhaustion
             && let Some(p) = self.creatures.player_mut(cid)
@@ -554,11 +614,18 @@ impl GameWorld {
         let has_param = spell.has_param || spell.has_player_name_param;
         // 7.72 `Talk` takes the speaker's coordinates before the spell runs.
         let talk_pos = self.creatures.get(cid).map(|k| k.position());
-        let native =
-            support.and_then(|prep| self.cast_support_spell_772(&spell.words, cid, &param, prep));
-        let callback_success = match native {
-            Some(ok) => ok,
-            None => crate::lua::scope::fire_on_cast_spell(
+        let native = spell
+            .rule
+            .as_ref()
+            .and_then(|rule| self.cast_spoken_rule(rule, cid, &param, prep));
+        // 7.72 `Heal`, `Shielding`, `Enlight`... take the caster, not the caster's field.
+        self.script_env.combat_only_target = spell.is_self_target.then_some(cid);
+        let callback_success = match (native, spell_target) {
+            (Some(ok), _) => ok,
+            (None, Some(target)) => {
+                crate::lua::scope::fire_on_cast_spell_at(self, &spell.words, cid, target)
+            }
+            (None, None) => crate::lua::scope::fire_on_cast_spell(
                 self,
                 &spell.words,
                 cid,
@@ -567,6 +634,7 @@ impl GameWorld {
                 &param,
             ),
         };
+        self.script_env.combat_only_target = None;
         // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
@@ -596,10 +664,105 @@ impl GameWorld {
         // Successful cast: `Talk` continues as `TALK_SAY` with the player's original text
         // (not the comma-separated `spell.words`), so spectators see exactly what was typed
         // and NPCs in range hear it (`operate.c:1518-1520`).
-        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, text, talk_pos);
-        crate::npc::deliver_npc_say_stimuli(self, cid, text);
+        // 8.6 unified spell text: only the spell's words (and its quoted parameter) show
+        // (TibiaWiki "Updates/8.6" rev 320953).
+        let said = if self.mechanics.profile.unified_spell_text {
+            unified_spell_text(&spell, &param)
+        } else {
+            text.to_string()
+        };
+        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, &said, talk_pos);
+        crate::npc::deliver_npc_say_stimuli(self, cid, &said);
 
         true // Text consumed — chat broadcast already done above.
+    }
+
+    /// The creature an instant spell with `needTarget` is cast at: the caster's attack
+    /// target, alive, on the same floor, within the spell's range and in sight. With
+    /// `needDirection` too (the 8.1 strikes) no target falls back to the facing tile
+    /// (`Ok(None)`). Spells naming a player (`exura sio`) and self spells are not
+    /// targeted here. Last-resort source for the two refusals: TFS 8.60
+    /// `InstantSpell::playerCastInstant`.
+    fn instant_spell_target(
+        &self,
+        cid: CreatureId,
+        spell: &tfs_rust_content::spells::InstantSpellDef,
+    ) -> Result<Option<CreatureId>, ReturnValue> {
+        if !spell.need_target
+            || spell.has_param
+            || spell.has_player_name_param
+            || spell.is_self_target
+        {
+            return Ok(None);
+        }
+        let target = self
+            .creatures
+            .get(cid)
+            .and_then(|k| k.base().attack_target)
+            .filter(|&t| self.creatures.get(t).is_some_and(|k| k.base().health > 0));
+        let Some(target) = target else {
+            return if spell.need_direction {
+                Ok(None)
+            } else {
+                Err(ReturnValue::YouCanOnlyUseItOnCreatures)
+            };
+        };
+        let from = self.creatures.get(cid).map(|k| k.position());
+        let to = self.creatures.get(target).map(|k| k.position());
+        let (Some(from), Some(to)) = (from, to) else {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        };
+        let dx = (i32::from(from.x) - i32::from(to.x)).abs();
+        let dy = (i32::from(from.y) - i32::from(to.y)).abs();
+        let in_range = spell.range < 0 || (dx <= spell.range && dy <= spell.range);
+        if from.z != to.z || !in_range || !self.map.is_sight_clear(from, to) {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        }
+        Ok(Some(target))
+    }
+
+    /// 8.4 (news 890): in group mode an attack spell or rune holds the next weapon swing
+    /// for its exhaust (the swing waits for the spell clock); healing and support do not.
+    pub(crate) fn attack_spell_delays_swing(&mut self, cid: CreatureId, group: u8, delay_ms: u64) {
+        if group != SPELL_GROUP_ATTACK || !self.mechanics.profile.attack_spells_delay_swing {
+            return;
+        }
+        let now = self.clock.server_ms;
+        if let Some(p) = self.creatures.player_mut(cid) {
+            p.base.delay_spell_ms(now, delay_ms);
+        }
+    }
+
+    /// 8.1 group clock check: true when `group`'s exhaustion has run out.
+    pub(crate) fn spell_group_ready(&self, cid: CreatureId, group: u8, server_ms: u64) -> bool {
+        !self.creatures.get(cid).is_some_and(|k| {
+            matches!(k, CreatureKind::Player(p) if p
+                .spell_group_cooldown_end
+                .get(&group)
+                .is_some_and(|&t| server_ms < t))
+        })
+    }
+
+    /// 8.1 group clock set: `group` is exhausted for `delay_ms` from now.
+    /// Skipped when the player has `HasNoExhaustion`.
+    pub(crate) fn player_apply_spell_group_exhaust(
+        &mut self,
+        cid: CreatureId,
+        group: u8,
+        delay_ms: u64,
+    ) {
+        if delay_ms == 0
+            || self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_NO_EXHAUSTION)
+        {
+            return;
+        }
+        let end = self.clock.server_ms.saturating_add(delay_ms);
+        if let Some(p) = self.creatures.player_mut(cid) {
+            p.spell_group_cooldown_end
+                .entry(group)
+                .and_modify(|t| *t = (*t).max(end))
+                .or_insert(end);
+        }
     }
 
     /// 772 `CheckMana` Delay when Lua omits `:cooldown()` / cooldown is 0.
@@ -838,6 +1001,15 @@ impl GameWorld {
                     recipients.push(conn);
                 }
             }
+        } else if channel_id == crate::chat::CHANNEL_PARTY
+            && self.codec.version().caps().party_channel
+        {
+            let party = self.player_party_id(cid);
+            recipients = channel_users
+                .iter()
+                .filter(|&&m| party.is_some() && self.player_party_id(m) == party)
+                .filter_map(|m| self.sessions.creature_to_conn.get(m).copied())
+                .collect();
         } else {
             recipients = channel_users
                 .iter()
@@ -1244,6 +1416,16 @@ impl GameWorld {
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
         let ctype = condition_type_from_lua(spec.ctype);
+        // `CONDITION_PARAM_OWNERGUID` names the player who harms `cid` (`poison_arrow.lua`).
+        if spec.owner_guid > 0
+            && crate::protection_level::condition_is_harmful(ctype)
+            && self
+                .player_by_guid
+                .get(&PlayerGuid::new(spec.owner_guid as u32))
+                .is_some_and(|&owner| self.protection_level_blocks(owner, cid))
+        {
+            return Ok(());
+        }
         if ctype == ConditionType::Drunk {
             // E8: beer/wine stack — ignore Lua ticks / drunkenness (`moveuse.cc:1776-1782`).
             // `SetTimer` first `DelTimer`s, so a running drunk timer sends the icons
@@ -1437,6 +1619,12 @@ impl GameWorld {
             ConditionType::Outfit => {
                 self.announce_condition_outfit(cid, /*started=*/ true);
             }
+            ConditionType::Attributes
+                if self.mechanics.profile.buff_spells
+                    || self.mechanics.profile.skill_conditions =>
+            {
+                self.spell_buff_changed(cid);
+            }
             _ => {}
         }
         if self.creatures.player(cid).is_some() {
@@ -1485,6 +1673,12 @@ impl GameWorld {
                 if let Some(kind) = self.creatures.get_mut(cid) {
                     kind.base_mut().drunkenness = 0;
                 }
+            }
+            ConditionType::Attributes
+                if self.mechanics.profile.buff_spells
+                    || self.mechanics.profile.skill_conditions =>
+            {
+                self.spell_buff_changed(cid);
             }
             _ => {}
         }
@@ -1571,7 +1765,14 @@ pub(crate) fn active_condition_from_apply_spec(
     spec: &tfs_rust_lua::ConditionApplySpec,
     profile: &crate::formulas::MechanicsProfile,
 ) -> ActiveCondition {
-    let ctype = condition_type_from_lua(spec.ctype);
+    let mut ctype = condition_type_from_lua(spec.ctype);
+    let elemental = matches!(
+        ctype,
+        ConditionType::Freezing | ConditionType::Dazzled | ConditionType::Cursed
+    );
+    if elemental && !profile.elemental_conditions {
+        ctype = ConditionType::None;
+    }
     let id = if spec.cond_id < 0 {
         0
     } else {
@@ -1584,6 +1785,36 @@ pub(crate) fn active_condition_from_apply_spec(
         None
     };
 
+    // 8.0 skill potions and other timed skill / magic-level changes (`skillConditions`).
+    if ctype == ConditionType::Attributes
+        && (profile.skill_conditions || profile.buff_spells)
+        && (spec.skills.iter().any(|&v| v != 0) || spec.magic_points != 0)
+    {
+        let buff = crate::condition::SpellBuff {
+            skills: spec.skills,
+            magic: spec.magic_points,
+            flags: if spec.buff {
+                crate::condition::BUFF_STRENGTHENED
+            } else {
+                0
+            },
+            ends_ms: u64::MAX,
+            ..Default::default()
+        };
+        let sub_id = if spec.sub_id != 0 {
+            spec.sub_id
+        } else {
+            crate::spell::buff_840::SUB_SKILL_BOOST
+        };
+        return ActiveCondition::new(
+            id,
+            sub_id,
+            ctype,
+            ConditionData::SpellBuff(Box::new(buff)),
+            Some(rounds_from_ticks.unwrap_or(1)),
+        );
+    }
+
     let (data, timer_rounds_left, skill_count, skill_max_count) = match ctype {
         ConditionType::Light => {
             // 772 `GetCreatureLight` (`info.cc:1238-1281`): skill-only light packs to
@@ -1591,14 +1822,14 @@ pub(crate) fn active_condition_from_apply_spec(
             // (TFS ConditionLight also defaults color to 0) — send 215 so the client
             // actually renders the glow instead of black light.
             //
-            // Duration ignores pack `CONDITION_PARAM_TICKS`; Cycle is the radius
-            // (`magic.cc:2336` SetTimer, pack great_light 7 → corpus 8).
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            // Cycle is the radius (`magic.cc:2336` SetTimer).
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: spec.light_level.clamp(1, 255),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             let level = timer.cycle.clamp(0, 255) as u8;
             let color = if level > 0 && spec.light_color == 0 {
                 215
@@ -1613,12 +1844,13 @@ pub(crate) fn active_condition_from_apply_spec(
             )
         }
         ConditionType::Haste | ConditionType::Paralyze => {
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             (
                 ConditionData::Speed {
                     // Raw percent so the skill timer still sees 70 vs 30. Apply sites
@@ -1687,6 +1919,28 @@ pub(crate) fn active_condition_from_apply_spec(
             };
             (data, Some(cycle.max(1)), interval, interval)
         }
+        ConditionType::Freezing | ConditionType::Dazzled | ConditionType::Cursed => {
+            // 8.1: `CONDITION_PARAM_CYCLE` hit points lost every `COUNT` / `MAX_COUNT`
+            // rounds (default 4: TibiaWiki "Freezing" rev 217330, "8 hit points every 4
+            // turns") until `TICKS` runs out (default one event).
+            let interval = if spec.max_count > 0 {
+                spec.max_count
+            } else if spec.count > 0 {
+                spec.count
+            } else {
+                4
+            };
+            let events = rounds_from_ticks.map_or(1, |r| (r / interval).max(1));
+            (
+                ConditionData::Damage {
+                    total_rank: spec.cycle.abs(),
+                    factor_percent: 0,
+                },
+                Some(events),
+                interval,
+                interval,
+            )
+        }
         ConditionType::Regeneration => (
             ConditionData::Regeneration {
                 health_gain: spec.health_gain,
@@ -1701,12 +1955,13 @@ pub(crate) fn active_condition_from_apply_spec(
             0,
         ),
         ConditionType::Invisible | ConditionType::ManaShield => {
-            let timer = crate::skill_timer::arm_from_spec(ctype, spec, &profile.skill_timers)
-                .unwrap_or_else(|| crate::skill_timer::SkillTimer {
+            let timer = crate::skill_timer::arm_from_spec(ctype, spec).unwrap_or_else(|| {
+                crate::skill_timer::SkillTimer {
                     cycle: rounds_from_ticks.unwrap_or(1),
                     count: 0,
                     max_count: 0,
-                });
+                }
+            });
             (
                 ConditionData::Generic { ticks: spec.ticks },
                 Some(timer.cycle),
@@ -1730,7 +1985,8 @@ pub(crate) fn active_condition_from_apply_spec(
         timer_rounds_left,
         skill_count,
         skill_max_count,
-        field_dot: false,
+        non_lethal: false,
+        full_player_damage: false,
     }
 }
 
@@ -1762,6 +2018,9 @@ pub(crate) fn condition_type_from_lua(ctype: i32) -> ConditionType {
         32768 => ConditionType::ChannelMutedTicks, // 1 << 15
         65536 => ConditionType::YellTicks,         // 1 << 16
         131072 => ConditionType::Attributes,       // 1 << 17
+        1_048_576 => ConditionType::Freezing,      // 1 << 20 (8.1)
+        2_097_152 => ConditionType::Dazzled,       // 1 << 21 (8.1)
+        4_194_304 => ConditionType::Cursed,        // 1 << 22 (8.1)
         other => {
             tracing::warn!(
                 ctype = other,
@@ -1780,6 +2039,54 @@ fn ascii_uppercase(s: &str) -> String {
     s.bytes().map(|b| b.to_ascii_uppercase() as char).collect()
 }
 
+/// The 8.6 spoken form of a cast: the spell's words without the syllable commas, then
+/// `"param"` for a spell that takes one (TFS 8.60 `Spells::playerSaySpell`).
+pub(crate) fn unified_spell_text(
+    spell: &tfs_rust_content::spells::InstantSpellDef,
+    param: &str,
+) -> String {
+    let mut words: String = spell.words.chars().filter(|&c| c != ',').collect();
+    let param = param.trim().trim_matches('"');
+    if (spell.has_param || spell.has_player_name_param) && !param.is_empty() {
+        words.push_str(" \"");
+        words.push_str(param);
+        words.push('"');
+    }
+    words
+}
+
+/// 8.1 attack group: offensive spells and runes (2 s).
+pub(crate) const SPELL_GROUP_ATTACK: u8 = 1;
+/// 8.1 healing group: healing and support spells and runes (1 s).
+pub(crate) const SPELL_GROUP_HEALING: u8 = 2;
+
+/// The 8.1 exhaust group of a spell or rune: its own `:group`, else attack when it is
+/// aggressive and healing otherwise (TibiaWiki "Exhaust" rev 200405, 2008-11-30).
+pub(crate) fn spell_exhaust_group(group: u8, aggressive: bool) -> u8 {
+    match group {
+        0 if aggressive => SPELL_GROUP_ATTACK,
+        0 => SPELL_GROUP_HEALING,
+        g => g,
+    }
+}
+
+/// How long a cast exhausts its 8.1 group: the spell's `:groupCooldown` when it names
+/// a group, else 2000 ms for attack and 1000 ms for the rest.
+pub(crate) fn spell_group_exhaust_ms(group: u8, group_cooldown: u32, aggressive: bool) -> u64 {
+    if group != 0 && group_cooldown > 0 {
+        return u64::from(group_cooldown);
+    }
+    if spell_exhaust_group(group, aggressive) == SPELL_GROUP_ATTACK {
+        2000
+    } else {
+        1000
+    }
+}
+
 #[cfg(test)]
 #[path = "game_world_chat_apply_spec_tests.rs"]
 mod apply_spec_tests;
+
+#[cfg(test)]
+#[path = "spell_groups_860_tests.rs"]
+mod spell_groups_860_tests;

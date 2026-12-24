@@ -1,0 +1,16 @@
+# A hit on an invisible monster ends its invisibility. The original announces the outfit twice:
+# still empty when the timer goes (crskill.cc TSkillIllusion::SetTimer) and then its own
+# (crmain.cc TCreature::Damage).
+name stalker_hit_shows_up
+seed 71004
+beats 100
+arena 7
+player p1 2 0
+vocation p1 druid
+skill p1 magic 32
+equip p1 right 3188 5
+player p2 -2 0
+vocation p2 druid
+monster m2 stalker 6 -1
+wire
+at 84 p1 useon 3188 right m2

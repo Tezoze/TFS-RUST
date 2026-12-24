@@ -1,0 +1,18 @@
+# 8.0 keeps the 7.72 centipede (no data/versions/800/monster): it gives 30 experience, where
+# 8.60 gives 34 (TibiaWiki "Centipede" as of 8.60, docs/860/MONSTERS_860.md). A level-50 knight
+# kills it alone.
+name sim_800_monsters_exp
+version 800
+seed 11
+beats 200
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 50
+skill p1 sword 90
+equip p1 right 3264
+monster m1 centipede 1 0
+at 2 p1 attack m1
+expect 0 m1 maxhp = 70
+expect 200 m1 dead
+expect 2..200 p1 exp delta = 30

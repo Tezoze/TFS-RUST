@@ -1,0 +1,27 @@
+# 8.41 blessing price by level (TibiaWiki "Blessings" rev 317823: 2,000 gold to level 30,
+# 200 x (level - 20) from 31 to 119, 20,000 from 120; Pydar's page rev 318157) at Pydar
+# (data/versions/860/npc/scripts/pydar.lua, tools/npc-blessings-860). A level-31 player
+# pays 2,200 (200 x (level - 20) = 2,200) and the blessing's quest value 102 is set. His
+# part needs the earth temple geomancer's first (quest value 199), which it then clears.
+name sim_860_blessing_pydar
+version 860
+seed 17
+beats 500
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 31
+equip p1 bag 2854
+equip p1 left 3035 22
+quest p1 199 1
+npc n1 pydar 1 0
+at 2 p1 say hi
+at 100 p1 npcsay spark
+at 200 p1 npcsay yes
+expect 100..199 p1 hears from:n1 2200 gold
+expect 199 p1 storage 102 = -1
+expect 300 p1 storage 102 = 1
+expect 300 p1 carries 3035 = 0
+expect 100..199 p1 hears from:n1 Do you wish to receive my part of blessing of the phoenix for
+expect 200..450 p1 hears from:n1 So receive the mark of the flame and be blessed by the phoenix, pilgrim.
+expect 300 p1 storage 199 = 0

@@ -7,6 +7,7 @@
 //! and the red effect on the target.
 
 use tfs_rust_common::enums::ConditionType;
+use tfs_rust_content::spell_rule::HasteRule;
 
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::speed_mdact;
@@ -16,42 +17,48 @@ use crate::ids::CreatureId;
 const EFFECT_MAGIC_RED: u8 = 14;
 const EFFECT_MAGIC_GREEN: u8 = 15;
 
-/// `(Percent, Duration)` of a self-cast go-strength spell, by its words.
-fn go_strength_spell(words: &str) -> Option<(i32, i32)> {
-    let key: String = words
-        .chars()
-        .filter(|c| !matches!(c, ',' | ' '))
-        .collect::<String>()
-        .to_ascii_lowercase();
-    match key.as_str() {
-        // Spell 6 "Haste": `MagicGoStrength(Actor, Actor, ManaPoints, SoulPoints, 30, 3)`.
-        "utanihur" => Some((30, 3)),
-        // Spell 39 "Strong Haste": `MagicGoStrength(..., 70, 2)`.
-        "utanigranhur" => Some((70, 2)),
-        _ => None,
-    }
-}
-
 impl GameWorld {
-    /// `Some(true)` when `words` is a 7.72 haste spell and it was cast natively.
-    pub(crate) fn cast_go_strength_spell_772(
+    /// `MagicGoStrength(Actor, Actor, ManaPoints, SoulPoints, Percent, Duration)`.
+    pub(crate) fn cast_haste_772(&mut self, cid: CreatureId, haste: &HasteRule) -> bool {
+        let Some(go_act) = self.creatures.get(cid).map(|k| k.base().base_speed) else {
+            return false;
+        };
+        // 8.60 haste: `BaseSpeed * 1.3 - 24` and `BaseSpeed * 1.7 - 56` (TibiaWiki
+        // "Formulae" rev 322095, 2010-08-22). The wiki's BaseSpeed is the speed the client
+        // shows, `2 * GoStrength + 80` (`sending.cc:265`), so the offsets are taken off in
+        // those units and the change is halved back into GoStrength.
+        let of_version = self.mechanics.profile.haste_speed_offsets;
+        let offset = haste.offset.or_else(|| {
+            of_version.map(|(normal, strong)| if haste.speed < 60 { normal } else { strong })
+        });
+        let delta = match offset {
+            None | Some(0) => speed_mdact(go_act, haste.speed),
+            Some(offset) => ((2 * go_act + 80) * haste.speed / 100 - offset) / 2,
+        };
+        let timer = crate::skill_timer::speed_timer(haste.seconds);
+        self.apply_go_strength(cid, delta.max(0), timer.cycle, timer.count);
+        true
+    }
+
+    /// `SetTimer(SKILL_GO_STRENGTH, Duration, ticks, ticks)` with a flat speed change, the
+    /// icons, the speed and the green and red effects of a self-cast haste.
+    pub(crate) fn apply_go_strength(
         &mut self,
-        words: &str,
         cid: CreatureId,
-    ) -> Option<bool> {
-        let (percent, duration) = go_strength_spell(words)?;
-        let go_act = self.creatures.get(cid)?.base().base_speed;
+        flat_delta: i32,
+        duration: i32,
+        ticks: i32,
+    ) {
         let cond = ActiveCondition {
             id: 0,
             sub_id: 0,
             ctype: ConditionType::Haste,
-            data: ConditionData::Speed {
-                flat_delta: speed_mdact(go_act, percent),
-            },
+            data: ConditionData::Speed { flat_delta },
             timer_rounds_left: Some(duration),
-            skill_count: 10,
-            skill_max_count: 10,
-            field_dot: false,
+            skill_count: ticks,
+            skill_max_count: ticks,
+            non_lethal: false,
+            full_player_damage: false,
         };
         // One go-strength timer: a new one replaces haste or paralysis.
         if let Some(kind) = self.creatures.get_mut(cid) {
@@ -71,19 +78,5 @@ impl GameWorld {
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_GREEN);
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_RED);
         }
-        Some(true)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::go_strength_spell;
-
-    #[test]
-    fn haste_words_map_to_7_72_arms() {
-        assert_eq!(go_strength_spell("ut,ani, hur"), Some((30, 3)));
-        assert_eq!(go_strength_spell("utani hur"), Some((30, 3)));
-        assert_eq!(go_strength_spell("Utani Gran Hur"), Some((70, 2)));
-        assert_eq!(go_strength_spell("utevo lux"), None);
     }
 }

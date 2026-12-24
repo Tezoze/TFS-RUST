@@ -32,10 +32,14 @@ fn creature_effective_speed_for_step(base: &crate::creature::CreatureBase) -> i3
     };
     let mut s = go + base.var_speed;
     for c in &base.active_conditions {
-        if let ConditionData::Speed { flat_delta } = c.data
-            && c.skill_effect_active()
-        {
-            s += flat_delta;
+        if !c.skill_effect_active() {
+            continue;
+        }
+        match &c.data {
+            ConditionData::Speed { flat_delta } => s += flat_delta,
+            // 8.4 Sharpshooter slows the paladin.
+            ConditionData::SpellBuff(b) => s += b.speed,
+            _ => {}
         }
     }
     s
@@ -112,15 +116,21 @@ fn tfs_retail_log_speed(go: i32) -> i32 {
     (raw + 0.5).floor() as i32
 }
 
+/// GoStrength where the balanced curve leaves the classic line: level 251, speed 720.
+const BALANCED_ANCHOR_GO: i32 = 320;
+/// How fast the curve flattens above the anchor. The gain per GoStrength point starts at 1,
+/// so the curve leaves the classic line without a kink, and is 1/2 this far above the anchor.
+const BALANCED_SOFTNESS: f64 = 120.0;
+
+/// GoStrength the balanced speed model walks at. Classic up to the anchor, paralyze included;
+/// above it the excess grows as `softness * ln(1 + excess / softness)`.
 fn balanced_softened_go(go: i32) -> i32 {
-    let anchor = 320;
-    if go <= anchor {
-        return go.max(1);
+    if go <= BALANCED_ANCHOR_GO {
+        return go;
     }
-    let scale = 100.0;
-    let divisor = 120.0;
-    let x = f64::from(go - anchor);
-    (f64::from(anchor) + scale * (1.0 + x / divisor).ln()).floor() as i32
+    let excess = f64::from(go - BALANCED_ANCHOR_GO);
+    let softened = BALANCED_SOFTNESS * (1.0 + excess / BALANCED_SOFTNESS).ln();
+    BALANCED_ANCHOR_GO + softened.floor() as i32
 }
 
 fn linear_go_speed_from_profile(go: i32, mech: &crate::formulas::Mechanics) -> i32 {
@@ -493,5 +503,68 @@ pub(crate) fn get_event_step_ticks(
         1
     } else {
         step_duration
+    }
+}
+
+#[cfg(test)]
+mod balanced_speed_tests {
+    use super::{BALANCED_ANCHOR_GO, balanced_softened_go};
+    use crate::formulas::linear_go_effective_speed;
+
+    fn balanced_speed(go: i32) -> i32 {
+        linear_go_effective_speed(balanced_softened_go(go))
+    }
+
+    #[test]
+    fn classic_up_to_the_anchor() {
+        for go in -200..=BALANCED_ANCHOR_GO {
+            assert_eq!(balanced_speed(go), linear_go_effective_speed(go), "go {go}");
+        }
+        assert_eq!(balanced_speed(BALANCED_ANCHOR_GO), 720);
+    }
+
+    /// 7.72 paralyze drives GoStrength below zero (`magic.cc:2282`: -20 is speed 40).
+    #[test]
+    fn paralyze_keeps_its_classic_speed() {
+        assert_eq!(balanced_speed(-20), 40);
+        assert_eq!(balanced_speed(0), 80);
+        assert_eq!(balanced_speed(-40), 1);
+    }
+
+    #[test]
+    fn leaves_the_classic_line_without_a_kink() {
+        // Just above the anchor a GoStrength point is still worth about one point.
+        assert_eq!(
+            balanced_softened_go(BALANCED_ANCHOR_GO + 1),
+            BALANCED_ANCHOR_GO
+        );
+        assert_eq!(
+            balanced_softened_go(BALANCED_ANCHOR_GO + 10),
+            BALANCED_ANCHOR_GO + 9
+        );
+        assert_eq!(
+            balanced_softened_go(BALANCED_ANCHOR_GO + 20),
+            BALANCED_ANCHOR_GO + 18
+        );
+    }
+
+    #[test]
+    fn never_decreases_and_never_beats_classic() {
+        let mut last = balanced_softened_go(BALANCED_ANCHOR_GO);
+        for go in BALANCED_ANCHOR_GO + 1..=5000 {
+            let now = balanced_softened_go(go);
+            assert!(now >= last && now <= go, "go {go}: {last} -> {now}");
+            last = now;
+        }
+    }
+
+    /// The speeds that change a step on 150 ground (50 ms beat): 750, 1000 and 1500.
+    #[test]
+    fn step_tiers_by_level() {
+        let at_level = |level: i32| balanced_speed(69 + level);
+        assert_eq!(at_level(300), 802);
+        assert!(at_level(266) < 750 && at_level(267) >= 750);
+        assert!(at_level(516) < 1000 && at_level(517) >= 1000);
+        assert!(at_level(3225) < 1500 && at_level(3226) >= 1500);
     }
 }

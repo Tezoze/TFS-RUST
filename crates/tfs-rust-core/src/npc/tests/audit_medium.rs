@@ -244,6 +244,7 @@ fn refused_aggressive_cast_does_not_block_logout() {
 /// `CheckMana`: "Sorry, not possible." (`sending.c:334`), no mana spent, words unsaid.
 #[test]
 fn refused_rope_and_levitate_say_sorry_not_possible() {
+    use tfs_rust_content::spell_rule::SpellRule;
     let (mut world, _npc, _hero) = guide_world(vec![]);
     let watcher = add_watcher(&mut world);
     let conn = tfs_rust_common::ConnId(3);
@@ -254,13 +255,17 @@ fn refused_rope_and_levitate_say_sorry_not_possible() {
         conn,
         crate::test_world::support::test_player("Caster", pos),
     );
-    for (words, mana, param) in [("exani tera", 20, false), ("exani hur", 50, true)] {
+    for (words, mana, param, rule) in [
+        ("exani tera", 20, false, SpellRule::MagicRope),
+        ("exani hur", 50, true, SpellRule::Levitate),
+    ] {
         let def = tfs_rust_content::spells::InstantSpellDef {
             name: words.into(),
             words: words.into(),
             level: 1,
             mana,
             has_param: param,
+            rule: Some(rule),
             vocations: vec![],
             ..Default::default()
         };

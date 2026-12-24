@@ -1,0 +1,13 @@
+# Attacking a creature that is gone: `SetAttackDest` clears the target and `CAttack` still queues an
+# attack (receiving.c, crcombat.c).
+name attack_gone_creature
+seed 5
+beats 180
+arena 7
+player p1 0 -2
+vocation p1 druid
+player p2 3 3
+vocation p2 paladin
+at 57 p1 logout
+at 140 p2 attack p1
+wire

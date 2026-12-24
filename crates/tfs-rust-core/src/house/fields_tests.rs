@@ -145,7 +145,7 @@ fn hooked_wall_item_survives_save_and_reload_once() {
 
     let mut world2 = hooked_house_world();
     put_picture(&mut world2, SOUTH_HOOK);
-    world2.load_house_tile_store(&rows);
+    assert!(world2.load_house_tile_store(&rows).is_empty());
     assert_eq!(pictures_on(&world2, SOUTH_HOOK), 1);
 
     // The picture taken off before the save stays gone after the reload.
@@ -153,7 +153,7 @@ fn hooked_wall_item_survives_save_and_reload_once() {
     let rows = crate::house::encode_house_tile_store(&world3);
     let mut world4 = hooked_house_world();
     put_picture(&mut world4, SOUTH_HOOK);
-    world4.load_house_tile_store(&rows);
+    assert!(world4.load_house_tile_store(&rows).is_empty());
     assert_eq!(pictures_on(&world4, SOUTH_HOOK), 0);
 }
 

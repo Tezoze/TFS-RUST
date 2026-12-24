@@ -1,0 +1,27 @@
+# 8.4 (attack_spells_delay_swing from 840): attack spells and runes still hold the next
+# weapon swing for their 2 s exhaust, healing and support spells do not (tibia.com news
+# 890; "Exhaust" rev 200405 for the 2 s; docs/860/SPELLS_POTIONS_860.md). A knight swings
+# a sword at a yeti every 2 s (40 beats: 40, 80, 120; the sword try marks each swing after
+# the first). Berserk at beat 50 pushes the swing due at 80 to 90.
+name sim_860_attack_spell_delays_swing
+version 860
+seed 14
+beats 100
+arena 3
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 40
+hp p1 4000 4000
+mana p1 500 500
+skill p1 sword 40
+learn p1 exori
+learn p1 exura
+equip p1 right 3264
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 50 p1 say exori
+expect 50 p1 mana delta = -115
+expect 50 m1 hp delta < 0
+expect 51..89 p1 swordtries delta = 0
+expect 90 p1 swordtries delta = 1

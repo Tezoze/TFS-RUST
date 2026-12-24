@@ -1241,6 +1241,8 @@ fn test_772_idle_hold_no_dance_poll() {
 
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
+        // A real rat: `Skills[SKILL_FIST] > 0` puts it in ATTACKING (`crnonpl.c:1835`).
+        m.melee_skill = 15;
         m.base.follow_target = Some(player);
         m.base.attack_target = Some(player);
         m.base.has_follow_path = false;
@@ -1977,6 +1979,8 @@ fn test_772_attack_from_idle_queue() {
 
     if let Some(m) = world.creatures.monster_mut(monster) {
         m.is_idle = false;
+        // A real rat: `Skills[SKILL_FIST] > 0` puts it in ATTACKING (`crnonpl.c:1835`).
+        m.melee_skill = 15;
         m.is_hostile = true;
         m.opponent_ids.push(player);
         m.base.follow_target = Some(player);
@@ -4687,8 +4691,9 @@ fn test_phase9_772_loses_target_entering_house() {
         "AI#25: monster must lose target on a house tile (IsHouse)"
     );
     assert_eq!(
-        base.attack_target, None,
-        "AI#25: monster must lose attack target on a house tile"
+        base.attack_target,
+        Some(target),
+        "only `Target` is cleared; `Combat.AttackDest` stays"
     );
 }
 
@@ -4735,8 +4740,9 @@ fn test_phase9_772_loses_invisible_target_without_see_invisible() {
         "AI#25: monster without SeeInvisible must lose invisible target"
     );
     assert_eq!(
-        base.attack_target, None,
-        "AI#25: monster without SeeInvisible must lose invisible attack target"
+        base.attack_target,
+        Some(target),
+        "only `Target` is cleared; `Combat.AttackDest` stays"
     );
 }
 
@@ -8609,7 +8615,7 @@ fn on_think_registration_does_not_skip_native_idle() {
     let mut world = beat_driven_test_world();
     let (monster, _player) = e1_melee_target_setup(&mut world, 15);
     if let Some(m) = world.creatures.monster_mut(monster) {
-        m.registered_events.insert("onThink".to_string());
+        m.registered_creature_events.insert("onThink".to_string());
     }
     world.monster_idle_stimulus(monster);
     assert!(

@@ -127,7 +127,8 @@ pub struct NpcCallbackId(pub u32);
 
 /// The conversation registers a custom action sees and may change: the same values the
 /// native rules read as `topic`, `price`, `amount`, `type`, `data`, `%1`/`%2` and the
-/// session string. Changes to the five registers carry over to the rest of the rule.
+/// session string. Changes to the five registers and the session string carry over to the
+/// rest of the rule and the next message. `message` is what the player said (read only).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NpcCustomVars {
     pub topic: i32,
@@ -138,6 +139,8 @@ pub struct NpcCustomVars {
     /// `%1` and `%2`: the numbers captured from the player's message.
     pub numbers: [i32; 2],
     pub text: String,
+    /// The player's message the rule answers (`vars.message`).
+    pub message: String,
 }
 
 /// One ordered predicate in a rule's `when` list.

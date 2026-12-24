@@ -1,0 +1,43 @@
+# 8.4 Train Party (utito mas sio, TibiaWiki rev 277942; buff_spells from 840): knights, level
+# 32, fist, club, sword, axe and distance +3 for 2 minutes on every party member (caster
+# included) on the 37 squares around the caster, same floor. Mana ceil(X * 0.9^(X-1) * base)
+# for X members (base 60 is TFS's: the page says "varies"; docs/860/SPELLS_POTIONS_860.md):
+# 108 for the caster and p2. p3 is in the party but 4 squares away, so not counted or
+# buffed. Without another member in range the cast is refused ("No party members in
+# range.") and costs nothing.
+name sim_860_train_party
+version 860
+seed 39
+beats 60
+arena 5
+player p1 0 0
+premium p1
+vocation p1 knight
+level p1 40
+mana p1 1000 1000
+skill p1 sword 50
+learn p1 utito mas sio
+player p2 1 0
+premium p2
+vocation p2 paladin
+level p2 40
+skill p2 distance 50
+player p3 4 0
+premium p3
+vocation p3 knight
+level p3 40
+skill p3 sword 50
+at 1 p1 say utito mas sio
+at 2 p1 party invite p2
+at 4 p2 party join p1
+at 6 p1 party invite p3
+at 8 p3 party join p1
+at 30 p1 say utito mas sio
+expect 1 p1 mana delta = 0
+expect 1 p1 hears No party members in range
+expect 30 p1 mana delta = -108
+expect 30 p1 shownsword = 53
+expect 30 p1 sword = 50
+expect 30 p2 showndistance = 53
+expect 30 p3 shownsword = 50
+expect 30 p2 got 0xa2

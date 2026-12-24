@@ -4,7 +4,7 @@ combat:setParameter(COMBAT_PARAM_AGGRESSIVE, false)
 
 local condition = Condition(CONDITION_LIGHT)
 condition:setParameter(CONDITION_PARAM_LIGHT_LEVEL, 9)
-condition:setParameter(CONDITION_PARAM_TICKS, (60 * 33 + 10) * 1000)
+condition:setParameter(CONDITION_PARAM_TICKS, 2000 * 1000)
 combat:addCondition(condition)
 
 local spell = Spell(SPELL_INSTANT)

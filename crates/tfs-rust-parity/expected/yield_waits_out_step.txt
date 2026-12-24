@@ -1,0 +1,5 @@
+scenario yield_waits_out_step
+heap: match (10 lines)
+rng: match (0 lines)
+state: match (4 lines)
+wire: match (9 lines)

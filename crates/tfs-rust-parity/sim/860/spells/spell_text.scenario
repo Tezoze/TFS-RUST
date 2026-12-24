@@ -1,0 +1,20 @@
+# 8.6 unified spell text (unified_spell_text from 860; TibiaWiki "Updates/8.6" rev 320953):
+# a cast shows only the spell's words, plus "param" for a spell that takes one. Light
+# Healing cast with trailing text: p2 hears "exura" and not the rest. On 8.0 the typed
+# text shows (sim/800/spells/spell_text).
+name sim_860_spell_text
+version 860
+seed 15
+beats 4
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+hp p1 60 185
+mana p1 300 400
+learn p1 exura
+player p2 1 0
+at 2 p1 say exura "im the best druid
+expect 2 p1 mana delta = -20
+expect 2 p2 hears from:p1 exura
+expect 2 not p2 hears from:p1 best druid

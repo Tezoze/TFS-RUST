@@ -99,6 +99,14 @@ impl ItemDatabase {
         let Some(it) = self.items.get_mut(&ItemTypeId(rune.rune_id)) else {
             return;
         };
+        if it.before_rune.is_none() {
+            it.before_rune = Some(Box::new(crate::otb::BeforeRune {
+                name: it.name.clone(),
+                rune_level: it.rune_level,
+                rune_mag_level: it.rune_mag_level,
+                charges: it.charges,
+            }));
+        }
         // C++ always assigns `iType.name = rune->getName()`; skip empty so XML
         // `"spell rune"` survives datapacks that only name the instant conjure spell.
         if !rune.name.is_empty() {
@@ -109,8 +117,17 @@ impl ItemDatabase {
         it.charges = rune.charges;
     }
 
-    /// Apply [`apply_rune_spell_registration`] for every registered rune.
+    /// Apply [`apply_rune_spell_registration`] for every registered rune. Items that an
+    /// earlier call changed get their own data back first.
     pub fn apply_rune_spell_defs(&mut self, registry: &crate::spells::SpellRegistry) {
+        for it in self.items.values_mut() {
+            if let Some(before) = it.before_rune.take() {
+                it.name = before.name;
+                it.rune_level = before.rune_level;
+                it.rune_mag_level = before.rune_mag_level;
+                it.charges = before.charges;
+            }
+        }
         for rune in registry.runes_by_id.values() {
             self.apply_rune_spell_registration(rune);
         }
@@ -753,10 +770,12 @@ fn parse_partner_direction(value: &str) -> u8 {
 /// C++ `ITEM_PARSE_MALETRANSFORMTO` / `FEMALETRANSFORMTO` other-type `transformToFree` link
 /// (`src/items.cpp`). Runs after the full XML merge so destination types exist.
 pub(crate) fn link_bed_transforms(items: &mut HashMap<u16, ItemType>) {
-    let links: Vec<(u16, u16, u16)> = items
+    let mut links: Vec<(u16, u16, u16)> = items
         .iter()
         .map(|(&id, it)| (id, it.transform_to_on_use[0], it.transform_to_on_use[1]))
         .collect();
+    // Beds that share a sleeper: the lowest id wins on every boot, as in TFS file order.
+    links.sort_unstable();
     for (id, female, male) in links {
         for dest in [female, male] {
             if dest == 0 {
@@ -811,6 +830,20 @@ fn parse_shoot_type(value: &str) -> Option<u8> {
         // 8.0 `tools.cpp` spells this one `whirldwindclub`.
         "whirlwindclub" | "whirldwindclub" => ShootEffect::WhirlwindClub as u8,
         "etherealspear" => ShootEffect::EtherealSpear as u8,
+        "ice" => ShootEffect::Ice as u8,
+        "earth" => ShootEffect::Earth as u8,
+        "holy" => ShootEffect::Holy as u8,
+        "suddendeath" => ShootEffect::SuddenDeath as u8,
+        "flasharrow" => ShootEffect::FlashArrow as u8,
+        "flammingarrow" => ShootEffect::FlammingArrow as u8,
+        "shiverarrow" => ShootEffect::ShiverArrow as u8,
+        "energyball" => ShootEffect::EnergyBall as u8,
+        "smallice" => ShootEffect::SmallIce as u8,
+        "smallholy" => ShootEffect::SmallHoly as u8,
+        "smallearth" => ShootEffect::SmallEarth as u8,
+        "eartharrow" => ShootEffect::EarthArrow as u8,
+        "explosion" => ShootEffect::Explosion as u8,
+        "cake" => ShootEffect::Cake as u8,
         _ => return None,
     })
 }

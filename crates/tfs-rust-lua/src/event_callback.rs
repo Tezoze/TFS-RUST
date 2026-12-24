@@ -1,51 +1,17 @@
 //! EventCallback bus — Rust-side registry synced from `EventCallbackData`.
 //!
-//! Pack: `data/scripts/lib/event_callbacks.lua`. Call sites live in focused
-//! modules (`monster_spawn`, `player_move_item`, `player_report_bug`).
+//! Pack: `data/scripts/lib/event_callbacks.lua`. The kinds the server calls are
+//! [`CallbackKind`]; `script_events` and `monster_spawn` call them.
 
 use mlua::{Function, Lua, MultiValue, Table, Value};
 use rustc_hash::FxHashSet;
 use std::collections::HashMap;
+use tfs_rust_common::script_event::CallbackKind;
 
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime};
 
-/// `EVENT_CALLBACK_ONAREACOMBAT` in `event_callbacks.lua`.
-const EVENT_CALLBACK_ONAREACOMBAT: i32 = 2;
-/// `EVENT_CALLBACK_ONTARGETCOMBAT`.
-const EVENT_CALLBACK_ONTARGETCOMBAT: i32 = 3;
-/// `EVENT_CALLBACK_ONMOVEITEM`.
-pub const EVENT_CALLBACK_ONMOVEITEM: i32 = 16;
-/// `EVENT_CALLBACK_ONITEMMOVED`.
-pub const EVENT_CALLBACK_ONITEMMOVED: i32 = 17;
-/// `EVENT_CALLBACK_ONREPORTBUG`.
-pub const EVENT_CALLBACK_ONREPORTBUG: i32 = 19;
-/// `EVENT_CALLBACK_ONSPAWN`.
-pub const EVENT_CALLBACK_ONSPAWN: i32 = 25;
-/// `EVENT_CALLBACK_LAST`.
+/// `EVENT_CALLBACK_LAST` in `event_callbacks.lua`.
 pub const EVENT_CALLBACK_LAST: i32 = 25;
-
-const RETURNVALUE_NOERROR: i32 = 0;
-
-/// Callback types that have a Rust dispatch site after Phase 5.
-const DISPATCHED_EVENT_CALLBACKS: &[i32] = &[
-    EVENT_CALLBACK_ONMOVEITEM,
-    EVENT_CALLBACK_ONITEMMOVED,
-    EVENT_CALLBACK_ONREPORTBUG,
-    EVENT_CALLBACK_ONSPAWN,
-];
-
-/// `auxargs` from `event_callbacks.lua` — arg slot ← ret slot (1-based Lua indices).
-fn auxargs_for_type(callback_type: i32) -> &'static [(u8, u8)] {
-    match callback_type {
-        9 => &[(5, 1)],
-        10 => &[(4, 1)],
-        11 => &[(5, 1)],
-        21 => &[(3, 1)],
-        22 => &[(2, 1)],
-        23 => &[(3, 1)],
-        _ => &[],
-    }
-}
 
 /// Rust-side mirror of `EventCallbackData` — `(priority, RegistryKey)` per type.
 #[derive(Default)]
@@ -142,7 +108,9 @@ impl LuaRuntime {
     /// Registered callback types that have no Rust call site (boot warn / tests).
     pub fn undispatched_event_callbacks(&self) -> Vec<i32> {
         (1..=EVENT_CALLBACK_LAST)
-            .filter(|&ty| self.has_event_callback(ty) && !DISPATCHED_EVENT_CALLBACKS.contains(&ty))
+            .filter(|&ty| {
+                self.has_event_callback(ty) && !CallbackKind::ALL.iter().any(|k| k.id() == ty)
+            })
             .collect()
     }
 
@@ -151,22 +119,23 @@ impl LuaRuntime {
         for ty in self.undispatched_event_callbacks() {
             tracing::warn!(
                 callback_type = ty,
-                "EventCallback registered with no Rust call site"
+                "this EventCallback never runs: the server does not have the event"
             );
         }
     }
 
-    /// Invoke registered callbacks with the same chain-stop rules as `EventCallback` `__call`.
+    /// Invoke the registered callbacks in order, until one refuses.
     ///
     /// Returns `None` when nothing is registered; otherwise the last callback's return pack.
     pub(crate) fn dispatch_event_callbacks<F>(
         &self,
-        callback_type: i32,
+        kind: CallbackKind,
         build_args: F,
     ) -> Result<Option<MultiValue>, LuaError>
     where
         F: FnOnce(&Lua) -> Result<MultiValue, LuaError>,
     {
+        let callback_type = kind.id();
         let events = self.event_callbacks.borrow().callback_count(callback_type);
         if events == 0 {
             return Ok(None);
@@ -185,71 +154,52 @@ impl LuaRuntime {
                 self.lua.registry_value(cb.registry_key())?
             };
             // Same per-call instruction budget and nesting limit as every other script entry.
-            last_ret = crate::instruction_budget::with_lua_instruction_budget(&self.lua, || {
+            let ret = crate::instruction_budget::with_lua_instruction_budget(&self.lua, || {
                 func.call(args.clone())
-            })?;
+            });
+            // A script that fails has no say; those before and after it do.
+            last_ret = ret.unwrap_or_else(|error| {
+                tracing::error!(?kind, %error, "EventCallback failed");
+                MultiValue::new()
+            });
 
-            let is_last = idx + 1 == events;
-            if is_last || chain_should_stop(callback_type, first_return_value(&last_ret)) {
-                return Ok(Some(last_ret));
+            let first = last_ret.front().cloned();
+            let refused = refuses(kind, first.as_ref());
+            // The amount or text a callback decided on, for the next one and as the answer.
+            if let Some(slot) = kind.chained_arg()
+                && !refused
+                && let Some(value) = args.get_mut(slot)
+            {
+                if let Some(Value::Integer(_) | Value::Number(_) | Value::String(_)) = first {
+                    *value = first.unwrap_or(Value::Nil);
+                } else {
+                    last_ret = MultiValue::from_iter([value.clone()]);
+                }
             }
-
-            apply_auxargs(callback_type, &mut args, &last_ret);
+            if refused {
+                break;
+            }
         }
         Ok(Some(last_ret))
     }
 }
 
-fn first_return_value(ret: &MultiValue) -> Option<Value> {
-    ret.iter().next().cloned()
-}
-
-fn chain_should_stop(callback_type: i32, first: Option<Value>) -> bool {
-    let Some(v) = first else {
-        return false;
-    };
-    if matches!(v, Value::Boolean(false)) {
-        return true;
+/// An answer that ends the round: `false`, except from an event that asks for an amount, or a
+/// reason not to move an item.
+fn refuses(kind: CallbackKind, answer: Option<&Value>) -> bool {
+    let amount = matches!(
+        kind,
+        CallbackKind::GainExperience
+            | CallbackKind::LoseExperience
+            | CallbackKind::GainSkillTries
+            | CallbackKind::ShareExperience
+    );
+    match answer {
+        Some(Value::Boolean(false)) => !amount,
+        Some(Value::Integer(n)) => kind == CallbackKind::MoveItem && *n != 0,
+        Some(Value::Number(n)) => kind == CallbackKind::MoveItem && *n != 0.0,
+        _ => false,
     }
-    if callback_type == EVENT_CALLBACK_ONAREACOMBAT
-        || callback_type == EVENT_CALLBACK_ONTARGETCOMBAT
-    {
-        return value_to_i32(v) != RETURNVALUE_NOERROR;
-    }
-    false
-}
-
-fn value_to_i32(v: Value) -> i32 {
-    match v {
-        Value::Integer(n) => i32::try_from(n).unwrap_or(0),
-        Value::Number(n) => n as i32,
-        Value::Boolean(true) => 1,
-        Value::Boolean(false) => 0,
-        _ => 0,
-    }
-}
-
-fn apply_auxargs(callback_type: i32, args: &mut MultiValue, ret: &MultiValue) {
-    let mapping = auxargs_for_type(callback_type);
-    if mapping.is_empty() {
-        return;
-    }
-    let mut arg_vec: Vec<Value> = args.clone().into_iter().collect();
-    for &(arg_slot, ret_slot) in mapping {
-        let arg_idx = (arg_slot as usize).saturating_sub(1);
-        let ret_idx = (ret_slot as usize).saturating_sub(1);
-        if let Some(val) = ret.iter().nth(ret_idx) {
-            if arg_idx >= arg_vec.len() {
-                arg_vec.resize(arg_idx + 1, Value::Nil);
-            }
-            arg_vec[arg_idx] = val.clone();
-        }
-    }
-    *args = MultiValue::from_iter(arg_vec);
-}
-
-pub(crate) fn multivalue_to_return_int(ret: MultiValue) -> i32 {
-    first_return_value(&ret).map_or(0, value_to_i32)
 }
 
 #[cfg(test)]
@@ -257,6 +207,10 @@ mod tests {
     use super::*;
     use crate::actions::load_data_lib;
     use std::path::PathBuf;
+    use tfs_rust_common::script_event::EventReply;
+
+    const ON_MOVE_ITEM: i32 = CallbackKind::MoveItem as i32;
+    const ON_SPAWN: i32 = CallbackKind::Spawn as i32;
 
     fn workspace_data_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -276,26 +230,20 @@ mod tests {
             .exec_chunk(
                 "inject_runaway_onmoveitem",
                 &format!(
-                    "EventCallbackData[{EVENT_CALLBACK_ONMOVEITEM}][#EventCallbackData[{EVENT_CALLBACK_ONMOVEITEM}] + 1] = \
+                    "EventCallbackData[{ON_MOVE_ITEM}][#EventCallbackData[{ON_MOVE_ITEM}] + 1] = \
                      {{function() while true do end end, 0}}"
                 ),
             )
             .expect("inject onMoveItem");
         runtime.sync_event_callbacks_from_lua().expect("sync");
-        let tile = crate::player_move_item::MoveItemCylinder::Tile { x: 0, y: 0, z: 0 };
-        let err = runtime
-            .call_player_on_move_item(1, 1, 1, 0, 0, 0, 0, 0, 0, tile, tile)
-            .expect_err("a looping EventCallback must be aborted, not hang the game thread");
-        assert!(
-            err.to_string()
-                .contains(crate::instruction_budget::INSTRUCTION_BUDGET_EXCEEDED),
-            "{err}"
-        );
+        // It returns at all: the script was stopped, and counts as having no answer.
+        let reply = runtime.call_callback(CallbackKind::MoveItem, &[]);
+        assert_eq!(reply.expect("call"), EventReply::None);
         runtime.set_instruction_budget(previous);
     }
 
     #[test]
-    fn undispatched_warn_lists_onlook_not_onreportbug() {
+    fn a_callback_the_server_never_calls_is_listed() {
         let data_root = workspace_data_root();
         if !data_root.join("scripts/lib/event_callbacks.lua").exists() {
             eprintln!("data pack not present — skipping");
@@ -306,20 +254,20 @@ mod tests {
         load_data_lib(&runtime, &data_root).expect("data lib");
         runtime
             .exec_chunk(
-                "inject_onlook",
-                "EventCallbackData[9][#EventCallbackData[9] + 1] = {function() end, 0}",
+                "inject_onuseitem",
+                "EventCallbackData[15][#EventCallbackData[15] + 1] = {function() end, 0}",
             )
-            .expect("inject onLook");
+            .expect("inject onUseItem");
         runtime
             .sync_event_callbacks_from_lua()
             .expect("sync after inject");
         let undispatched = runtime.undispatched_event_callbacks();
         assert!(
-            undispatched.contains(&9),
-            "onLook has no call site: {undispatched:?}"
+            undispatched.contains(&15),
+            "onUseItem has no call site: {undispatched:?}"
         );
         assert!(
-            !undispatched.contains(&EVENT_CALLBACK_ONSPAWN),
+            !undispatched.contains(&ON_SPAWN),
             "unregistered spawn must not warn"
         );
     }
@@ -334,7 +282,7 @@ mod tests {
 
         let runtime = LuaRuntime::new().expect("runtime");
         load_data_lib(&runtime, &data_root).expect("data lib");
-        assert!(!runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN));
+        assert!(!runtime.has_event_callback(ON_SPAWN));
 
         runtime
             .exec_chunk(
@@ -343,11 +291,11 @@ mod tests {
             )
             .expect("inject onSpawn into Lua only");
         assert!(
-            !runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN),
+            !runtime.has_event_callback(ON_SPAWN),
             "has_event_callback must not consult Lua EventCallbackData"
         );
 
         runtime.sync_event_callbacks_from_lua().expect("sync");
-        assert!(runtime.has_event_callback(EVENT_CALLBACK_ONSPAWN));
+        assert!(runtime.has_event_callback(ON_SPAWN));
     }
 }

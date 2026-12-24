@@ -4,7 +4,7 @@
 //! `luaGuildGetId` / `luaGuildGetName`. Guild data is the login snapshot
 //! (`guild_membership` + `guilds` + `guild_ranks`).
 
-use mlua::{UserData, UserDataMethods, Value};
+use mlua::{MetaMethod, UserData, UserDataMethods, Value};
 
 use crate::context::{CreatureRef, current_ctx};
 
@@ -27,6 +27,20 @@ impl UserData for GuildRef {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_method("getId", |_, this, ()| Ok(this.id));
         methods.add_method("getName", |_, this, ()| Ok(this.name.clone()));
+
+        // Players in the game who had this guild at their login.
+        methods.add_method("getMembersOnline", |_, this, ()| {
+            let ids = current_ctx(|ctx| ctx.get_guild_members_online(this.id)).unwrap_or_default();
+            Ok(ids.into_iter().map(CreatureRef).collect::<Vec<_>>())
+        });
+
+        methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
+            crate::class_registry::class_index_lookup(
+                lua,
+                crate::class_registry::GUILD_INDEX_CHAIN,
+                key,
+            )
+        });
     }
 }
 

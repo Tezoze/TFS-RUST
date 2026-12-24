@@ -1,0 +1,26 @@
+# 8.1 additive healing formula (heal_coeff ADDITIVE from 810; "Formulae" rev 322095):
+# Intense Healing (exura gran, TibiaWiki rev 280646): sorcerers, druids and paladins, level
+# 11, 70 mana, floor(level/5) + ml*3.184 + 20 to + ml*5.59 + 35. Level 20, magic level 15:
+# 71 to 122. Light Healing (exura, rev 321903): 20 mana, + ml*1.4 + 8 to + ml*1.795 + 11,
+# so 33 to 41.
+name sim_860_healing_additive
+version 860
+seed 45
+beats 40
+arena 5
+player p1 0 0
+vocation p1 druid
+level p1 20
+skill p1 magic 15
+hp p1 10 400
+mana p1 300 400
+learn p1 exura gran
+learn p1 exura
+at 2 p1 say exura gran
+at 30 p1 say exura
+expect 2 p1 mana delta = -70
+expect 2 p1 hp delta >= 71
+expect 2 p1 hp delta <= 122
+expect 30 p1 mana delta = -20
+expect 30 p1 hp delta >= 33
+expect 30 p1 hp delta <= 41

@@ -102,6 +102,27 @@ impl<'a> ItemStore<'a> {
             .await
     }
 
+    /// How many of each item type all characters own, in every table.
+    pub async fn count_by_type(&self) -> Result<Vec<(u16, i64)>> {
+        self.pool
+            .execute_with_retry(|| {
+                let pool = self.pool.inner().clone();
+                async move {
+                    sqlx::query_as::<_, (u16, i64)>(
+                        "SELECT itemtype, CAST(SUM(n) AS SIGNED) FROM ( \
+                           SELECT itemtype, COUNT(*) n FROM player_items GROUP BY itemtype \
+                           UNION ALL SELECT itemtype, COUNT(*) FROM player_depotitems GROUP BY itemtype \
+                           UNION ALL SELECT itemtype, COUNT(*) FROM player_inboxitems GROUP BY itemtype \
+                           UNION ALL SELECT itemtype, COUNT(*) FROM player_storeinboxitems GROUP BY itemtype \
+                         ) all_items GROUP BY itemtype ORDER BY itemtype",
+                    )
+                    .fetch_all(&pool)
+                    .await
+                }
+            })
+            .await
+    }
+
     pub async fn save_items(
         &self,
         player_id: i32,

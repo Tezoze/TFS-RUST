@@ -1,0 +1,32 @@
+# 7.72 still has the spells 8.1 removed (negative case for sim/860/spells/removed_spells):
+# Poison Storm (exevo gran mas pox, 600 mana) and the Wild Growth instant (exevo grav vita,
+# 220 mana, rush wood 2130 in front) cast, and Force Strike (exori mort) works from level 11.
+name sim_772_removed_spells
+version 772
+seed 20
+beats 120
+arena 5
+player p1 0 0
+premium p1
+vocation p1 elder_druid
+level p1 60
+hp p1 2000 2000
+mana p1 2000 2000
+skill p1 magic 30
+learn p1 exevo gran mas pox
+learn p1 exevo grav vita
+player p2 0 2
+premium p2
+vocation p2 sorcerer
+level p2 12
+mana p2 200 200
+learn p2 exori mort
+at 1 p1 turn e
+at 2 p1 say exevo gran mas pox
+at 50 p1 say exevo grav vita
+at 2 p2 say exori mort
+expect 2 p1 mana delta = -600
+expect 50 p1 mana delta = -220
+expect 50 tile 1 0 has 2130
+expect 2 not p2 hears Your level is too low
+expect 2 p2 mana delta = -20

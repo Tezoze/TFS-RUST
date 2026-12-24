@@ -1,0 +1,10 @@
+# Base (7.72) files that 8.60 does not have. Paths are relative to data/.
+# Spells 8.1 removed (TibiaWiki, last revisions before 2010-08-23):
+# Poison Storm, Ultimate Explosion and Envenom were dropped in the 8.1 winter update 2007;
+# "Force Strike" redirects to Death Strike (rev 131083), which has the same words.
+scripts/spells/attack/poison_storm.lua
+scripts/spells/attack/ultimate_explosion.lua
+scripts/spells/attack/force_strike.lua
+scripts/spells/runes/envenom_rune.lua
+# The Elder Druid instant became the Wild Growth rune (rev 319249).
+scripts/spells/support/wild_growth.lua

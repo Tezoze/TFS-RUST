@@ -40,6 +40,8 @@ impl ChatChannelHookRegistry {
                 && set.on_leave.is_none()
                 && set.on_speak.is_none()
             {
+                // The last script of a channel decides, also when it has no callbacks.
+                by_id.remove(&def.id);
                 continue;
             }
             by_id.insert(def.id, set);

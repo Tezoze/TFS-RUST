@@ -1,0 +1,20 @@
+# A full stack dropped on a stack of another kind lies on it in one piece (operate.c Move: Merge throws
+# NOMATCH, the whole object is moved), from a hand, from the floor and from a bag.
+name stack_dropped_on_other_kind
+seed 5
+beats 160
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 3031 100
+item 3035 1 0 30
+item 3031 0 1 90
+item 3035 -1 0 40
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 inv:left u16:3031 u8:0 pos:1:0 u8:100
+at 60 p1 send u8:0x78 pos:0:1 u16:3031 u8:1 pos:-1:0 u8:90
+at 90 p1 send u8:0x78 pos:1:0 u16:3031 u8:2 inv:left u8:100
+at 120 p1 send u8:0x78 pos:-1:0 u16:3031 u8:2 cont:0:0 u8:90
+at 145 p1 send u8:0x78 cont:0:0 u16:3031 u8:0 pos:-1:0 u8:90
+wire

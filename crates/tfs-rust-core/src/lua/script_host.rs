@@ -2,7 +2,7 @@
 //!
 //! C++ reference: the mutating `LuaScriptInterface` functions (`luascript.cpp`).
 
-use tfs_rust_common::ItemTypeId;
+use tfs_rust_common::{ItemTypeId, Position};
 use tfs_rust_lua::lua_mutation::{
     CombatExecuteRequest, ConditionApplySpec, ConjureRequest, LuaMoveDestination, ShopItemSpec,
     ToolUseRequest,
@@ -127,6 +127,45 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.lua_script_set_custom_attribute(item_id, key, value)
     }
 
+    fn item_set_text_attribute(
+        &mut self,
+        item_id: u64,
+        attr_bits: u32,
+        text: String,
+    ) -> ScriptResult<bool> {
+        self.script_item_set_text(item_id, attr_bits, text)
+    }
+
+    fn item_set_int_attribute(
+        &mut self,
+        item_id: u64,
+        attr_bits: u32,
+        value: i64,
+    ) -> ScriptResult<bool> {
+        self.script_item_set_int(item_id, attr_bits, value)
+    }
+
+    fn item_remove_attribute(&mut self, item_id: u64, attr_bits: u32) -> ScriptResult<bool> {
+        self.script_item_remove_attribute(item_id, attr_bits)
+    }
+
+    fn item_set_custom_value(
+        &mut self,
+        item_id: u64,
+        key: String,
+        value: tfs_rust_common::ScriptAttrValue,
+    ) -> ScriptResult<bool> {
+        self.script_item_set_custom(item_id, key, value)
+    }
+
+    fn item_remove_custom_attribute(&mut self, item_id: u64, key: &str) -> ScriptResult<bool> {
+        self.script_item_remove_custom(item_id, key)
+    }
+
+    fn item_set_destination(&mut self, item_id: u64, dest: Position) -> ScriptResult<bool> {
+        self.script_item_set_destination(item_id, dest)
+    }
+
     fn player_feed(&mut self, creature_id: u64, amount: u32) -> ScriptResult<()> {
         self.lua_script_player_feed(creature_id, amount)
     }
@@ -202,6 +241,13 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.lua_script_player_add_mana(creature_id, mana_change)
     }
 
+    fn player_add_soul(&mut self, creature_id: u64, soul_change: i32) -> ScriptResult<()> {
+        let cid = self
+            .resolve_creature_u64(creature_id)
+            .ok_or(ScriptError::CreatureNotFound)?;
+        self.add_soul(cid, soul_change)
+    }
+
     fn player_add_health(&mut self, creature_id: u64, health_change: i32) -> ScriptResult<()> {
         self.lua_script_player_add_health(creature_id, health_change)
     }
@@ -244,6 +290,17 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
             crate::combat::spell_tile_order::order_spell_offsets(&mut request.area_offsets, None);
         }
         self.combat_execute_from_lua(&request)
+    }
+
+    fn area_combat(&mut self, request: CombatExecuteRequest) -> ScriptResult<()> {
+        // Its own blast: the target limit and the exhaust of a spell or rune script that is
+        // running belong to that spell's `combat:execute`.
+        let only = self.script_env.combat_only_target.take();
+        let exhaust = std::mem::take(&mut self.script_env.rune_effect_exhaust);
+        let result = self.combat_execute(request);
+        self.script_env.combat_only_target = only;
+        self.script_env.rune_effect_exhaust = exhaust;
+        result
     }
 
     fn challenge_creature(
@@ -432,6 +489,14 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.npc_lua_end_conversation_u64(npc_id, player_id)
     }
 
+    fn player_bank(
+        &mut self,
+        creature_id: u64,
+        request: tfs_rust_lua::BankRequest,
+    ) -> ScriptResult<&'static str> {
+        self.player_bank_u64(creature_id, request)
+    }
+
     fn player_bank_deposit(&mut self, creature_id: u64, amount: u64) -> ScriptResult<()> {
         self.player_bank_deposit_u64(creature_id, amount)
     }
@@ -595,6 +660,63 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         self.script_player_add_skill_levels(creature_id, skill, levels)
     }
 
+    fn creature_set_health(&mut self, creature_id: u64, health: i32) -> ScriptResult<bool> {
+        self.script_creature_set_health(creature_id, health)
+    }
+
+    fn creature_set_max_health(&mut self, creature_id: u64, max_health: i32) -> ScriptResult<bool> {
+        self.script_creature_set_max_health(creature_id, max_health)
+    }
+
+    fn creature_change_speed(&mut self, creature_id: u64, delta: i32) -> ScriptResult<bool> {
+        self.script_creature_change_speed(creature_id, delta)
+    }
+
+    fn creature_set_target(&mut self, creature_id: u64, target: Option<u64>) -> ScriptResult<bool> {
+        self.script_creature_set_target(creature_id, target)
+    }
+
+    fn creature_set_drop_loot(&mut self, creature_id: u64, drop_loot: bool) -> ScriptResult<bool> {
+        self.script_creature_set_drop_loot(creature_id, drop_loot)
+    }
+
+    fn player_set_max_mana(&mut self, creature_id: u64, max_mana: i32) -> ScriptResult<bool> {
+        self.script_player_set_max_mana(creature_id, max_mana)
+    }
+
+    fn player_set_capacity(&mut self, creature_id: u64, capacity: i32) -> ScriptResult<bool> {
+        self.script_player_set_capacity(creature_id, capacity)
+    }
+
+    fn player_add_money(&mut self, creature_id: u64, amount: i32) -> ScriptResult<bool> {
+        self.script_player_add_money(creature_id, amount)
+    }
+
+    fn player_save(&mut self, creature_id: u64) -> ScriptResult<bool> {
+        self.script_player_save(creature_id)
+    }
+
+    fn player_learn_spell(&mut self, creature_id: u64, name: &str) -> ScriptResult<bool> {
+        self.script_player_learn_spell(creature_id, name)
+    }
+
+    fn player_forget_spell(&mut self, creature_id: u64, name: &str) -> ScriptResult<bool> {
+        self.script_player_forget_spell(creature_id, name)
+    }
+
+    fn player_set_blessing(
+        &mut self,
+        creature_id: u64,
+        index: i32,
+        on: bool,
+    ) -> ScriptResult<bool> {
+        self.script_player_set_blessing(creature_id, index, on)
+    }
+
+    fn player_open_channel(&mut self, creature_id: u64, channel_id: u16) -> ScriptResult<bool> {
+        self.script_player_open_channel(creature_id, channel_id)
+    }
+
     fn player_set_account_type(
         &mut self,
         creature_id: u64,
@@ -716,6 +838,29 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
 
     fn player_send_outfit_window(&mut self, creature_id: u64) -> ScriptResult<()> {
         self.lua_script_send_outfit_window(creature_id)
+    }
+
+    fn player_send_tutorial(&mut self, creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
+        self.lua_script_send_tutorial(creature_id, tutorial_id)
+    }
+
+    fn player_send_extended_opcode(
+        &mut self,
+        creature_id: u64,
+        opcode: u8,
+        buffer: &str,
+    ) -> ScriptResult<bool> {
+        self.lua_script_send_extended_opcode(creature_id, opcode, buffer)
+    }
+
+    fn player_add_map_mark(
+        &mut self,
+        creature_id: u64,
+        pos: (u16, u16, u8),
+        icon: u8,
+        text: String,
+    ) -> ScriptResult<bool> {
+        self.lua_script_add_map_mark(creature_id, pos, icon, &text)
     }
 
     fn player_set_outfit(

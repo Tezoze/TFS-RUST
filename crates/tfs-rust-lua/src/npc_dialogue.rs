@@ -8,6 +8,7 @@
 
 use mlua::{Lua, Table, UserData, Value};
 
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_content::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram,
     DialogueProperty, DialogueRule, DialogueSituation, ExprOp, ServiceDiscount, ServiceKind,
@@ -25,7 +26,7 @@ pub fn register_npc_dialogue(lua: &Lua) -> Result<(), mlua::Error> {
     lua.register_userdata_type::<NpcDialogueProgram>(|_registry| {})?;
 
     let ctor = lua.create_function(|lua, table: Table| {
-        let file = current_script_name(lua);
+        let file = crate::script_watch::file(lua);
         let program = parse_dialogue_table(&table, &file)?;
         Ok(NpcDialogueProgram(program))
     })?;
@@ -50,36 +51,9 @@ pub fn register_npc_dialogue(lua: &Lua) -> Result<(), mlua::Error> {
     Ok(())
 }
 
-fn current_script_name(lua: &Lua) -> String {
-    // Best-effort: prefer chunk name from debug.getinfo(2).
-    let Ok(debug): Result<Table, _> = lua.globals().get("debug") else {
-        return "<lua>".into();
-    };
-    let Ok(getinfo): Result<mlua::Function, _> = debug.get("getinfo") else {
-        return "<lua>".into();
-    };
-    // Level 2 = caller of NpcDialogue (the definition script).
-    let Ok(info): Result<Value, _> = getinfo.call((2i32, "S")) else {
-        return "<lua>".into();
-    };
-    if let Value::Table(t) = info {
-        if let Ok(source) = t.get::<String>("source") {
-            let trimmed = source.trim_start_matches('@');
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
-        }
-        if let Ok(short) = t.get::<String>("short_src")
-            && !short.is_empty()
-            && short != "[C]"
-        {
-            return short;
-        }
-    }
-    "<lua>".into()
-}
-
 fn parse_dialogue_table(table: &Table, file: &str) -> Result<DialogueProgram, mlua::Error> {
+    let span = SourceSpan::lua(file, 0);
+    warn_fields(table, "NpcDialogue", &["policy", "rules"], &span);
     let policy = match table.get::<Value>("policy")? {
         Value::Nil => DialoguePolicy::QueuedSingleFocus,
         Value::String(s) => parse_policy(&s.to_str().map_err(mlua::Error::external)?)?,
@@ -109,15 +83,17 @@ fn parse_dialogue_table(table: &Table, file: &str) -> Result<DialogueProgram, ml
     let mut rules = Vec::new();
     for pair in rules_table.sequence_values::<Table>() {
         let rule_table = pair?;
-        rules.push(parse_rule(&rule_table, file)?);
+        rules.push(parse_rule(&rule_table, file, rules.len() + 1)?);
     }
 
     Ok(DialogueProgram { policy, rules })
 }
 
-fn parse_rule(table: &Table, file: &str) -> Result<DialogueRule, mlua::Error> {
+fn parse_rule(table: &Table, file: &str, nr: usize) -> Result<DialogueRule, mlua::Error> {
     let line = table.get::<u32>("line").unwrap_or(0);
     let span = SourceSpan::lua(file, line);
+    let place = format!("rules[{nr}]");
+    warn_fields(table, &place, &["line", "when", "actions"], &span);
 
     let when_val: Value = table.get("when")?;
     let when_table = match when_val {
@@ -152,7 +128,9 @@ fn parse_rule(table: &Table, file: &str) -> Result<DialogueRule, mlua::Error> {
     let mut predicates = Vec::new();
     for pair in when_table.sequence_values::<Table>() {
         let pred = pair?;
-        predicates.push(parse_predicate(&pred, &span)?);
+        let predicate = parse_predicate(&pred, &span)?;
+        warn_unused_conditions(&pred, &predicate, &format!("{place}.when"), &span);
+        predicates.push(predicate);
     }
 
     let mut actions = Vec::new();
@@ -204,7 +182,7 @@ fn parse_predicate(table: &Table, span: &SourceSpan) -> Result<DialoguePredicate
         });
     }
     if let Some(expr_v) = get_non_nil(table, "expr")? {
-        let expr = parse_expr(&expr_v)?;
+        let expr = parse_expr(&expr_v, span)?;
         let op = match table.get::<Value>("op")? {
             Value::String(s) => parse_op(&s.to_str().map_err(mlua::Error::external)?)?,
             _ => {
@@ -213,7 +191,7 @@ fn parse_predicate(table: &Table, span: &SourceSpan) -> Result<DialoguePredicate
                 ));
             }
         };
-        let rhs = parse_expr(&table.get("rhs")?)?;
+        let rhs = parse_expr(&table.get("rhs")?, span)?;
         return Ok(DialoguePredicate::Expression {
             expr,
             op,
@@ -260,11 +238,12 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         });
     }
     if let Ok(Value::Table(set)) = table.get::<Value>("set") {
+        warn_fields(&set, "set", &["var", "value"], span);
         let var_name: String = set
             .get("var")
             .map_err(|_| runtime("actions.set: requires var".into()))?;
         let var = parse_session_var(&var_name)?;
-        let expr = parse_expr(&set.get("value")?)?;
+        let expr = parse_expr(&set.get("value")?, span)?;
         return Ok(DialogueAction::SetSession {
             var,
             expr,
@@ -303,10 +282,11 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         return Ok(DialogueAction::RepeatPrevious { span: span.clone() });
     }
     if let Ok(Value::Table(t)) = table.get::<Value>("create") {
-        let item = parse_expr(&t.get("item")?)?;
+        warn_fields(&t, "create", &["item", "count"], span);
+        let item = parse_expr(&t.get("item")?, span)?;
         let count = match t.get::<Value>("count")? {
             Value::Nil => DialogueExpr::Session(SessionVar::Amount),
-            v => parse_expr(&v)?,
+            v => parse_expr(&v, span)?,
         };
         return Ok(DialogueAction::Create {
             item,
@@ -315,10 +295,11 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         });
     }
     if let Ok(Value::Table(t)) = table.get::<Value>("delete") {
-        let item = parse_expr(&t.get("item")?)?;
+        warn_fields(&t, "delete", &["item", "count"], span);
+        let item = parse_expr(&t.get("item")?, span)?;
         let count = match t.get::<Value>("count")? {
             Value::Nil => DialogueExpr::Session(SessionVar::Amount),
-            v => parse_expr(&v)?,
+            v => parse_expr(&v, span)?,
         };
         return Ok(DialogueAction::Delete {
             item,
@@ -330,7 +311,7 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         // Boolean true = bare CreateMoney → `GiveMoney(Npc->Price)` (`crnonpl.cc:1190`).
         let amount = match v {
             Value::Boolean(true) => DialogueExpr::Session(SessionVar::Price),
-            other => parse_expr(&other)?,
+            other => parse_expr(&other, span)?,
         };
         return Ok(DialogueAction::CreateMoney {
             amount,
@@ -341,7 +322,7 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         // Boolean true = bare DeleteMoney → Price session (772).
         let amount = match v {
             Value::Boolean(true) => DialogueExpr::Session(SessionVar::Price),
-            other => parse_expr(&other)?,
+            other => parse_expr(&other, span)?,
         };
         return Ok(DialogueAction::DeleteMoney {
             amount,
@@ -350,13 +331,13 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     }
     if let Some(v) = get_non_nil(table, "hp")? {
         return Ok(DialogueAction::SetHp {
-            expr: parse_expr(&v)?,
+            expr: parse_expr(&v, span)?,
             span: span.clone(),
         });
     }
     if let Ok(Value::Table(t)) = table.get::<Value>("burning") {
-        let cycles = parse_expr(&t.get("cycles")?)?;
-        let param = parse_expr(&t.get("param")?)?;
+        let cycles = parse_expr(&t.get("cycles")?, span)?;
+        let param = parse_expr(&t.get("param")?, span)?;
         return Ok(DialogueAction::Burning {
             cycles,
             param,
@@ -364,8 +345,8 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
         });
     }
     if let Ok(Value::Table(t)) = table.get::<Value>("poison") {
-        let cycles = parse_expr(&t.get("cycles")?)?;
-        let param = parse_expr(&t.get("param")?)?;
+        let cycles = parse_expr(&t.get("cycles")?, span)?;
+        let param = parse_expr(&t.get("param")?, span)?;
         return Ok(DialogueAction::Poison {
             cycles,
             param,
@@ -386,7 +367,7 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     }
     if let Ok(Value::Table(t)) = table.get::<Value>("setQuestValue") {
         let storage_id: u32 = t.get("id")?;
-        let value = parse_expr(&t.get("value")?)?;
+        let value = parse_expr(&t.get("value")?, span)?;
         return Ok(DialogueAction::SetQuestValue {
             storage_id,
             value,
@@ -395,13 +376,13 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     }
     if let Some(v) = get_non_nil(table, "profession")? {
         return Ok(DialogueAction::Profession {
-            vocation: parse_expr(&v)?,
+            vocation: parse_expr(&v, span)?,
             span: span.clone(),
         });
     }
     if let Some(v) = get_non_nil(table, "teachSpell")? {
         return Ok(DialogueAction::TeachSpell {
-            spell: parse_expr(&v)?,
+            spell: parse_expr(&v, span)?,
             span: span.clone(),
         });
     }
@@ -421,13 +402,13 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     }
     if let Some(v) = get_non_nil(table, "bless")? {
         return Ok(DialogueAction::Bless {
-            index: parse_expr(&v)?,
+            index: parse_expr(&v, span)?,
             span: span.clone(),
         });
     }
     if let Some(v) = get_non_nil(table, "town")? {
         return Ok(DialogueAction::Town {
-            town_id: parse_expr(&v)?,
+            town_id: parse_expr(&v, span)?,
             span: span.clone(),
         });
     }
@@ -481,10 +462,66 @@ fn parse_action(table: &Table, span: &SourceSpan) -> Result<DialogueAction, mlua
     ))
 }
 
+const SERVICE_FIELDS: &[&str] = &[
+    "kind",
+    "destination",
+    "blessing",
+    "index",
+    "spell",
+    "x",
+    "y",
+    "z",
+    "purse",
+    "pzClear",
+    "text",
+    "discounts",
+    "price",
+    "premium",
+    "level",
+];
+
+/// Log the fields of `table` that the server does not know.
+fn warn_fields(table: &Table, place: &str, known: &[&str], span: &SourceSpan) {
+    let mut check = FieldCheck::default();
+    check.record(table, place, known);
+    check.warn(&span.display());
+}
+
+/// Each condition has a table of its own: of `{ situation = "busy", words = { "hi$" } }` only the
+/// first counts.
+fn warn_unused_conditions(table: &Table, used: &DialoguePredicate, place: &str, span: &SourceSpan) {
+    let used: &[&str] = match used {
+        DialoguePredicate::Situation { .. } => &["situation"],
+        DialoguePredicate::Words { .. } => &["words"],
+        DialoguePredicate::Select { .. } => &["select"],
+        DialoguePredicate::NumericCapture { .. } => &["capture"],
+        DialoguePredicate::Property { .. } => &["property"],
+        DialoguePredicate::Expression { .. } => &["expr", "op", "rhs"],
+        DialoguePredicate::Custom { .. } => &["custom"],
+    };
+    let mut unused: Vec<String> = table
+        .pairs::<Value, Value>()
+        .flatten()
+        .map(|(key, _)| key.to_string().unwrap_or_default())
+        .filter(|key| !used.contains(&key.as_str()))
+        .collect();
+    unused.sort();
+    for key in unused {
+        tracing::warn!(
+            "{}: {place}: {key} is ignored beside {}; give it {{ }} of its own",
+            span.display(),
+            used[0]
+        );
+    }
+}
+
 /// `discounts = { { quest = 80000, value = 1, amount = 10 }, ... }` (value defaults to 1).
-fn parse_discounts(table: &Table) -> Result<Vec<ServiceDiscount>, mlua::Error> {
+fn parse_discounts(table: &Table, span: &SourceSpan) -> Result<Vec<ServiceDiscount>, mlua::Error> {
     let mut discounts = Vec::new();
     if let Ok(Value::Table(list)) = table.get::<Value>("discounts") {
+        let mut check = FieldCheck::default();
+        check.list(&list, "discounts", &["quest", "value", "amount"], &[]);
+        check.warn(&span.display());
         for row in list.sequence_values::<Table>() {
             let row = row?;
             discounts.push(ServiceDiscount {
@@ -502,6 +539,7 @@ fn parse_discounts(table: &Table) -> Result<Vec<ServiceDiscount>, mlua::Error> {
 }
 
 fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua::Error> {
+    warn_fields(table, "service", SERVICE_FIELDS, span);
     let kind_name: String = table.get("kind")?;
     let destination: Option<String> = table.get("destination").ok();
     let kind = match kind_name.as_str() {
@@ -542,7 +580,7 @@ fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua:
         .get("pzClear")
         .unwrap_or(matches!(kind, ServiceKind::Travel { .. }));
     let text: String = table.get("text").unwrap_or_default();
-    let discounts = parse_discounts(table)?;
+    let discounts = parse_discounts(table, span)?;
     Ok(ServiceOffer {
         kind,
         price: table.get("price").unwrap_or(0u32),
@@ -556,7 +594,7 @@ fn parse_service(table: &Table, span: &SourceSpan) -> Result<ServiceOffer, mlua:
     })
 }
 
-fn parse_expr(value: &Value) -> Result<DialogueExpr, mlua::Error> {
+fn parse_expr(value: &Value, span: &SourceSpan) -> Result<DialogueExpr, mlua::Error> {
     match value {
         Value::Integer(n) => Ok(DialogueExpr::Lit(*n as i32)),
         Value::Number(n) => Ok(DialogueExpr::Lit(*n as i32)),
@@ -603,7 +641,7 @@ fn parse_expr(value: &Value) -> Result<DialogueExpr, mlua::Error> {
                     Value::Nil => {}
                     v => {
                         return Ok(DialogueExpr::Count {
-                            item: Box::new(parse_expr(&v)?),
+                            item: Box::new(parse_expr(&v, span)?),
                         });
                     }
                 }
@@ -613,12 +651,12 @@ fn parse_expr(value: &Value) -> Result<DialogueExpr, mlua::Error> {
             }
             if let Some(spell_v) = get_non_nil(t, "spellKnown")? {
                 return Ok(DialogueExpr::SpellKnown {
-                    spell: Box::new(parse_expr(&spell_v)?),
+                    spell: Box::new(parse_expr(&spell_v, span)?),
                 });
             }
             if let Some(spell_v) = get_non_nil(t, "spellLevel")? {
                 return Ok(DialogueExpr::SpellLevel {
-                    spell: Box::new(parse_expr(&spell_v)?),
+                    spell: Box::new(parse_expr(&spell_v, span)?),
                 });
             }
             if let Ok(Value::Boolean(true)) = t.get::<Value>("sessionString") {
@@ -634,13 +672,13 @@ fn parse_expr(value: &Value) -> Result<DialogueExpr, mlua::Error> {
                     price: d
                         .get("price")
                         .map_err(|_| runtime("discounted.price must be a number".into()))?,
-                    discounts: parse_discounts(&d)?,
+                    discounts: parse_discounts(&d, span)?,
                 });
             }
             if let Ok(Value::Table(bin)) = t.get::<Value>("binary") {
                 let op = parse_op(&bin.get::<String>("op")?)?;
-                let lhs = parse_expr(&bin.get("lhs")?)?;
-                let rhs = parse_expr(&bin.get("rhs")?)?;
+                let lhs = parse_expr(&bin.get("lhs")?, span)?;
+                let rhs = parse_expr(&bin.get("rhs")?, span)?;
                 return Ok(DialogueExpr::Binary {
                     op,
                     lhs: Box::new(lhs),

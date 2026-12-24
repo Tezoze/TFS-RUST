@@ -83,11 +83,13 @@ pub struct ProtocolCaps {
     /// rune or item by sprite id, including on monsters, players, and yourself.
     pub hotkey_object_use: bool,
     /// Monster invisibility removes the body from the tile (`0x6C`) and puts it
-    /// back with `0x6A`. Off below protocol 780: 772 restores `OrgOutfit` and
-    /// sends an outfit packet (`crmain.cc:636-641`). From 780 the client no
-    /// longer receives the sprite (`800src/player.h` `sendCreatureChangeVisible`;
-    /// `map.cpp` `moveCreature` skips the step when `canSeeCreature` is false).
-    /// Players stay on the empty-outfit `0x8E` path in every version.
+    /// back with `0x6A`. Off below protocol 841: 772 restores `OrgOutfit` and
+    /// sends an outfit packet (`crmain.cc:636-641`). From 8.41 the client no
+    /// longer receives the creature: TibiaWiki `Updates/8.41` rev 231312, "Invisible
+    /// creatures will really be invisible for bots (It will be impossible to aim missile
+    /// runes on the coordinate of an invisible creature)". The OT 8.0 source
+    /// (`800src/player.h` `sendCreatureChangeVisible`) already did it, but CipSoft's 8.0
+    /// did not. Players stay on the empty-outfit `0x8E` path in every version.
     pub monster_invis_removes_from_tile: bool,
     /// Body offsets of the RSA block in the first packet: `(game, login)`. Counted from the
     /// start of the body handed to the parser (after the outer length; the adler checksum is
@@ -111,7 +113,8 @@ pub struct ProtocolCaps {
     /// cancel-target carries a `u32`. From 860 (OTClient `GameAttackSeq`).
     pub attack_sequence: bool,
     /// Length of the `0x0B` gamemaster-actions tail after self-appear. 8.0: 32.
-    /// 8.50+: 20 (OTClient; 8.60 client reads exactly 20). `0` = never sent.
+    /// 8.40: 23 (OTClient). 8.50+: 20 (OTClient; 8.60 client reads exactly 20).
+    /// `0` = never sent.
     pub gm_actions_len: u8,
     /// Talk modes (`0xAA`, `0x96`) and message classes (`0xB4`) use the 8.40 numbering:
     /// NPC modes at 4-5, channel message at 8, everything from the 7.72 private message up
@@ -122,6 +125,51 @@ pub struct ProtocolCaps {
     pub quest_log: bool,
     /// "You are dead" dialog `0x28`. From 790 (TibiaWiki 7.9).
     pub death_dialog: bool,
+    /// NPC channel (8.2, TibiaWiki `NPCs Channel`, news 748): an NPC answers the player it
+    /// talks to with `TALK_FROM_NPC` (`0xAA` mode 5 on the 8.60 client, with a position)
+    /// to that player only, and the client's NPC tab sends `TALK_TO_NPC` (`0x96` mode 4)
+    /// and `0x9E` when it is closed (`CLIENT_860_RECV.md` §2, `CLIENT_860_SEND.md` §4).
+    pub npc_channel: bool,
+    /// Party shields 5-10 for the shared-experience states (`0x91` and the creature
+    /// packets): 5 / 6 shared, 7 / 8 not shared and blinking (this member stops it),
+    /// 9 / 10 not shared. From 810 (TibiaWiki `Updates/8.10`: "Every party member can see
+    /// the state of shared XP on his party icon"); the 8.60 client takes 0-10 and blinks 7
+    /// and 8 (`CLIENT_860_SEND.md` §5.3, 0x4f4540).
+    pub party_shared_exp_shields: bool,
+    /// The party channel (8.4, TibiaWiki `Updates/8.40`): `0xB3` closes it when the player
+    /// leaves the party.
+    pub party_channel: bool,
+    /// Player name reports `0xF2` (Ctrl+J), from 855 (TibiaWiki `Updates/8.55` rev 305973,
+    /// `Report Feature` rev 315210). The server answers with `0xF2` `str text`, which ends
+    /// the client's ten-minute report wait (`CLIENT_860_RECV.md`, 0x414d70; sender
+    /// 0x4a3cf0).
+    pub name_reports: bool,
+    /// Statement and bot reports, from 856 (`Report Feature`). Every listener of a public
+    /// channel line gets its statement id; before, only gamemasters with the log right
+    /// did (7.72 `LogListener`).
+    pub statement_reports: bool,
+    /// 860 (`Updates/8.60` rev 320953): statements are reportable in party, guild and
+    /// private chat channels, the default channel and private messages too.
+    pub statement_reports_everywhere: bool,
+    /// NPC trade window in the classic layout (8.2, TibiaWiki "NPC Trade", news 772):
+    /// `0x7A` with `u8 n` and no NPC name, `0x7B` with a `u32` money (8.60 client
+    /// 0x40f6a0, 0x40f900). Off: the 10.98 layout (`str npcName; u16 n`, `u64` money).
+    pub npc_shop_classic: bool,
+    /// Server-sent tutorial hint `0xDC` (`u8 id`) and automap mark `0xDD`
+    /// (`pos; u8 icon; str text`). 8.2 (Tutorial Island, city guides marking the
+    /// automap); both read by the 8.60 client (0x4145d0, 0x414780).
+    pub tutorial_and_map_marks: bool,
+    /// The 8.4 "strengthened" icon: bit `0x1000` of the `0xA2` icons. The 8.60 client tests
+    /// bits 0-14 only (getters 0x45d720-0x45d800, icon chooser 0x431092, tooltip table at
+    /// VA 0x63918c: burning 1, poisoned 0, electrified 2, freezing 9, dazzled 10, cursed 11,
+    /// drowning 8, drunk 3, magic shield 4, paralysed 5, hasted 6, strengthened 12, fight 7,
+    /// PZ block 13, in PZ 14).
+    pub icon_strengthened: bool,
+    /// `0xA2` icons carry the 8.5 protection-zone block (bit 13) and "in a protection
+    /// zone" (bit 14) icons (TibiaWiki `Updates/8.50` rev 320162). The 8.60 client reads
+    /// bits 0-14 of the `u16` (accessors 0x45d720-0x45d800; bits 13 and 14 at 0x45d7f0
+    /// and 0x45d800); which bit is which follows OTClient `Otc::IconPzBlock` / `IconPz`.
+    pub pz_icons: bool,
 }
 
 impl ProtocolCaps {
@@ -147,6 +195,7 @@ impl ProtocolCaps {
                 stats_capacity_u32: v >= 840,
                 skills_u16: false,
                 icons_u16: v >= 780,
+                icon_strengthened: v >= 840,
                 move_creature_self_packet: false,
                 known_creature_limit: if v >= 860 { 250 } else { 150 },
                 self_appear_opcode: 0x0A,
@@ -154,16 +203,19 @@ impl ProtocolCaps {
                 initial_buffer_position: if v >= 840 { 8 } else { 4 },
                 xtea_length_slack: if v >= 840 { 6 } else { 4 },
                 hotkey_object_use: v >= 780,
-                monster_invis_removes_from_tile: v >= 780,
+                monster_invis_removes_from_tile: v >= 841,
                 first_packet_rsa_offsets: if v >= 840 { Some((9, 21)) } else { None },
                 challenge_echo_inline: v >= 841,
                 max_outer_frame_len: if v >= 840 { Some(16392) } else { None },
                 add_thing_stackpos: v >= 841,
                 creature_emblem_and_unpassable: v >= 854,
                 attack_sequence: v >= 860,
+                pz_icons: v >= 850,
                 talk_modes_840: v >= 840,
                 gm_actions_len: if v >= 850 {
                     20
+                } else if v >= 840 {
+                    23
                 } else if v >= 800 {
                     32
                 } else {
@@ -171,6 +223,14 @@ impl ProtocolCaps {
                 },
                 quest_log: v >= 790,
                 death_dialog: v >= 790,
+                npc_channel: v >= 820,
+                party_shared_exp_shields: v >= 810,
+                party_channel: v >= 840,
+                name_reports: v >= 855,
+                statement_reports: v >= 856,
+                statement_reports_everywhere: v >= 860,
+                npc_shop_classic: v >= 820,
+                tutorial_and_map_marks: v >= 820,
             },
             1098 => Self {
                 adler_checksum: true,
@@ -187,6 +247,7 @@ impl ProtocolCaps {
                 stats_capacity_u32: true,
                 skills_u16: true,
                 icons_u16: true,
+                icon_strengthened: true,
                 move_creature_self_packet: true,
                 known_creature_limit: 1300,
                 self_appear_opcode: 0x17,
@@ -200,11 +261,23 @@ impl ProtocolCaps {
                 add_thing_stackpos: true,
                 creature_emblem_and_unpassable: false,
                 attack_sequence: false,
+                pz_icons: false,
                 talk_modes_840: false,
                 gm_actions_len: 0,
                 // The 10.98 quest log and death window are not wired on this server yet.
                 quest_log: false,
                 death_dialog: false,
+                // The 10.98 path keeps NPC speech in the viewport, as before.
+                npc_channel: false,
+                party_shared_exp_shields: false,
+                party_channel: false,
+                name_reports: false,
+                statement_reports: false,
+                statement_reports_everywhere: false,
+                // 10.98 keeps its own shop layout; its tutorial and map-mark packets and
+                // its icon set are not wired through these gates.
+                npc_shop_classic: false,
+                tutorial_and_map_marks: false,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }
@@ -267,9 +340,10 @@ mod tests {
     }
 
     #[test]
-    fn monster_invis_tile_remove_starts_at_780() {
+    fn monster_invis_tile_remove_starts_at_841() {
         assert!(!ProtocolVersion::V772.caps().monster_invis_removes_from_tile);
-        assert!(ProtocolVersion::V800.caps().monster_invis_removes_from_tile);
+        assert!(!ProtocolVersion::V800.caps().monster_invis_removes_from_tile);
+        assert!(ProtocolVersion::V860.caps().monster_invis_removes_from_tile);
         assert!(
             ProtocolVersion::V1098
                 .caps()
@@ -291,6 +365,7 @@ mod tests {
         assert!(c.add_thing_stackpos && c.creature_emblem_and_unpassable && c.attack_sequence);
         assert_eq!(c.gm_actions_len, 20);
         assert_eq!(c.self_appear_opcode, 0x0A);
+        assert!(c.npc_shop_classic && c.tutorial_and_map_marks && c.icon_strengthened);
     }
 
     #[test]
@@ -304,6 +379,7 @@ mod tests {
             assert_eq!(c.max_outer_frame_len, None);
             assert!(!c.add_thing_stackpos && !c.creature_emblem_and_unpassable);
             assert!(!c.attack_sequence && !c.challenge_echo_inline);
+            assert!(!c.npc_shop_classic && !c.tutorial_and_map_marks && !c.icon_strengthened);
         }
         assert_eq!(ProtocolVersion::V772.caps().gm_actions_len, 0);
         assert_eq!(ProtocolVersion::V800.caps().gm_actions_len, 32);

@@ -1,0 +1,11 @@
+# A look at a square the client cannot see gets no answer (receiving.c CLookAtPoint, CheckVisibility).
+name look_out_of_view
+seed 5
+beats 90
+arena 11
+player p1 -9 0
+player p2 5 0
+item 1949 5 4
+at 20 p1 look 1949 5 4 1
+at 40 p2 look 1949 5 4 1
+wire

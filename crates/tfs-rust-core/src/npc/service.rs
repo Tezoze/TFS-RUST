@@ -153,7 +153,7 @@ impl GameWorld {
                 Some(CreatureKind::Player(p)) => p
                     .persist
                     .as_ref()
-                    .is_some_and(|b| persist_knows_spell_nr(&b.spells, *spell)),
+                    .is_some_and(|b| persist_knows_spell_nr(&self.spells, &b.spells, *spell)),
                 _ => false,
             },
             ServiceKind::Travel { .. } => {
@@ -228,6 +228,7 @@ impl GameWorld {
                 if let Some(n) = self.creatures.npc_mut(npc) {
                     n.runtime.activity = NpcActivity::Idle;
                     n.runtime.focus = None;
+                    n.runtime.player_sessions.remove(&player);
                 }
                 Ok(())
             }

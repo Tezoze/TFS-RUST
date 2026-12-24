@@ -139,6 +139,7 @@ async fn main() -> anyhow::Result<()> {
         free_premium: true,
         protocol_version,
         protocol_caps,
+        status: None,
     };
 
     let game_cfg = GameWireConfig {

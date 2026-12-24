@@ -1,7 +1,7 @@
 //! Player inventory, skills, economy, social — and level-up.
 // C++ reference: `Player` (`player.h` / `player.cpp`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Instant;
 
 use tfs_rust_common::game_packet::{UseItemExPayload, UseItemPayload};
@@ -12,7 +12,8 @@ use tfs_rust_db::{ItemRecord, VipEntry};
 use crate::ids::ItemId;
 
 use crate::creature::base::CreatureBase;
-use crate::creature::light::LightInfo;
+use crate::creature::light::{LightInfo, LightMix};
+use crate::creature::script_event_names::ScriptEventNames;
 use crate::creature::vocation::{
     VocationProfile, base_walk_speed, experience_to_next_level, total_experience_for_level,
 };
@@ -117,6 +118,9 @@ pub struct PlayerSocial {
     pub party_leaving_round: u32,
     /// Party id retained for CheckFormer after leave (`GetPartyLeader(true)`).
     pub former_party_id: Option<u32>,
+    /// Last round this player attacked an aggressive monster or healed a party member
+    /// (8.1 shared experience needs it within 2 minutes). `0` = never.
+    pub party_activity_round: u32,
 }
 
 /// Deferred action after auto-walk completes — TFS `Player::walkTask` (`player.cpp` ~1298).
@@ -233,7 +237,8 @@ pub struct Player {
     pub stamina_minutes: u16,
     /// Milliseconds at rest toward the next recovered stamina minute.
     pub stamina_rest_ms: u64,
-    /// Milliseconds in combat toward the next spent stamina minute.
+    /// Milliseconds in combat toward the next spent stamina minute; with
+    /// `StaminaRules::kill_minutes` the server time the kills paid for (`spend_on_kill`).
     pub stamina_hunt_ms: u64,
     /// Offline training time in ms (`players.offlinetraining_time` / C++ `offlineTrainingTime`).
     pub offline_training_ms: u32,
@@ -256,7 +261,7 @@ pub struct Player {
     /// Sum of `Item::getWeight` for slots 1–10 + store inbox contents — `Player::inventoryWeight` (`player.cpp`).
     pub inventory_weight: u32,
     /// Max light from equipped items — `Player::itemsLight` (`player.h`).
-    pub items_light: LightInfo,
+    pub items_light: LightMix,
     /// Condition / spell light — `Creature::internalLight` (`creature.h`).
     /// `Player::getCreatureLight` returns max(internal, items).
     pub internal_light: LightInfo,
@@ -331,14 +336,6 @@ pub struct Player {
     pub murder_timestamps: [i64; 20],
     /// 772 `RecordTalk` / `RecordMessage` / trade-channel gate (`crplayer.cc`).
     pub talk_guard: crate::chat::talk::PlayerTalkGuard,
-    /// C++ `MessageBufferCount` — leftover TFS buffer (inert; RecordTalk is live).
-    /// Incremented by `removeMessageBuffer` per say, decremented by `addMessageBuffer`
-    /// every 1500ms. Triggers mute escalation when exceeding `maxMessageBuffer`.
-    pub message_buffer_count: i32,
-    /// C++ `MessageBufferTicks` — accumulator for 1500ms tick interval (`player.cpp:1051`).
-    /// Accumulates `onThink` interval; when >= 1500ms, `addMessageBuffer` decrements
-    /// `message_buffer_count` and ticks are reset to 0.
-    pub message_buffer_ticks: u32,
     /// Last server `sendPing` (`0x1D`) — `Player::lastPing` (`player.cpp`).
     pub last_ping_sent: Instant,
     /// Last client pong — `Player::lastPong` / `receivePing` (`player.cpp`).
@@ -401,7 +398,10 @@ pub struct Player {
     pub death_unjustified: crate::death::DeathUnjustified,
     /// TFS `Player::eventsList` — names from `player:registerEvent` (`player.cpp`).
     /// Looked up against the current CreatureEvent name map at dispatch (reload stance a).
-    pub registered_creature_events: HashSet<String>,
+    pub registered_creature_events: ScriptEventNames,
+    /// What `rateSkill` / `rateMagic` left over below one whole try, by TFS skill id (7 is
+    /// magic). Kept while the player is online.
+    pub skill_rate_carry: [f64; 8],
 }
 
 impl Player {
@@ -435,9 +435,16 @@ impl Player {
 
     /// 772 soul regen arm after exp gain (`crcombat.cc:938-955`).
     ///
-    /// Interval from vocation `gain_soul_ticks` (120 normal / 15 promoted).
+    /// Interval from vocation `gain_soul_ticks` (120 normal / 15 promoted). `0` stops the
+    /// timer: 7.4 has no soul points (docs/740.md).
     pub fn arm_soul_regen_timer(&mut self) {
-        let interval = self.vocation_profile.gain_soul_ticks.max(1) as i32;
+        let interval = self.vocation_profile.gain_soul_ticks as i32;
+        if interval <= 0 {
+            self.soul_cycle = 0;
+            self.soul_count = 0;
+            self.soul_max_count = 0;
+            return;
+        }
         let mut count = self.soul_timer_value() % interval;
         if count == 0 {
             count = interval;
@@ -610,7 +617,48 @@ impl Player {
     pub fn skill_level_with_min(&self, skill: crate::player::combat::SkillNr, min: i32) -> i32 {
         let idx = skill.try_index();
         let floored = self.skill_act(skill).max(min);
-        (floored + self.mdact_skills[idx] + self.dact_skills[idx]).max(0)
+        (floored + self.mdact_skills[idx] + self.dact_skills[idx] + self.buff_skill(idx)).max(0)
+    }
+
+    /// Sum of the running 8.4 spell and skill-potion buffs (`ConditionData::SpellBuff`)
+    /// for the skill at `idx`. Always 0 before 8.0: nothing else makes these buffs.
+    #[inline]
+    pub fn buff_skill(&self, idx: usize) -> i32 {
+        self.spell_buffs().map(|b| b.skills[idx]).sum()
+    }
+
+    /// Magic levels added by running buffs (Enchant Party, Mastermind Potion).
+    #[inline]
+    pub fn buff_magic(&self) -> i32 {
+        self.spell_buffs().map(|b| b.magic).sum()
+    }
+
+    /// `BUFF_*` restriction and icon bits of the running buffs.
+    pub fn buff_flags(&self, now_ms: u64) -> u8 {
+        self.spell_buffs()
+            .filter(|b| b.ends_ms > now_ms)
+            .fold(0, |acc, b| acc | b.flags)
+    }
+
+    /// Latest end time of a running buff carrying any of `flags`.
+    pub fn buff_flag_ends_ms(&self, flags: u8) -> u64 {
+        self.spell_buffs()
+            .filter(|b| b.flags & flags != 0)
+            .map(|b| b.ends_ms)
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn spell_buffs(&self) -> impl Iterator<Item = &crate::condition::SpellBuff> {
+        self.base
+            .active_conditions
+            .iter()
+            .filter_map(|c| match &c.data {
+                crate::condition::ConditionData::SpellBuff(b) if c.skill_effect_active() => {
+                    Some(&**b)
+                }
+                _ => None,
+            })
     }
 
     /// `Get` using the active profile's `skill_tries.min_level`.

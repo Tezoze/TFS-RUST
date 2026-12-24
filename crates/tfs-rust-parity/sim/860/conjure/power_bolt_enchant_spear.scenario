@@ -1,0 +1,26 @@
+# 8.60 conjuring: Conjure Power Bolt (exevo con vis, TibiaWiki rev 263384): paladins, level
+# 59, 700 mana, 4 soul, 10 power bolts (3450). Enchant Spear (exeta con, 8.0, rev 307027):
+# level 45, 350 mana, 3 soul, turns the spear in hand (3277) into an enchanted spear (7367).
+name sim_860_conjure_power_bolt_enchant_spear
+version 860
+seed 17
+beats 60
+arena 5
+player p1 0 0
+premium p1
+vocation p1 paladin
+level p1 60
+mana p1 1500 1500
+learn p1 exevo con vis
+learn p1 exeta con
+equip p1 bag 2854
+equip p1 right 3277
+at 2 p1 say exevo con vis
+at 30 p1 say exeta con
+expect 2 p1 mana delta = -700
+expect 2 p1 soul delta = -4
+expect 2 p1 carries 3450 = 10
+expect 30 p1 mana delta = -350
+expect 30 p1 soul delta = -3
+expect 30 p1 slot right 7367
+expect 30 not p1 carries 3277

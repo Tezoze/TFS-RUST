@@ -1,0 +1,24 @@
+# 8.1 Death Strike (exori mort, TibiaWiki "Death Strike" rev 277953; the words were Force
+# Strike's, which 8.1 removed, "Force Strike" redirects there rev 131083): level 16, 20 mana,
+# sorcerers and druids. Damage floor(level/5) + ml*1.403 + 8 to + ml*2.203 + 13 ("Formulae"
+# rev 322095): level 20, magic level 15 gives 33 to 50 on the element-neutral 7.72 yeti.
+name sim_860_strike_death
+version 860
+seed 12
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 20
+hp p1 2000 2000
+mana p1 300 300
+skill p1 magic 15
+learn p1 exori mort
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori mort
+expect 2 p1 mana delta = -20
+expect 2 m1 hp delta <= -33
+expect 2 m1 hp delta >= -50
+expect 2 p1 got 0x83

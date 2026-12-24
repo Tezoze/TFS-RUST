@@ -33,7 +33,7 @@ use crate::lua::scope::fire_on_use_weapon;
 use crate::monster::ai::chebyshev;
 use crate::player_combat::CombatResult;
 use crate::refused::LogRefused;
-use crate::rune::combat_772::CombatRune;
+use tfs_rust_content::spell_rule::DamageRule;
 
 /// Fallback specials for distance ammo **without** `onUseWeapon`.
 ///
@@ -318,7 +318,10 @@ impl GameWorld {
                 primary: (damage_type, -damage),
                 secondary: (damage_type, 0),
             },
-            &CombatParams::default(),
+            &CombatParams {
+                origin: crate::combat::HitOrigin::Ranged,
+                ..CombatParams::default()
+            },
         );
         // M2 — Use the real `Damage` scalar (includes mana-shield absorb).
         let damage_done = damage_scalar;
@@ -450,6 +453,9 @@ impl GameWorld {
                 it.server_id,
             )
         };
+        // 8.0: a bow, ammunition or throwing weapon above the player's level hits weaker.
+        let attack_value =
+            self.player_under_level_attack(cid, &[weapon_iid, ammo_iid], attack_value);
         // TFS scripted distance: `onUseWeapon` replaces native damage/specials
         // (`weapons.cpp:365-369`). Burst arrow lives here via `burst_arrow.lua`.
         let scripted = self
@@ -512,7 +518,14 @@ impl GameWorld {
         // a try that levels the skill rolls with the new `Act`. `LearningPoints -= 1` follows.
         // On hit, `GetAttackDamage` → `ProbeValue(..., Increase)` is a **second** try
         // (`crcombat.cc:803`, `crskill.cc:535-538`) — even when Lua `onUseWeapon` owns damage.
-        let skill_tries = profile.combat_skill_tries(self.config.rate_skill().unwrap_or(1.0));
+        let skill_tries = if learning_active {
+            self.natural_skill_tries(cid, crate::player::combat::SkillNr::Distance)
+        } else {
+            0
+        };
+        if !self.fight_goes_on(cid, target_id) {
+            return RangedAttackResult::Rearm;
+        }
         let mut skill_trained = false;
         let mut levels_gained = 0u32;
         if learning_active
@@ -548,6 +561,18 @@ impl GameWorld {
             drop_pos = target_pos;
 
             // `GetAttackDamage` skill side-effect — second Increase while LP still > 0.
+            let learning = self
+                .creatures
+                .player(cid)
+                .is_some_and(|p| p.base.learning_points > 0);
+            let skill_tries = if learning {
+                self.natural_skill_tries(cid, crate::player::combat::SkillNr::Distance)
+            } else {
+                0
+            };
+            if !self.fight_goes_on(cid, target_id) {
+                return RangedAttackResult::Rearm;
+            }
             if let Some(p) = self.creatures.player_mut(cid)
                 && p.base.learning_points > 0
             {
@@ -637,6 +662,7 @@ impl GameWorld {
                         secondary: (CombatType::Physical, 0),
                     },
                     &CombatParams {
+                        origin: crate::combat::HitOrigin::Ranged,
                         armor: Some(armor_value),
                         ..CombatParams::default()
                     },
@@ -789,7 +815,7 @@ impl GameWorld {
         center: Position,
         effect_strength: i32,
     ) {
-        let burst = CombatRune {
+        let burst = DamageRule {
             base: effect_strength,
             variation: effect_strength,
             // `SpellNr` 0: no multiplier clamp (`magic.cc:784-792`).
@@ -867,8 +893,17 @@ impl GameWorld {
         fragility: u8,
     ) {
         let roll = self.parity_rng.rand_mod(100) as u8;
+        // A script of the shot may have taken the ammunition out of the hand.
+        if self.get_player_inventory_item(cid, slot) != Some(iid) {
+            return;
+        }
         if roll < fragility {
             self.decrement_inventory_item(cid, slot, iid);
+            return;
+        }
+        // 8.0: a thrown weapon that does not break stays in the hand (news 536,
+        // TibiaWiki "Spear": "spears no longer fall to the ground").
+        if self.mechanics.profile.thrown_weapons_stay {
             return;
         }
         // Move 1 charge to the drop tile.
@@ -908,6 +943,9 @@ impl GameWorld {
             self.send_player_inventory_slot(cid, slot, Some(iid));
         }
         self.recompute_player_inventory_weight(cid);
+        // `NotifyChangeInventory`: the hand is empty from here on, so what comes into it later
+        // is no change of weapon.
+        self.player_check_combat_values(cid);
         self.send_player_stats(cid);
     }
 
@@ -934,6 +972,7 @@ impl GameWorld {
         }
         // The player data carries the lighter load (`Delete`/`Change` then `NotifyCreature`).
         self.recompute_player_inventory_weight(cid);
+        self.player_check_combat_values(cid);
         if remove {
             self.broadcast_player_inventory_slot(cid, slot, None);
         } else {

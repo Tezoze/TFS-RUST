@@ -167,17 +167,27 @@ pub fn parse_game_opcode(
         // The 8.60 client appends a u32 sequence to attack/follow (`CLIENT_860_SEND.md` 0xA1/0xA2).
         C::ATTACK => {
             let creature_id = msg.read_u32()?;
-            if version.caps().attack_sequence {
-                msg.read_u32()?;
-            }
-            Ok(GamePacket::Attack { creature_id })
+            let sequence = if version.caps().attack_sequence {
+                msg.read_u32()?
+            } else {
+                0
+            };
+            Ok(GamePacket::Attack {
+                creature_id,
+                sequence,
+            })
         }
         C::FOLLOW => {
             let creature_id = msg.read_u32()?;
-            if version.caps().attack_sequence {
-                msg.read_u32()?;
-            }
-            Ok(GamePacket::Follow { creature_id })
+            let sequence = if version.caps().attack_sequence {
+                msg.read_u32()?
+            } else {
+                0
+            };
+            Ok(GamePacket::Follow {
+                creature_id,
+                sequence,
+            })
         }
         C::PARTY_INVITE => Ok(GamePacket::PartyInvite {
             target_id: msg.read_u32()?,
@@ -614,7 +624,8 @@ mod tests_860 {
         assert!(matches!(
             p,
             GamePacket::Attack {
-                creature_id: 0x4000_0001
+                creature_id: 0x4000_0001,
+                sequence: 7
             }
         ));
         assert_eq!(left, 0);
@@ -622,7 +633,8 @@ mod tests_860 {
         assert!(matches!(
             p,
             GamePacket::Follow {
-                creature_id: 0x4000_0002
+                creature_id: 0x4000_0002,
+                sequence: 8
             }
         ));
         assert_eq!(left, 0);
@@ -651,10 +663,43 @@ mod tests_860 {
         let (p, _) = parse(&[0x96, 8, 5, 0, 2, 0, b'h', b'i']);
         let GamePacket::Say(s) = p else { panic!() };
         assert_eq!((s.speak_class, s.channel_id), (5, 5));
-        // 4 TO_NPC → plain say.
-        let (p, _) = parse(&[0x96, 4, 2, 0, b'h', b'i']);
+        // 4 TO_NPC (NPC channel, no receiver or channel id) → core TALK_TO_NPC.
+        let (p, left) = parse(&[0x96, 4, 2, 0, b'h', b'i']);
         let GamePacket::Say(s) = p else { panic!() };
-        assert_eq!(s.speak_class, 1);
+        assert_eq!(
+            (s.speak_class, s.channel_id, s.text.as_str()),
+            (crate::talk_modes::TALK_TO_NPC, 0, "hi")
+        );
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn rule_violation_queue_packets() {
+        // `CLIENT_860_SEND.md` §4: 0x9B / 0x9C `str name`, 0x9D empty.
+        let (p, left) = parse(&[0x9B, 3, 0, b'A', b'n', b'n']);
+        assert!(matches!(p, GamePacket::ProcessRuleViolation { ref name } if name == "Ann"));
+        assert_eq!(left, 0);
+        let (p, left) = parse(&[0x9C, 3, 0, b'A', b'n', b'n']);
+        assert!(matches!(p, GamePacket::RemoveRuleViolation { ref name } if name == "Ann"));
+        assert_eq!(left, 0);
+        let (p, left) = parse(&[0x9D]);
+        assert!(matches!(p, GamePacket::CancelRuleViolation));
+        assert_eq!(left, 0);
+        let (p, left) = parse(&[0x9E]);
+        assert!(matches!(p, GamePacket::CloseNpcChannel));
+        assert_eq!(left, 0);
+        // 0x96 mode 9 GAMEMASTER_REQUEST (text only) → 7.72 6; 11 PLAYER_ANSWER → 8;
+        // 10 GAMEMASTER_ANSWER + receiver → 7.
+        let (p, _) = parse(&[0x96, 9, 2, 0, b'h', b'i']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!((s.speak_class, s.text.as_str()), (6, "hi"));
+        let (p, _) = parse(&[0x96, 11, 2, 0, b'o', b'k']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!((s.speak_class, s.text.as_str()), (8, "ok"));
+        let (p, left) = parse(&[0x96, 10, 3, 0, b'A', b'n', b'n', 2, 0, b'o', b'k']);
+        let GamePacket::Say(s) = p else { panic!() };
+        assert_eq!((s.speak_class, s.receiver.as_str()), (7, "Ann"));
+        assert_eq!(left, 0);
     }
 
     #[test]

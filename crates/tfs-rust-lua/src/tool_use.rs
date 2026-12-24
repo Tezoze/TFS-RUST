@@ -123,6 +123,22 @@ pub fn register_tool_use_globals(lua: &Lua) -> Result<(), mlua::Error> {
         )?,
     )?;
     g.set(
+        "onUseFishingRod",
+        lua.create_function(
+            |_, (player, item, from, target, to): (Value, Value, Value, Value, Value)| {
+                call_bool(parse_tool(
+                    ToolUseKind::FishingRod,
+                    player,
+                    item,
+                    from,
+                    target,
+                    to,
+                    None,
+                )?)
+            },
+        )?,
+    )?;
+    g.set(
         "onUseQuest",
         lua.create_function(|_, (player, item, chest): (Value, Value, Value)| {
             let quest = match &chest {

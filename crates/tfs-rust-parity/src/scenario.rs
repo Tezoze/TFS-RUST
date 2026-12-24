@@ -54,6 +54,16 @@
 //! (`<slot>` may be `win<W>.<S>`, slot S of open container window W),
 //! `usewith <type> <dx> <dy> <totype> <tx> <ty>` (map source), `say <word>`.
 //! `at <beat> world ...` edits the map; world edits run before that beat's packets.
+//! `at <beat> world lua <code...>` (simulations) runs a Lua chunk, `$<label>` being that
+//! creature's Lua id.
+//!
+//! Simulation lines (8.0 / 8.60, no decompile oracle; see `README.md` and [`crate::sim`]):
+//! `version 772|800|860` picks the server and client version (default 772), and
+//! `expect <beat>[..<beat>] [not] <subject> <check>` asserts the world after a beat.
+//! More player commands: `use <type> <slot>`, `yell`, `whisper`, `npcsay`, `channelsay`,
+//! `private`, `openchannel`, `closechannel`, `channels`, `closenpc`, `buy`, `sell`,
+//! `lookshop`, `closeshop`, `party`, `report`, `violation`, `bugreport`, `rotate`,
+//! `outfit`, `questlog`, `questline`, `vip`, `closetrade`, `relog`.
 
 use anyhow::{Context, Result, anyhow, bail};
 
@@ -197,6 +207,9 @@ pub enum Action {
     Cancel,
     /// Client logout request (`CQuitGame`).
     Logout,
+    /// Simulations: log the player back in from what was saved at their last `logout`
+    /// (`build_player_save_data`, conditions included), as a later login loads it.
+    Relog,
     Attack(String),
     Follow(String),
     Tactics {
@@ -222,11 +235,13 @@ pub enum Action {
         from: (i32, i32),
         window: u8,
     },
-    /// `take <type> dx dy <slot>`: drag a map object into an inventory slot.
+    /// `take <type> dx dy <slot> [count]`: drag a map object (`count` of a stack,
+    /// default 1) into an inventory slot.
     Take {
         item: u16,
         from: (i32, i32),
         slot: u8,
+        count: u8,
     },
     /// `drop <type> <slot> dx dy`: drag a carried object (a body slot or
     /// `win<W>.<S>`) onto the map.
@@ -287,6 +302,89 @@ pub enum Action {
     },
     /// `say <word>`: talk in the default channel.
     Say(String),
+    /// `use <type> <slot>`: use a carried object (a body slot or `win<W>.<S>`).
+    UseCarried {
+        item: u16,
+        slot: CarriedRef,
+    },
+    /// `yell`, `whisper`, `npcsay` (the 8.2 NPC channel) and `channelsay <id>` /
+    /// `private <label>` talk.
+    Talk {
+        kind: TalkKind,
+        text: String,
+    },
+    /// `openchannel <id>`, `closechannel <id>`.
+    OpenChannel(u16),
+    CloseChannel(u16),
+    /// `channels`: ask for the channel list.
+    RequestChannels,
+    /// `closenpc`: close the NPC channel (8.2).
+    CloseNpcChannel,
+    /// `buy <type> <amount> [subtype] [ignorecap] [backpacks]`: buy from the open NPC shop.
+    Buy {
+        item: u16,
+        amount: u8,
+        subtype: u8,
+        ignore_cap: bool,
+        backpacks: bool,
+    },
+    /// `sell <type> <amount> [subtype] [equipped]`: sell to the open NPC shop.
+    Sell {
+        item: u16,
+        amount: u8,
+        subtype: u8,
+        equipped: bool,
+    },
+    /// `lookshop <type> [subtype]`.
+    LookShop {
+        item: u16,
+        subtype: u8,
+    },
+    /// `closeshop`.
+    CloseShop,
+    /// `party invite|join|revoke|pass <label>`, `party leave`, `party share on|off`.
+    Party(PartyOp),
+    /// `report name|statement|<n> <reason> <label> [comment [translation [statement]]]`:
+    /// the 8.60 player rule-violation report (`0xF2`).
+    Report {
+        kind: u8,
+        reason: u8,
+        target: String,
+        comment: String,
+        translation: String,
+        statement: u32,
+    },
+    /// `violation <label> <reason> <action> [comment [statement [ip]]]`: the gamemaster
+    /// banishment form (`0xE7`, Ctrl+Y).
+    Violation {
+        target: String,
+        reason: u8,
+        action: u8,
+        comment: String,
+        statement: u32,
+        ip: bool,
+    },
+    /// `bugreport <text...>`.
+    BugReport(String),
+    /// `rotate <type> dx dy`.
+    Rotate {
+        item: u16,
+        at: (i32, i32),
+    },
+    /// `outfit <looktype> <head> <body> <legs> <feet> [addons]`.
+    Outfit {
+        look: u16,
+        colors: [u8; 4],
+        addons: u8,
+    },
+    /// `questlog`, `questline <id>`.
+    QuestLog,
+    QuestLine(u16),
+    /// `vip add <label>`, `vip remove <label>`.
+    VipAdd(String),
+    VipRemove(String),
+    /// `closetrade`.
+    CloseTrade,
     /// `world item <type> dx dy [value]`: place an object; `value` is the amount of a
     /// cumulative object (default 0, as the oracle's `Create(.., 0)`).
     PlaceItem {
@@ -298,6 +396,9 @@ pub enum Action {
     ClearTile {
         at: (i32, i32),
     },
+    /// `world lua <code...>`: run a Lua chunk in the scripts' runtime (simulations only);
+    /// `$<label>` is that creature's Lua id, e.g. `Player($p1):sendTutorial(3)`.
+    Lua(String),
     /// `world refresh`: `RefreshSector` (`operate.c`) for every sector holding a
     /// `refresh` field, as `RefreshCylinders` reaches it.
     Refresh,
@@ -313,6 +414,29 @@ pub enum Action {
         radius: i32,
         message: Option<String>,
     },
+}
+
+/// How a `Talk` line is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TalkKind {
+    Whisper,
+    Yell,
+    /// The 8.2 NPC channel (`TALK_TO_NPC`).
+    Npc,
+    Channel(u16),
+    /// A private message to that player label.
+    Private(String),
+}
+
+/// A `party` command; the label is the other player.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartyOp {
+    Invite(String),
+    Join(String),
+    Revoke(String),
+    Pass(String),
+    Leave,
+    Share(bool),
 }
 
 /// Label of the pseudo-actor that runs map edits.
@@ -378,6 +502,12 @@ pub struct Scenario {
     pub homes: Vec<Home>,
     /// `premium <player>`: the account is premium (7.72 `PREMIUM_ACCOUNT` right).
     pub premium: Vec<String>,
+    /// `sex <player> female|male`: the character's sex (default male). Rust only.
+    pub sexes: Vec<(String, i32)>,
+    /// `town <id> <name> <dx> <dy>`: a town (`_` for a space) whose temple is that square.
+    pub towns: Vec<(u32, String, i32, i32)>,
+    /// `balance <player> <gold>`: the saved bank balance (`players.balance`). Rust only.
+    pub balances: Vec<(String, u64)>,
     /// `quest <player> <nr> <value>`: saved quest values (7.72 `QuestValues`, storage keys).
     pub quests: Vec<(String, u32, i32)>,
     /// `group <player> <id>`: the TFS Rust group (`data/defs/groups.lua`). The oracle
@@ -413,6 +543,16 @@ pub struct Scenario {
     pub hps: Vec<(String, i32, i32)>,
     /// `mana <player> <cur> <max>`.
     pub manas: Vec<(String, i32, i32)>,
+    /// `stamina <player> <minutes>`: the stamina the player logs in with (default 2520).
+    pub staminas: Vec<(String, u16)>,
+    /// `stow <player> <type> [count]`: objects inside the container in the bag slot at
+    /// login, in container order (the first line is slot 0).
+    pub stows: Vec<(String, u16, u16)>,
+    /// `bless <player> <mask>`: the blessings bit mask the player logs in with.
+    pub blessings: Vec<(String, i8)>,
+    /// `offline <player> <seconds>`: the player logged out that long ago (a relog after
+    /// that much time offline: the login applies the offline stamina regeneration).
+    pub offlines: Vec<(String, u64)>,
     /// `wire`: trace each player's plaintext output per beat (`"k":"wire"`).
     pub wire: bool,
     /// `minfo`: trace each monster's body objects, bag, level and fist experience and
@@ -424,6 +564,10 @@ pub struct Scenario {
     pub skills: Vec<SkillSet>,
     /// `equip <player> <slot> <type> [count]`: objects in inventory slots at login.
     pub gear: Vec<Gear>,
+    /// `version 772|800|860`: server data, mechanics and client protocol (default 772).
+    pub version: tfs_rust_common::ProtocolVersion,
+    /// `expect ...` lines, checked by [`crate::runner::run_sim`].
+    pub expects: Vec<crate::sim::Expect>,
 }
 
 /// Skills a parity player can be given, named as in the scenario file.
@@ -512,6 +656,9 @@ impl Scenario {
             contents: Vec::new(),
             homes: Vec::new(),
             premium: Vec::new(),
+            balances: Vec::new(),
+            towns: Vec::new(),
+            sexes: Vec::new(),
             quests: Vec::new(),
             groups: Vec::new(),
             accounts: Vec::new(),
@@ -527,16 +674,28 @@ impl Scenario {
             levels: Vec::new(),
             hps: Vec::new(),
             manas: Vec::new(),
+            staminas: Vec::new(),
+            stows: Vec::new(),
+            blessings: Vec::new(),
+            offlines: Vec::new(),
             learns: Vec::new(),
             wire: false,
             minfo: false,
             skills: Vec::new(),
             gear: Vec::new(),
+            version: tfs_rust_common::ProtocolVersion::V772,
+            expects: Vec::new(),
         };
         for (nr, raw) in text.lines().enumerate() {
             let line = raw.split('#').next().unwrap_or("");
             let w: Vec<&str> = line.split_whitespace().collect();
             if w.is_empty() {
+                continue;
+            }
+            if w[0] == "expect" {
+                let e = crate::sim::Expect::parse(nr + 1, line.trim(), &w[1..])
+                    .with_context(|| format!("line {}: `{}`", nr + 1, raw.trim()))?;
+                s.expects.push(e);
                 continue;
             }
             s.parse_line(&w)
@@ -553,6 +712,10 @@ impl Scenario {
             .chain(s.vocations.iter().map(|v| &v.0))
             .chain(s.levels.iter().map(|v| &v.0))
             .chain(s.hps.iter().chain(&s.manas).map(|v| &v.0))
+            .chain(s.staminas.iter().map(|v| &v.0))
+            .chain(s.stows.iter().map(|v| &v.0))
+            .chain(s.blessings.iter().map(|v| &v.0))
+            .chain(s.offlines.iter().map(|v| &v.0))
             .chain(s.learns.iter().map(|v| &v.0));
         for label in setup_labels {
             if !matches!(
@@ -565,6 +728,11 @@ impl Scenario {
                 bail!("player setup line names `{label}`, not a player");
             }
         }
+        for (label, ..) in &s.stows {
+            if !s.gear.iter().any(|g| g.label == *label && g.slot == 3) {
+                bail!("`stow` for `{label}` needs an `equip {label} bag <container>` line");
+            }
+        }
         for c in &s.commands {
             let world_edit = matches!(
                 c.action,
@@ -572,6 +740,7 @@ impl Scenario {
                     | Action::ClearTile { .. }
                     | Action::Refresh
                     | Action::Raid { .. }
+                    | Action::Lua(_)
             );
             if world_edit != (c.label == WORLD) {
                 bail!(
@@ -599,6 +768,32 @@ impl Scenario {
                 && s.actor(t).is_none()
             {
                 bail!("unknown target `{t}`");
+            }
+            if let Some(t) = c.action.player_target()
+                && !matches!(
+                    s.actor(t),
+                    Some(Actor {
+                        kind: ActorKind::Player,
+                        ..
+                    })
+                )
+            {
+                bail!("beat {}: `{t}` is not a player", c.beat);
+            }
+        }
+        for e in &s.expects {
+            if e.to > s.beats {
+                bail!(
+                    "line {}: expect beat {} is past `beats {}`",
+                    e.line,
+                    e.to,
+                    s.beats
+                );
+            }
+            if let Some(label) = e.actor_label()
+                && s.actor(label).is_none()
+            {
+                bail!("line {}: expect names unknown actor `{label}`", e.line);
             }
         }
         Ok(s)
@@ -637,6 +832,10 @@ impl Scenario {
                     "normal" => tfs_rust_common::WorldType::Pvp,
                     "nonpvp" => tfs_rust_common::WorldType::NoPvp,
                     "enforced" => tfs_rust_common::WorldType::PvpEnforced,
+                    // The 8.53 names (`worldType` in config.lua takes them too).
+                    "optional" => tfs_rust_common::WorldType::NoPvp,
+                    "open" => tfs_rust_common::WorldType::Pvp,
+                    "hardcore" => tfs_rust_common::WorldType::PvpEnforced,
                     other => bail!("bad world type {other}"),
                 });
             }
@@ -744,6 +943,19 @@ impl Scenario {
                 });
             }
             ("premium", 2) => self.premium.push(w[1].to_string()),
+            ("balance", 3) => self.balances.push((w[1].to_string(), w[2].parse()?)),
+            ("sex", 3) => self.sexes.push((
+                w[1].to_string(),
+                match w[2] {
+                    "female" => 0,
+                    "male" => 1,
+                    other => bail!("sex must be female or male, not `{other}`"),
+                },
+            )),
+            ("town", 5) => {
+                self.towns
+                    .push((w[1].parse()?, w[2].replace('_', " "), int(3)?, int(4)?));
+            }
             ("group", 3) => self.groups.push((w[1].to_string(), w[2].parse()?)),
             ("account", 3) => self.accounts.push((w[1].to_string(), w[2].parse()?)),
             ("guild", 3..=5) => {
@@ -781,6 +993,14 @@ impl Scenario {
                 },
             )),
             ("wire", 1) => self.wire = true,
+            ("version", 2) => {
+                self.version = match w[1] {
+                    "772" => tfs_rust_common::ProtocolVersion::V772,
+                    "800" => tfs_rust_common::ProtocolVersion::V800,
+                    "860" => tfs_rust_common::ProtocolVersion::V860,
+                    other => bail!("version must be 772, 800 or 860, not `{other}`"),
+                };
+            }
             ("minfo", 1) => self.minfo = true,
             ("level", 3 | 4) => self.levels.push((
                 w[1].to_string(),
@@ -789,6 +1009,14 @@ impl Scenario {
             )),
             ("hp", 4) => self.hps.push((w[1].to_string(), int(2)?, int(3)?)),
             ("mana", 4) => self.manas.push((w[1].to_string(), int(2)?, int(3)?)),
+            ("stamina", 3) => self.staminas.push((w[1].to_string(), w[2].parse()?)),
+            ("stow", 3 | 4) => self.stows.push((
+                w[1].to_string(),
+                w[2].parse()?,
+                w.get(3).map_or(Ok(1), |n| n.parse())?,
+            )),
+            ("bless", 3) => self.blessings.push((w[1].to_string(), w[2].parse()?)),
+            ("offline", 3) => self.offlines.push((w[1].to_string(), w[2].parse()?)),
             ("learn", n) if n >= 3 => self.learns.push((w[1].to_string(), w[2..].join(" "))),
             ("skill", 4 | 5) => self.skills.push(SkillSet {
                 label: w[1].to_string(),
@@ -823,6 +1051,14 @@ impl Scenario {
     }
 }
 
+/// A one-word text argument: `_` is a space, `-` (or nothing) is empty.
+fn text_field(word: Option<&&str>) -> String {
+    match word {
+        None | Some(&"-") => String::new(),
+        Some(t) => t.replace('_', " "),
+    }
+}
+
 fn parse_action(w: &[&str]) -> Result<Action> {
     Ok(match (w[0], w.len()) {
         ("go", 2) => Action::Go(Dir::parse(w[1])?),
@@ -854,6 +1090,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         ("stop", 1) => Action::Stop,
         ("cancel", 1) => Action::Cancel,
         ("logout", 1) => Action::Logout,
+        ("relog", 1) => Action::Relog,
         ("attack", 2) => Action::Attack(w[1].to_string()),
         ("follow", 2) => Action::Follow(w[1].to_string()),
         ("tactics", 4) => Action::Tactics {
@@ -887,10 +1124,11 @@ fn parse_action(w: &[&str]) -> Result<Action> {
                 stack: None,
             }
         }
-        ("take", 5) => Action::Take {
+        ("take", 5 | 6) => Action::Take {
             item: w[1].parse()?,
             from: (w[2].parse()?, w[3].parse()?),
             slot: slot_nr(w[4])?,
+            count: w.get(5).map_or(Ok(1), |n| n.parse())?,
         },
         ("drop", 5) => Action::Drop {
             item: w[1].parse()?,
@@ -940,6 +1178,100 @@ fn parse_action(w: &[&str]) -> Result<Action> {
         },
         ("accepttrade", 1) => Action::AcceptTrade,
         ("say", n) if n >= 2 => Action::Say(w[1..].join(" ")),
+        ("use", 3) => Action::UseCarried {
+            item: w[1].parse()?,
+            slot: carried_ref(w[2])?,
+        },
+        ("whisper", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Whisper,
+            text: w[1..].join(" "),
+        },
+        ("yell", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Yell,
+            text: w[1..].join(" "),
+        },
+        ("npcsay", n) if n >= 2 => Action::Talk {
+            kind: TalkKind::Npc,
+            text: w[1..].join(" "),
+        },
+        ("channelsay", n) if n >= 3 => Action::Talk {
+            kind: TalkKind::Channel(w[1].parse()?),
+            text: w[2..].join(" "),
+        },
+        ("private", n) if n >= 3 => Action::Talk {
+            kind: TalkKind::Private(w[1].to_string()),
+            text: w[2..].join(" "),
+        },
+        ("openchannel", 2) => Action::OpenChannel(w[1].parse()?),
+        ("closechannel", 2) => Action::CloseChannel(w[1].parse()?),
+        ("channels", 1) => Action::RequestChannels,
+        ("closenpc", 1) => Action::CloseNpcChannel,
+        ("buy", 3..=6) => Action::Buy {
+            item: w[1].parse()?,
+            amount: w[2].parse()?,
+            subtype: w.get(3).map_or(Ok(0), |v| v.parse())?,
+            ignore_cap: w[3..].contains(&"ignorecap"),
+            backpacks: w[3..].contains(&"backpacks"),
+        },
+        ("sell", 3..=5) => Action::Sell {
+            item: w[1].parse()?,
+            amount: w[2].parse()?,
+            subtype: w
+                .get(3)
+                .filter(|v| **v != "equipped")
+                .map_or(Ok(0), |v| v.parse())?,
+            equipped: w[3..].contains(&"equipped"),
+        },
+        ("lookshop", 2 | 3) => Action::LookShop {
+            item: w[1].parse()?,
+            subtype: w.get(2).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("closeshop", 1) => Action::CloseShop,
+        ("party", 2 | 3) => Action::Party(match (w[1], w.get(2)) {
+            ("invite", Some(l)) => PartyOp::Invite((*l).to_string()),
+            ("join", Some(l)) => PartyOp::Join((*l).to_string()),
+            ("revoke", Some(l)) => PartyOp::Revoke((*l).to_string()),
+            ("pass", Some(l)) => PartyOp::Pass((*l).to_string()),
+            ("leave", None) => PartyOp::Leave,
+            ("share", Some(&"on")) => PartyOp::Share(true),
+            ("share", Some(&"off")) => PartyOp::Share(false),
+            _ => bail!("party invite|join|revoke|pass <label>, party leave, party share on|off"),
+        }),
+        ("report", 4..=7) => Action::Report {
+            kind: match w[1] {
+                "name" => 0,
+                "statement" => 1,
+                other => other.parse()?,
+            },
+            reason: w[2].parse()?,
+            target: w[3].to_string(),
+            comment: text_field(w.get(4)),
+            translation: text_field(w.get(5)),
+            statement: w.get(6).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("violation", 4..=7) => Action::Violation {
+            target: w[1].to_string(),
+            reason: w[2].parse()?,
+            action: w[3].parse()?,
+            comment: text_field(w.get(4)),
+            statement: w.get(5).map_or(Ok(0), |v| v.parse())?,
+            ip: w.get(6).is_some_and(|v| *v == "1" || *v == "ip"),
+        },
+        ("bugreport", n) if n >= 2 => Action::BugReport(w[1..].join(" ")),
+        ("rotate", 4) => Action::Rotate {
+            item: w[1].parse()?,
+            at: (w[2].parse()?, w[3].parse()?),
+        },
+        ("outfit", 6 | 7) => Action::Outfit {
+            look: w[1].parse()?,
+            colors: [w[2].parse()?, w[3].parse()?, w[4].parse()?, w[5].parse()?],
+            addons: w.get(6).map_or(Ok(0), |v| v.parse())?,
+        },
+        ("questlog", 1) => Action::QuestLog,
+        ("questline", 2) => Action::QuestLine(w[1].parse()?),
+        ("vip", 3) if w[1] == "add" => Action::VipAdd(w[2].to_string()),
+        ("vip", 3) if w[1] == "remove" => Action::VipRemove(w[2].to_string()),
+        ("closetrade", 1) => Action::CloseTrade,
         ("item", 4 | 5) => Action::PlaceItem {
             item: w[1].parse()?,
             at: (w[2].parse()?, w[3].parse()?),
@@ -949,6 +1281,7 @@ fn parse_action(w: &[&str]) -> Result<Action> {
             at: (w[1].parse()?, w[2].parse()?),
         },
         ("refresh", 1) => Action::Refresh,
+        ("lua", n) if n >= 2 => Action::Lua(w[1..].join(" ")),
         ("raid", 9 | 10) => Action::Raid {
             race: w[1].to_string(),
             at: (w[2].parse()?, w[3].parse()?),
@@ -962,6 +1295,27 @@ fn parse_action(w: &[&str]) -> Result<Action> {
     })
 }
 
+impl Action {
+    /// The other player a new-style command names (party, private talk, reports, VIP).
+    pub fn player_target(&self) -> Option<&str> {
+        match self {
+            Self::Party(
+                PartyOp::Invite(t) | PartyOp::Join(t) | PartyOp::Revoke(t) | PartyOp::Pass(t),
+            )
+            | Self::Talk {
+                kind: TalkKind::Private(t),
+                ..
+            }
+            | Self::Violation { target: t, .. }
+            | Self::VipAdd(t)
+            | Self::VipRemove(t) => Some(t),
+            // `=<name>`: a report of a name that is no lab player (an NPC, a creature).
+            Self::Report { target: t, .. } if !t.starts_with('=') => Some(t),
+            _ => None,
+        }
+    }
+}
+
 /// A carried object as the client addresses it: the special coordinate
 /// (0xFFFF, `y`, `z`) with `RNum` = `z`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -973,6 +1327,10 @@ pub struct CarriedRef {
 /// A body slot name, or `win<W>.<S>` for slot S of open container window W
 /// (y = 0x40 + W, z = S; the oracle's `ParityCarriedRef`).
 fn carried_ref(name: &str) -> Result<CarriedRef> {
+    // `hotkey`: the 7.8 hotkey position (0xFFFF, 0, 0), a carried object found by type.
+    if name == "hotkey" {
+        return Ok(CarriedRef { y: 0, z: 0 });
+    }
     if let Some(rest) = name.strip_prefix("win") {
         let (window, slot) = rest
             .split_once('.')
@@ -1030,6 +1388,36 @@ mod tests {
         );
         assert_eq!(s.delay_for(5, 50), 1200);
         assert_eq!(s.delay_for(6, 50), 50);
+    }
+
+    #[test]
+    fn parses_version_expectations_and_the_new_commands() {
+        let s = Scenario::parse(
+            "name t\nversion 860\nbeats 9\nplayer p1 0 0\nplayer p2 1 0\nnpc n1 rachel 2 0\n\
+             at 1 p1 npcsay trade\nat 2 p1 buy 20266 3 0 ignorecap\nat 3 p1 party invite p2\n\
+             at 4 p1 party share on\nat 5 p1 channelsay 4 hi all\nat 6 p1 use 20266 left\n\
+             at 7 p1 report statement 3 p2 rude - 77\nexpect 2..4 p1 carries 20266 >= 3\n",
+        )
+        .unwrap();
+        assert_eq!(s.version, tfs_rust_common::ProtocolVersion::V860);
+        assert_eq!(s.expects.len(), 1);
+        assert_eq!(
+            s.commands[1].action,
+            Action::Buy {
+                item: 20266,
+                amount: 3,
+                subtype: 0,
+                ignore_cap: true,
+                backpacks: false
+            }
+        );
+        assert_eq!(s.commands[3].action, Action::Party(PartyOp::Share(true)));
+        assert!(Scenario::parse("name t\nversion 1098\n").is_err());
+        assert!(Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nexpect 3 p1 hp 1\n").is_err());
+        assert!(Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nexpect 1 p9 hp 1\n").is_err());
+        assert!(
+            Scenario::parse("name t\nbeats 2\nplayer p1 0 0\nat 1 p1 party invite p9\n").is_err()
+        );
     }
 
     #[test]

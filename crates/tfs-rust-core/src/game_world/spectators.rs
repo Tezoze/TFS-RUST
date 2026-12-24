@@ -88,7 +88,7 @@ pub fn protocol_can_see(viewer_pos: Position, target: Position) -> bool {
 
 /// Monster move fan-out and target list — `TCreature::CanSeeFloor` (`cr.hh:576`).
 /// Underground viewers see `|Δz| ≤ 2`, including the surface. Player packets stay on
-/// [`protocol_can_see`] and the `undergroundSeesSurface` profile flag.
+/// [`protocol_can_see`] and the `underground_sees_surface` profile flag.
 pub fn monster_can_see(
     viewer_pos: Position,
     target: Position,
@@ -421,17 +421,14 @@ impl GameWorld {
             );
             self.enqueue_outgoing(*conn, pkt.into_bytes());
         }
-        // Pass 2: `Creature::onCreatureSay` (all spectators incl. speaker) +
-        // `Events::eventCreatureOnHear` (excludes speaker). Both default to no-ops
-        // until the NPC/creaturescript Lua runtime lands (chat plan §2.5); the call
-        // sites are wired now so the trait dispatch doesn't need revisiting later.
+        // Pass 2: `Creature::onCreatureSay` (all spectators incl. speaker), then
+        // `Events::eventCreatureOnHear` (excludes the speaker).
         for (_conn, viewer) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// TFS `Game::playerWhisper` — `gameserver/src/game.cpp:3400-3422`.
@@ -482,10 +479,9 @@ impl GameWorld {
         for (_conn, viewer, _viewer_pos) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// TFS `Game::internalCreatureSay` yell path — `gameserver/src/game.cpp:3518-3544`.
@@ -532,10 +528,9 @@ impl GameWorld {
         for (_conn, viewer, _viewer_pos) in &viewers {
             self.events
                 .on_creature_say(*viewer, speaker, speak_type, text);
-            if *viewer != speaker {
-                self.events.on_hear(*viewer, speaker, text, speak_type);
-            }
         }
+        let hearers: Vec<CreatureId> = viewers.iter().map(|v| v.1).collect();
+        self.script_on_hear(&hearers, speaker, text, speak_type);
     }
 
     /// Queue raw packet bytes for a connection (built by `tfs-rust-net` outgoing helpers).
@@ -573,10 +568,12 @@ impl GameWorld {
 
     /// 772 `Missile` → `AnnounceMissile` (`operate.cc:1818`, `:263`).
     ///
-    /// A player receives the shot when either end is on their screen. Shape
-    /// spells only call `Missile` when the ends differ (`magic.cc:445`, `:530`).
+    /// A player receives the shot when either end is on their screen. A shot at
+    /// the shooter's own square is sent too, as for a field rune
+    /// (`magic.cc:912`); shape spells only call `Missile` when the ends differ
+    /// (`magic.cc:445`, `:530`), which their callers check.
     pub fn broadcast_distance_shoot(&mut self, from: Position, to: Position, shoot_type: u8) {
-        if shoot_type == 0 || from == to {
+        if shoot_type == 0 {
             return;
         }
         use tfs_rust_net::codec::wire::DistanceShootWire;
@@ -640,7 +637,8 @@ impl GameWorld {
         }
 
         use tfs_rust_net::codec::wire::CreatureHealthWire;
-        self.broadcast_to_spectators(
+        self.mark_outdated_where_unseen(target_id);
+        self.broadcast_announce_changed(
             pos,
             self.codec
                 .encode_creature_health(&CreatureHealthWire {

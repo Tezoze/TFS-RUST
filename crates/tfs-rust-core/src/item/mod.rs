@@ -327,7 +327,8 @@ impl Item {
             self.count = n.clamp(1, 100);
         } else if it.charges != 0 {
             self.set_charges(n);
-            self.count = n.max(1);
+            // As in `from_item_type`: a ring with 20 charges is one ring.
+            self.count = if it.is_rune() { n.max(1) } else { 1 };
         } else {
             self.count = n.max(1);
         }

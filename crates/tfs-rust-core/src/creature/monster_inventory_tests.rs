@@ -288,10 +288,12 @@ fn rat_with_loot() -> MonsterType {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            ..MonsterDefenses::default()
         },
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 

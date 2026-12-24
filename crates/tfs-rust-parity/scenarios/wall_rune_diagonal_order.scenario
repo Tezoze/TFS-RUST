@@ -1,0 +1,20 @@
+# The fields of a wall thrown diagonally: the two far corners of each ring first, then the squares that join
+# them (magic.c CreateFieldWall), for all three kinds and both diagonals.
+name wall_rune_diagonal_order
+seed 5
+beats 330
+arena 9
+player p1 0 0
+vocation p1 druid
+skill p1 magic 60
+equip p1 left 3190 3
+equip p1 right 3176 3
+player p2 2 4
+vocation p2 druid
+skill p2 magic 60
+equip p2 left 3166 3
+at 10 p1 usewith 3190 left 102 2 -3
+at 90 p1 usewith 3176 right 102 -3 -3
+at 170 p1 usewith 3190 left 102 -3 0
+at 20 p2 usewith 3166 left 102 5 7
+wire

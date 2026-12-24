@@ -8,11 +8,9 @@ fn data_monster() -> PathBuf {
 
 fn repo_items() -> ItemDatabase {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    ItemDatabase::load_ron(&root.join("data/items/772/items.ron")).unwrap_or_else(|_| {
-        ItemDatabase {
-            items: HashMap::new(),
-            client_to_server: HashMap::new(),
-        }
+    ItemDatabase::load_ron(&root.join("data/items/items.ron")).unwrap_or_else(|_| ItemDatabase {
+        items: HashMap::new(),
+        client_to_server: HashMap::new(),
     })
 }
 
@@ -331,4 +329,309 @@ fn charged_loot_has_no_sub_type_and_kickers_stay_pushable() {
     let slicer = parse_file("deathslicer");
     assert!(slicer.flags.can_push_creatures);
     assert!(slicer.flags.pushable);
+}
+
+#[test]
+fn parses_elements_and_8_1_immunities() {
+    let src = r#"
+return {
+  schema = 1,
+  name = "Frosty",
+  immunities = { fire = true, ice = true, holy = false, death = true },
+  elements = { physical = 90, energy = 110, ice = 0, drown = 0, life_drain = 50 },
+}
+"#;
+    let m = parse_monster_lua(src, "frosty.lua", &empty_items()).expect("parse");
+    let d = &m.defenses;
+    assert!(d.immunity_fire && d.immunity_ice && d.immunity_death);
+    assert!(!d.immunity_holy);
+    assert_eq!(d.elements.physical, 90);
+    assert_eq!(d.elements.energy, 110);
+    assert_eq!(d.elements.ice, 0);
+    assert_eq!(d.elements.drown, 0);
+    assert_eq!(d.elements.life_drain, 50);
+    assert_eq!(d.elements.fire, 100, "missing key is 100");
+    assert_eq!(
+        d.elements
+            .percent(tfs_rust_common::enums::CombatType::Energy),
+        110
+    );
+
+    let again = parse_monster_lua(
+        &emit_monster_lua("Frosty", &m, None),
+        "frosty.lua",
+        &empty_items(),
+    )
+    .expect("reparse");
+    assert_eq!(again.defenses.elements, d.elements);
+    assert!(again.defenses.immunity_ice && again.defenses.immunity_death);
+    assert!(!again.defenses.immunity_holy);
+
+    let typo = "return { schema = 1, name = \"Typo\", elements = { frie = 110 } }";
+    assert!(
+        parse_monster_lua(typo, "typo.lua", &empty_items()).is_err(),
+        "unknown element keys are an error"
+    );
+}
+
+#[test]
+fn a_7_72_file_has_no_elements() {
+    if !data_monster().join("dragon.lua").is_file() {
+        return;
+    }
+    let dragon = parse_file("dragon");
+    assert!(dragon.defenses.elements.is_neutral());
+    assert!(!dragon.defenses.immunity_ice);
+    let emitted = emit_monster_lua("dragon", &dragon, None);
+    assert!(!emitted.contains("elements"), "7.72 files stay as they are");
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn load_version(
+    v: impl Into<tfs_rust_common::MechanicsVersion>,
+    items: &ItemDatabase,
+) -> MonsterDatabase {
+    let paths = tfs_rust_common::DataPaths::for_version(repo_root().join("data"), v);
+    MonsterDatabase::load_paths(&paths, items).expect("load monsters")
+}
+
+#[test]
+fn monsters_860_overlay_has_the_8_60_creatures() {
+    use tfs_rust_common::ProtocolVersion;
+    let root = repo_root();
+    let overlay = root.join("data/versions/860/monster");
+    if !overlay.join("dragon.lua").is_file() {
+        return;
+    }
+    let items =
+        ItemDatabase::load_version(&root.join("data"), tfs_rust_common::ProtocolVersion::V860)
+            .expect("items");
+    let db = load_version(ProtocolVersion::V860, &items);
+    let base = load_monster_dir(&root.join("data/monster"), &items).expect("base");
+    assert_eq!(base.monsters.len(), 160);
+    assert_eq!(db.monsters.len(), 160 + 222, "the monsters of 7.8 to 8.60");
+    assert!(!base.monsters.contains_key("frost dragon"));
+
+    // TibiaWiki "Frost Dragon", 2010: hp 1800, exp 2100.
+    let frost = db.get_by_name("frost dragon").expect("frost dragon");
+    assert_eq!((frost.health_max, frost.experience), (1800, 2100));
+    assert!(frost.defenses.immunity_ice && frost.defenses.immunity_fire);
+
+    // TibiaWiki "Dragon", 2010-08-22: hp 1000, exp 700, earth 20%, fire 0%, energy 80%,
+    // ice 110%; 8.x loot: dragon's tail, green dragon leather / scale, strong health potion.
+    let dragon = db.get_by_name("dragon").expect("dragon");
+    assert_eq!((dragon.health_max, dragon.experience), (1000, 700));
+    let d = &dragon.defenses;
+    assert!(d.immunity_fire && !d.immunity_poison);
+    assert_eq!(
+        (d.elements.earth, d.elements.energy, d.elements.ice),
+        (20, 80, 110)
+    );
+    let ids: Vec<u32> = dragon.loot.iter().map(|b| b.id).collect();
+    for id in [11457, 5877, 5920, 20236, 3031, 3416] {
+        assert!(ids.contains(&id), "dragon loot {id}");
+    }
+    assert!(!ids.contains(&3286), "no mace on the 8.60 page");
+    let ham = dragon
+        .loot
+        .iter()
+        .find(|b| b.id == 3583)
+        .expect("dragon ham");
+    assert_eq!((ham.chance, ham.countmax), (45000, 3), "7.72 chance kept");
+
+    // Warlock: 3500 hp, ice immune, earth 5%.
+    let warlock = db.get_by_name("warlock").expect("warlock");
+    assert_eq!(warlock.health_max, 3500);
+    assert!(warlock.defenses.immunity_ice && !warlock.defenses.immunity_poison);
+    assert_eq!(warlock.defenses.elements.earth, 5);
+
+    // Every overlay loot row is a catalog item (none skipped on load).
+    for entry in std::fs::read_dir(&overlay).expect("overlay") {
+        let path = entry.expect("entry").path();
+        let src = std::fs::read_to_string(&path).expect("read");
+        let (name, m) = parse_monster_lua_named(&src, &path.display().to_string(), &items)
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let rows = src
+            .lines()
+            .filter(|l| l.trim_start().starts_with("{ id ="))
+            .count();
+        assert_eq!(
+            m.loot.len(),
+            rows,
+            "{name}: every loot id is in the 8.60 catalog"
+        );
+        assert!(db.get_by_name(&name).is_some(), "{name} is in the 8.60 set");
+    }
+}
+
+/// 7.4 dwarf guards give 170 experience (docs/740.md). The rest of the file must stay the
+/// 7.72 one, so a later fix to the base is not lost in the copy.
+#[test]
+fn dwarf_guard_740_differs_only_in_experience() {
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+    let items = repo_items();
+    let experience = |db: &MonsterDatabase| db.get_by_name("dwarf guard").expect("row").experience;
+    let old = load_version(MechanicsVersion::V740, &items);
+    let base = load_version(ProtocolVersion::V772, &items);
+    assert_eq!((experience(&old), experience(&base)), (170, 165));
+    assert_eq!(old.monsters.len(), base.monsters.len());
+
+    let lines = |rel: &str| -> Vec<String> {
+        std::fs::read_to_string(repo_root().join(rel))
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let old = lines("data/versions/740/monster/dwarf_guard.lua");
+    let base = lines("data/monster/dwarf_guard.lua");
+    assert_eq!(old.len(), base.len());
+    let changed: Vec<&str> = old
+        .iter()
+        .zip(&base)
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| a.trim())
+        .collect();
+    assert_eq!(changed, ["experience = 170,"]);
+}
+
+/// 7.4 demons drop 1 to 6 coconuts, 40% of the time (docs/740.md). The rest of the file must
+/// stay the 7.72 one.
+#[test]
+fn demon_740_differs_only_in_coconuts() {
+    use tfs_rust_common::{MechanicsVersion, ProtocolVersion};
+    const COCONUT: u32 = 3589;
+    let items = repo_items();
+    let loot = |db: &MonsterDatabase| -> Vec<(u32, i32, i32)> {
+        let demon = db.get_by_name("demon").expect("demon");
+        demon
+            .loot
+            .iter()
+            .map(|b| (b.id, b.chance, b.countmax))
+            .collect()
+    };
+    let old = loot(&load_version(MechanicsVersion::V740, &items));
+    let base = loot(&load_version(ProtocolVersion::V772, &items));
+    assert!(base.iter().all(|row| row.0 != COCONUT));
+    // The first row is rolled last, so the coconuts never take the place of other loot.
+    assert_eq!(old[0], (COCONUT, 40000, 6));
+    assert_eq!(old[1..], base);
+
+    let rest = |rel: &str| -> Vec<String> {
+        std::fs::read_to_string(repo_root().join(rel))
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--") && !l.contains("{ id = 3589,"))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        rest("data/versions/740/monster/demon.lua"),
+        rest("data/monster/demon.lua")
+    );
+}
+
+/// 7.4 has the old decorative wands instead of the 7.6 ones, and no worms (docs/740.md). Every
+/// copy must stay the 7.72 file apart from its wand and worm rows.
+#[test]
+fn monsters_740_differ_only_in_wand_and_worm_loot() {
+    const WANDS: [u16; 11] = [
+        3065, 3066, 3067, 3069, 3070, 3071, 3072, 3073, 3074, 3075, WORM,
+    ];
+    const WORM: u16 = 3492;
+    let split = |path: &std::path::Path| -> (Vec<String>, Vec<u16>) {
+        let mut wands = Vec::new();
+        let rest = std::fs::read_to_string(path)
+            .expect("monster file")
+            .lines()
+            .filter(|l| !l.starts_with("--"))
+            .filter(|l| {
+                let id = l
+                    .trim_start()
+                    .strip_prefix("{ id = ")
+                    .and_then(|r| r.split(',').next()?.parse().ok())
+                    .filter(|id| WANDS.contains(id));
+                wands.extend(id);
+                id.is_none()
+            })
+            .map(str::to_owned)
+            .collect();
+        (rest, wands)
+    };
+    let mut drops = Vec::new();
+    for entry in std::fs::read_dir(repo_root().join("data/monster")).expect("monsters") {
+        let base = entry.expect("entry").path();
+        if base.extension().is_none_or(|e| e != "lua") {
+            continue;
+        }
+        let name = base.file_name().expect("name").to_str().expect("utf-8");
+        let old = repo_root().join("data/versions/740/monster").join(name);
+        let (base_rest, base_wands) = split(&base);
+        if !old.is_file() {
+            assert!(
+                base_wands.is_empty(),
+                "{name} drops a 7.6 wand or a worm in 7.4"
+            );
+            continue;
+        }
+        let (old_rest, old_wands) = split(&old);
+        // These two have their own tests above.
+        if !["dwarf_guard.lua", "demon.lua"].contains(&name) {
+            assert_eq!(old_rest, base_rest, "{name}");
+        }
+        drops.extend(old_wands.into_iter().map(|id| (name.to_owned(), id)));
+    }
+    drops.sort();
+    let drops: Vec<(&str, u16)> = drops.iter().map(|(n, id)| (n.as_str(), *id)).collect();
+    assert_eq!(
+        drops,
+        [
+            ("behemoth.lua", 3072),
+            ("fire_devil.lua", 3075),
+            ("ghost.lua", 3066),
+            ("necromancer.lua", 3070),
+            ("orc_shaman.lua", 3074),
+            ("rahemos.lua", 3069),
+            ("warlock.lua", 3069),
+        ]
+    );
+}
+
+#[test]
+fn monsters_772_ignore_the_860_overlay() {
+    use tfs_rust_common::ProtocolVersion;
+    if !data_monster().join("dragon.lua").is_file() {
+        return;
+    }
+    let items = repo_items();
+    for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
+        let db = load_version(v, &items);
+        let base = load_monster_dir(&data_monster(), &items).expect("base");
+        assert_eq!(db.monsters.len(), base.monsters.len());
+        for (key, m) in &base.monsters {
+            let o = db.monsters.get(key).expect("same creatures");
+            assert_eq!(
+                o.filename, m.filename,
+                "{key} loads from data/monster on {v:?}"
+            );
+        }
+        let dragon = db.get_by_name("dragon").expect("dragon");
+        assert!(dragon.defenses.immunity_poison);
+        assert!(dragon.defenses.elements.is_neutral());
+        assert!(dragon.loot.iter().any(|b| b.id == 3286), "7.72 mace");
+        let warlock = db.get_by_name("warlock").expect("warlock");
+        assert_eq!(warlock.health_max, 3200);
+    }
+}
+
+#[test]
+fn events_name_the_scripts_of_a_monster() {
+    let src = r#"return { schema = 1, name = "Boss", events = { "BossHit", "BossDeath" } }"#;
+    let boss = parse_monster_lua(src, "boss.lua", &empty_items()).expect("parse");
+    assert_eq!(boss.events, ["BossHit", "BossDeath"]);
+    assert!(parse_file("dragon").events.is_empty());
 }

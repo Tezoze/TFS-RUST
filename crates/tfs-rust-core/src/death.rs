@@ -11,17 +11,8 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
 use crate::party::split_shared_experience;
-use slotmap::SlotMap;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
-fn player_script_event_names(
-    creatures: &SlotMap<CreatureId, CreatureKind>,
-    cid: CreatureId,
-) -> Vec<String> {
-    match creatures.get(cid) {
-        Some(CreatureKind::Player(p)) => p.registered_creature_events.iter().cloned().collect(),
-        _ => Vec::new(),
-    }
-}
 use tfs_rust_common::enums::WorldType;
 
 /// Whether the last hit / the most damage was an unjustified player attack, decided at
@@ -40,6 +31,8 @@ pub struct DeathEventInfo {
     /// Corpse on the death tile, if one was laid.
     pub corpse: Option<ItemId>,
     pub unjustified: DeathUnjustified,
+    /// Who did the most damage; filled in by [`fire_on_death`].
+    pub most_damage_killer: Option<CreatureId>,
 }
 
 /// Count of the five standard blessings (bits 0–4). Twist of fate is bit 5.
@@ -103,6 +96,30 @@ pub fn death_loss_fraction(
     (base * (1.0 - reduction).max(0.0)).clamp(0.0, 1.0)
 }
 
+/// 8.41 death loss (TibiaWiki `Death` rev 315355, `Blessings` rev 317823): the level
+/// curve (10% up to level 24), times 0.7 for a promotion and 0.92 for each blessing.
+pub fn death_loss_fraction_841(level: i32, experience: u64, blessings: i8, promoted: bool) -> f64 {
+    let mut fraction = default_death_loss_fraction(level, experience);
+    if promoted {
+        fraction *= 0.7;
+    }
+    fraction *= 0.92f64.powi(blessing_count(blessings));
+    fraction.clamp(0.0, 1.0)
+}
+
+/// 8.41 item loss (`Death` rev 315355): with `blessings` blessings, the chance in
+/// thousandths that a container and that any other equipped item drops.
+pub fn item_loss_permille_841(blessings: i32) -> (u32, u32) {
+    match blessings {
+        i32::MIN..=0 => (1000, 100),
+        1 => (700, 70),
+        2 => (450, 45),
+        3 => (250, 25),
+        4 => (100, 10),
+        _ => (0, 0),
+    }
+}
+
 /// Points lost at death. A whole-percent fraction (7.72's `Percent`) uses the integer
 /// form of `TPlayer::Death` (`crplayer.c`: `Exp * Percent / 100`), which a float product
 /// can miss by one; other fractions (the 10.98 curve) keep the float floor.
@@ -134,6 +151,12 @@ pub fn death_loss_fraction_for_profile(
             .death_penalty
             .loss_fraction(promoted, blessing_count(blessings))
             .clamp(0.0, 1.0),
+        crate::formulas::DeathPenaltyModel::Curve
+            if profile.pvp_rules.blessing_death_rules
+                && config.death_lose_percent().unwrap_or(-1) == -1 =>
+        {
+            death_loss_fraction_841(level, experience, blessings, promoted)
+        }
         crate::formulas::DeathPenaltyModel::Curve => {
             death_loss_fraction(config, level, experience, blessings)
         }
@@ -161,9 +184,11 @@ pub fn apply_victim_experience_loss(
     step_speed_model: StepSpeedModel,
 ) -> bool {
     let lose = std::mem::take(&mut grant.victim_exp_loss);
+    let lose = world.script_lose_experience(grant.cid, lose);
     let Some(v) = world.creatures.player_mut(grant.cid) else {
         return false;
     };
+    grant.old_level = v.level;
     let leveled = lose > 0 && v.remove_experience(lose, step_speed_model);
     grant.new_level = v.level;
     leveled
@@ -222,7 +247,11 @@ pub fn handle_creature_death(
 
     // 772 PvP pool uses pre-death Exp (`crplayer.cc:340` Exp/20) — capture before loss.
     let (pvp_victim_level, pvp_pool) = match world.creatures.get(victim) {
-        Some(CreatureKind::Player(p)) if world_type == WorldType::PvpEnforced => {
+        // 8.53 Hardcore PvP: no experience from player kills (`Hardcore PvP` rev 286592).
+        Some(CreatureKind::Player(p))
+            if world_type == WorldType::PvpEnforced
+                && !world.mechanics.profile.pvp_rules.hardcore_pvp_rules =>
+        {
             (Some(p.level.max(1)), Some(p.experience / 20))
         }
         Some(CreatureKind::Player(p)) => (Some(p.level.max(1)), Some(0)),
@@ -297,8 +326,17 @@ pub fn handle_creature_death(
         // This includes damage from evicted/dead attackers, so payout can be < 100% of Exp.
         let combat_damage = damage_map.combat_damage;
         let grants = distribute_experience(exp_reward, &shares, Some(combat_damage));
+        let mut killer_grants: Vec<(CreatureId, u64)> = killer_entries
+            .iter()
+            .map(|(id, _)| *id)
+            .zip(grants)
+            .collect();
+        if !is_pvp_kill {
+            killer_grants = pool_shared_experience(world, killer_grants, exp_reward);
+        }
 
-        for ((killer_id, _), share) in killer_entries.iter().zip(grants) {
+        for (killer_id, share) in &killer_grants {
+            let share = *share;
             // C++ `GetCreature == NULL || IsDead` → skip (`crcombat.cc:916-918`).
             if world
                 .creatures
@@ -351,26 +389,51 @@ pub fn handle_creature_death(
                         .max(0.0),
                     _ => 1.0,
                 };
+                let raw_share = share;
                 let share = ((share as f64) * rate_exp).floor() as u64;
-                if share > 0
-                    && let Some(k) = world.creatures.player_mut(*killer_id)
-                {
-                    // `800src/player.cpp` `gainExperience`: a bar at 0 grants nothing.
-                    if world.mechanics.profile.stamina_max_minutes > 0 && k.stamina_minutes == 0 {
+                // Stamina on creature kills (`StaminaRules`): half experience in the last
+                // 14 hours (7.8), the 8.41 / 8.55 premium bonus in the top band.
+                let share = if is_pvp_kill {
+                    share
+                } else {
+                    stamina_share(world, *killer_id, share)
+                };
+                // `800src/player.cpp` `gainExperience`: a bar at 0 grants nothing.
+                let has_stamina = world.mechanics.profile.stamina_max_minutes == 0
+                    || world
+                        .creatures
+                        .player(*killer_id)
+                        .is_some_and(|k| k.stamina_minutes > 0);
+                if share > 0 && has_stamina {
+                    // 8.60: experience from a creature is what spends stamina.
+                    if !is_pvp_kill && let Some(k) = world.creatures.player_mut(*killer_id) {
+                        crate::stamina::spend_on_kill(
+                            &mut k.stamina_minutes,
+                            &mut k.stamina_hunt_ms,
+                            decay_now,
+                            world.mechanics.profile.stamina_rules.kill_minutes,
+                        );
+                    }
+                    let gained =
+                        world.script_gain_experience(*killer_id, Some(victim), share, raw_share);
+                    if !world.creature_lives(*killer_id) {
                         continue;
                     }
+                    let Some(k) = world.creatures.player_mut(*killer_id) else {
+                        continue;
+                    };
                     let old_level = k.level;
-                    if k.add_experience(share, step_speed_model) {
+                    if k.add_experience(gained, step_speed_model) {
                         leveled_killers.push(*killer_id);
                     }
-                    world.analytics.note_experience(*killer_id, share);
+                    world.analytics.note_experience(*killer_id, gained);
                     // 772 soul regen on exp (`crcombat.cc:938-955`): Amount >= AttackerLevel.
                     if share >= old_level as u64 {
                         k.arm_soul_regen_timer();
                     }
                     xp_grants.push(XpShareGrant {
                         cid: *killer_id,
-                        amount: share,
+                        amount: gained,
                         old_level,
                         new_level: k.level,
                         victim_exp_loss: 0,
@@ -390,10 +453,16 @@ pub fn handle_creature_death(
                     victim_exp_loss: 0,
                 });
             }
-            let names = player_script_event_names(&world.creatures, *killer_id);
-            crate::lua::lend::with_script_world(world, |events| {
-                events.on_kill(*killer_id, victim, &names);
-            });
+            // A party member who only got a shared part did not kill the creature.
+            if !killer_entries.iter().any(|(id, _)| id == killer_id) {
+                continue;
+            }
+            let names = world.script_event_names(*killer_id);
+            if !names.is_empty() {
+                crate::lua::lend::with_script_world(world, |events| {
+                    events.on_kill(*killer_id, victim, &names);
+                });
+            }
         }
     }
 
@@ -414,25 +483,112 @@ pub fn handle_creature_death(
     (leveled_killers, xp_grants)
 }
 
+/// `share` after the killer's stamina (TibiaWiki `Stamina`, rev 321565, 2010-08-20):
+/// "the last 14 hours of hunting will only yield half the experience" (`half_exp_minutes`,
+/// rounded down), and "Within the first two hours (hour 42 and 41), premium players will
+/// receive an experience bonus of 50% ... rounded down" (`happy_minutes`). A bar at 0 gives
+/// nothing; the caller skips it.
+pub(crate) fn stamina_share(world: &GameWorld, killer: CreatureId, share: u64) -> u64 {
+    let profile = &world.mechanics.profile;
+    let rules = profile.stamina_rules;
+    if profile.stamina_max_minutes == 0 {
+        return share;
+    }
+    let Some(p) = world.creatures.player(killer) else {
+        return share;
+    };
+    if rules.half_exp_minutes > 0 && p.stamina_minutes <= rules.half_exp_minutes {
+        return share / 2;
+    }
+    if rules.happy_minutes == 0 || rules.happy_exp_percent == 0 {
+        return share;
+    }
+    let band_start = profile
+        .stamina_max_minutes
+        .saturating_sub(rules.happy_minutes);
+    if p.stamina_minutes <= band_start || !world.player_is_premium(killer) {
+        return share;
+    }
+    share.saturating_mul(100 + u64::from(rules.happy_exp_percent)) / 100
+}
+
+/// 8.1 shared experience (`SharedExpRules`). The shares of the killers whose party shares
+/// experience right now go into one pool per party, with the 8.4 bonus when the creature
+/// gives more than `bonus_above_exp`; every member then gets an even part, rounded up
+/// (TibiaWiki `Party` rev 230370: "6300 experience points divided equally among the party
+/// members. In a party with 8 members that will be 787.5 experience points each ... it will
+/// round up to 788"). Summons keep their own share ("summons will receive their part of the
+/// experience before shared experience is calculated", `Updates/8.10` rev 282785).
+pub(crate) fn pool_shared_experience(
+    world: &mut GameWorld,
+    grants: Vec<(CreatureId, u64)>,
+    creature_exp: u64,
+) -> Vec<(CreatureId, u64)> {
+    let rules = world.mechanics.profile.shared_exp;
+    if !rules.enabled {
+        return grants;
+    }
+    let mut kept = Vec::with_capacity(grants.len());
+    let mut pools: Vec<(u32, u64)> = Vec::new();
+    for (cid, share) in grants {
+        let party = world
+            .player_party_id(cid)
+            .filter(|&id| world.party_shares_experience(id));
+        match party {
+            Some(id) => match pools.iter_mut().find(|(p, _)| *p == id) {
+                Some((_, total)) => *total += share,
+                None => pools.push((id, share)),
+            },
+            None => kept.push((cid, share)),
+        }
+    }
+    for (party_id, total) in pools {
+        let args = [EventArg::Party(party_id), EventArg::Number(total as f64)];
+        let total = world
+            .run_callback(CallbackKind::ShareExperience, &args)
+            .amount_or(total);
+        let members: Vec<CreatureId> = world
+            .parties
+            .get(&party_id)
+            .map_or_default(|p| p.members.clone());
+        if members.is_empty() {
+            continue;
+        }
+        let percent = if rules.bonus_percent > 0 && creature_exp > u64::from(rules.bonus_above_exp)
+        {
+            100 + u64::from(rules.bonus_percent)
+        } else {
+            100
+        };
+        let divisor = 100 * members.len() as u64;
+        let each = (total.saturating_mul(percent)).div_ceil(divisor);
+        kept.extend(members.into_iter().map(|m| (m, each)));
+    }
+    kept
+}
+
 /// Pack `onDeath` for the victim's registered events, after the native death
 /// (TFS `Creature::onDeath`: `dropCorpse`, then `executeOnDeath` with the corpse).
 pub(crate) fn fire_on_death(world: &mut GameWorld, victim: CreatureId, info: DeathEventInfo) {
-    let death_names = player_script_event_names(&world.creatures, victim);
-    let killer = world
-        .creatures
-        .get(victim)
-        .and_then(|k| k.base().last_hit_by);
-    #[cfg(debug_assertions)]
-    let item_count_before_on_death = world.items.len();
+    let names = world.script_event_names(victim);
+    if names.is_empty() {
+        return;
+    }
+    // A creature that left the world since its hit is no argument for a script.
+    let present = |id: &CreatureId| world.creatures.contains_key(*id);
+    let base = world.creatures.get(victim).map(|k| k.base());
+    let killer = base.and_then(|b| b.last_hit_by).filter(present);
+    let most_damage_killer = base
+        .and_then(|b| b.damage_map.iter_active().max_by_key(|&(_, dmg, _)| dmg))
+        .map(|(id, ..)| id)
+        .filter(present);
+    let info = DeathEventInfo {
+        most_damage_killer,
+        ..info
+    };
     crate::lua::lend::with_script_world(world, |events| {
-        events.on_death(victim, killer, info, &death_names);
+        events.on_death(victim, killer, info, &names);
     });
-    #[cfg(debug_assertions)]
-    debug_assert_eq!(
-        world.items.len(),
-        item_count_before_on_death,
-        "CreatureEvent onDeath must not create items"
-    );
 }
 
 #[path = "death_character_reset.rs"]

@@ -18,7 +18,9 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
-use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::look::{
+    LookWording, classic_item_look, item_look_description_with, look_distance_tfs,
+};
 use crate::login_out::creature_wire_id;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 const MESSAGE_INFO_DESCR: u8 = 0x16;
@@ -59,8 +61,12 @@ impl GameWorld {
             p.shop_owner = Some(wire_id);
             p.shop_items = items;
             p.shop_messages = tfs_rust_content::npcs::NpcShopMessages::default();
-            p.shop_bag_item_id = crate::shop_purchase::DEFAULT_SHOPPING_BAG;
-            p.shop_bag_price = 0;
+            (p.shop_bag_item_id, p.shop_bag_price) = self
+                .mechanics
+                .profile
+                .shop
+                .backpack
+                .unwrap_or((crate::shop_purchase::DEFAULT_SHOPPING_BAG, 0));
         }
         self.send_shop_to_player(player, npc);
         self.player_update_sale_shop_list(player);
@@ -91,12 +97,13 @@ impl GameWorld {
             })
             .collect();
         let messages = shop.messages.clone();
-        let bag_item = if shop.bag_item_id == 0 {
-            crate::shop_purchase::DEFAULT_SHOPPING_BAG
+        let (bag_item, bag_price) = if let Some(backpack) = self.mechanics.profile.shop.backpack {
+            backpack
+        } else if shop.bag_item_id == 0 {
+            (crate::shop_purchase::DEFAULT_SHOPPING_BAG, shop.bag_price)
         } else {
-            shop.bag_item_id
+            (shop.bag_item_id, shop.bag_price)
         };
-        let bag_price = shop.bag_price;
         self.player_open_shop(player, npc, items);
         if let Some(p) = self.creatures.player_mut(player) {
             p.shop_messages = messages;
@@ -162,7 +169,7 @@ impl GameWorld {
             Item::new_single(server_id)
         };
         let player_pos = self.creatures.get(player).map_or_default(|k| k.position());
-        let desc = item_look_description(
+        let desc = item_look_description_with(
             &item,
             it,
             it.weight,
@@ -172,6 +179,7 @@ impl GameWorld {
             None,
             None,
             classic_item_look(&self.codec),
+            LookWording::of(&self.mechanics.profile),
         );
         let msg = format!("You see {desc}");
         self.enqueue_outgoing(
@@ -307,16 +315,14 @@ impl GameWorld {
     pub fn find_shop_npc_for_player(&self, player: CreatureId) -> Option<CreatureId> {
         // Fast path: the shop owner the player already has (audit M4).
         if let Some(npc) = self.player_shop_npc(player)
-            && matches!(self.creatures.get(npc), Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(player))
+            && self.npc_talks_to(npc, player)
         {
             return Some(npc);
         }
         self.creatures.iter().find_map(|(cid, kind)| {
-            if let CreatureKind::Npc(n) = kind {
-                (n.runtime.focus == Some(player)).then_some(cid)
-            } else {
-                None
-            }
+            matches!(kind, CreatureKind::Npc(_))
+                .then_some(cid)
+                .filter(|&cid| self.npc_talks_to(cid, player))
         })
     }
 
@@ -530,6 +536,10 @@ impl GameWorld {
     }
 
     fn player_bag_price(&self, player: CreatureId, bag_id: u16) -> u32 {
+        // 8.3: every backpack costs the same, whatever the NPC sells backpacks for.
+        if let Some((_, price)) = self.mechanics.profile.shop.backpack {
+            return price;
+        }
         let catalog = match self.creatures.get(player) {
             Some(CreatureKind::Player(p)) => p
                 .shop_items
@@ -692,8 +702,11 @@ impl GameWorld {
         }
         let it = self.items_db.items.get(&ItemTypeId(server_id))?;
         let sub_type = if it.is_splash() || it.is_fluid_container() {
-            // 8.0 echoes a color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
-            if matches!(self.codec.version().raw(), 800 | 860) {
+            // 8.60 echoes the fluid type the shop list sent (`send_shop`). 8.0 echoes a
+            // color index (`reverseFluidMap`). 7.72 / 10.98 echo `fluidMap`.
+            if self.codec.version().caps().npc_shop_classic {
+                count
+            } else if self.codec.version().raw() == 800 {
                 client_color_to_fluid_800(count)
             } else {
                 client_fluid_to_server(count)
@@ -706,6 +719,9 @@ impl GameWorld {
 
     fn player_shop_money_total(&self, player: CreatureId) -> u64 {
         let coins = self.player_count_money(player);
+        if !self.mechanics.profile.shop.pays_from_bank {
+            return coins;
+        }
         let bank = match self.creatures.get(player) {
             Some(CreatureKind::Player(p)) => p.economy.balance,
             _ => 0,
@@ -855,6 +871,39 @@ pub(crate) mod tests {
             name: "gold coin".into(),
             container_id: None,
         }
+    }
+
+    /// 8.60 shop: the client echoes the fluid type the shop list sent (0x405560 look,
+    /// 0x405710 buy, 0x4058f0 sell), so a vial of mana (10) comes back as 10, not as
+    /// the 8.0 colour table's purple; wine (2) stays wine.
+    #[test]
+    fn shop_fluid_subtype_860_is_the_fluid_type() {
+        let (mut world, player, _npc) = shop_fixture();
+        {
+            let db = Arc::make_mut(&mut world.items_db);
+            let mut vial = pickup_item_type(ItemTypeId(2006));
+            vial.client_id = 2006;
+            vial.group = tfs_rust_content::otb::ItemType::GROUP_FLUID;
+            db.items.insert(ItemTypeId(2006), vial);
+            db.client_to_server.insert(2006, 2006);
+        }
+        world.codec = tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V860)
+            .expect("860 codec");
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 10),
+            Some((2006, 10))
+        );
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 2),
+            Some((2006, 2))
+        );
+        world.codec = tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V800)
+            .expect("800 codec");
+        assert_eq!(
+            world.resolve_shop_client_item(player, 2006, 2),
+            Some((2006, 10)),
+            "8.0 keeps the colour table"
+        );
     }
 
     #[test]

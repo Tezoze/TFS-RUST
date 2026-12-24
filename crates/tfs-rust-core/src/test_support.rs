@@ -2,7 +2,7 @@
 //!
 //! C++ reference: `tibia-game-master` test patterns; `GameWorld` tick — `game.cpp`, `crmain.cc`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -45,23 +45,15 @@ use crate::creature::Npc;
 use tfs_rust_common::ConnId;
 
 pub fn test_config() -> ConfigManager {
-    let path = std::env::temp_dir().join(format!(
-        "tfs_depot_test_config_{}_{}.lua",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos()),
-    ));
-    std::fs::write(
-        &path,
+    ConfigManager::from_source(
         r"
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
 freePremium = false
 ",
+        "test config",
     )
-    .expect("write temp config.lua");
-    ConfigManager::load(&path).expect("load temp config.lua")
+    .expect("load test config")
 }
 
 #[cfg(test)]
@@ -227,13 +219,12 @@ fn test_player_base(name: &str, pos: Position) -> Player {
         client_icons: 0,
         client_skills: None,
         talk_guard: Default::default(),
-        message_buffer_count: 0,
-        message_buffer_ticks: 0,
         blessings: 0,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
         death_unjustified: Default::default(),
-        registered_creature_events: HashSet::new(),
+        registered_creature_events: Default::default(),
+        skill_rate_carry: Default::default(),
     }
 }
 
@@ -426,6 +417,11 @@ pub(crate) fn test_runtime() -> &'static tokio::runtime::Runtime {
 
 #[cfg(test)]
 pub fn minimal_world() -> GameWorld {
+    minimal_world_with(test_config())
+}
+
+#[cfg(test)]
+pub fn minimal_world_with(config: ConfigManager) -> GameWorld {
     let _guard = test_runtime().enter();
     let mut items_map = HashMap::new();
     items_map.insert(1987u16, bag_item_type(ItemTypeId(1987)));
@@ -461,7 +457,7 @@ pub fn minimal_world() -> GameWorld {
         map,
         SlotMap::default(),
         Box::new(NullEventDispatcher),
-        Rc::new(test_config()),
+        Rc::new(config),
         DbPool::lazy_for_tests().expect("lazy db pool"),
         SpawnManager::from_zones(Vec::new()),
         items_db,
@@ -651,7 +647,7 @@ pub fn lay_synthetic_arena(
 }
 
 pub(crate) fn load_items_db_for(data_dir: &Path) -> Result<ItemDatabase, String> {
-    let ron = ItemDatabase::ron_path(data_dir, tfs_rust_common::ProtocolVersion::V772);
+    let ron = ItemDatabase::base_path(data_dir);
     if !ron.is_file() {
         return Err(format!("items.ron not found: {}", ron.display()));
     }

@@ -1,0 +1,33 @@
+# 8.1 spell groups (spell_groups from 810): attack spells and healing/support spells have
+# separate exhausts, attack 2 s, healing 1 s (TibiaWiki "Exhaust" rev 200405, 2008-11-30).
+# A sorcerer casts Energy Strike; Light Healing goes off on the next beat, but a second
+# strike within 2 s is refused ("You are exhausted.", no mana). A beat is 50 ms.
+name sim_860_exhaust_groups
+version 860
+seed 13
+beats 50
+arena 5
+player p1 0 0
+premium p1
+vocation p1 sorcerer
+level p1 30
+hp p1 100 2000
+mana p1 500 500
+skill p1 magic 20
+learn p1 exori vis
+learn p1 exori flam
+learn p1 exura
+monster m1 yeti 1 0
+at 1 p1 attack m1
+at 2 p1 say exori vis
+at 3 p1 say exura
+at 5 p1 say exori flam
+at 7 p1 say exura
+at 44 p1 say exori flam
+expect 2 p1 mana delta = -20
+expect 3 p1 mana delta = -20
+expect 5 p1 mana delta = 0
+expect 5 p1 hears You are exhausted.
+# Healing is 1 s: a second exura 4 beats after the first is refused too.
+expect 7 p1 mana delta = 0
+expect 44 p1 mana delta = -20

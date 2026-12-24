@@ -40,6 +40,7 @@ function Condition:setTicks(...) end
 ---@field uid any
 Creature = {}
 
+function Creature:addBlessing(...) end
 function Creature:addCondition(...) end
 function Creature:addDamageCondition(...) end
 function Creature:addExperience(...) end
@@ -49,14 +50,24 @@ function Creature:addItemEx(...) end
 function Creature:addMagicLevel(...) end
 function Creature:addMana(...) end
 function Creature:addManaSpent(...) end
+function Creature:addMapMark(...) end
+function Creature:addMoney(...) end
 function Creature:addOutfit(...) end
 function Creature:addOutfitAddon(...) end
 function Creature:addSkillLevel(...) end
 function Creature:addSkillTries(...) end
+function Creature:addSoul(...) end
 function Creature:addSummon(...) end
+function Creature:bankChange(...) end
+function Creature:bankDeposit(...) end
+function Creature:bankTransfer(...) end
+function Creature:bankWithdraw(...) end
 function Creature:canAccessPz(...) end
 function Creature:canCarryMoney(...) end
+function Creature:canLearnSpell(...) end
+function Creature:canSee(...) end
 function Creature:canSeeCreature(...) end
+function Creature:changeSpeed(...) end
 function Creature:computeDamage(...) end
 function Creature:computeHealSpell(...) end
 function Creature:computeHealing(...) end
@@ -68,28 +79,34 @@ function Creature:depositMoney(...) end
 function Creature:drinkLifeFluid(...) end
 function Creature:drinkManaFluid(...) end
 function Creature:feed(...) end
+function Creature:forgetSpell(...) end
 function Creature:getAccountId(...) end
 function Creature:getAccountType(...) end
 function Creature:getBankBalance(...) end
 function Creature:getBaseMagicLevel(...) end
+function Creature:getBaseSpeed(...) end
 function Creature:getCapacity(...) end
 function Creature:getClosestFreePosition(...) end
 function Creature:getCondition(...) end
 function Creature:getContainerById(...) end
 function Creature:getContainerId(...) end
 function Creature:getContainerIndex(...) end
+function Creature:getDamageMap(...) end
 function Creature:getDepotChest(...) end
 function Creature:getDepotItems(...) end
 function Creature:getDepotLocker(...) end
 function Creature:getDirection(...) end
 function Creature:getEffectiveSkillLevel(...) end
 function Creature:getExperience(...) end
+function Creature:getFightMode(...) end
+function Creature:getFollowCreature(...) end
 function Creature:getFood(...) end
 function Creature:getFreeCapacity(...) end
 function Creature:getGroup(...) end
 function Creature:getGuid(...) end
 function Creature:getGuild(...) end
 function Creature:getGuildLevel(...) end
+function Creature:getHealth(...) end
 function Creature:getHouse(...) end
 function Creature:getId(...) end
 function Creature:getInbox(...) end
@@ -102,8 +119,11 @@ function Creature:getLastLogout(...) end
 function Creature:getLevel(...) end
 function Creature:getMagicLevel(...) end
 function Creature:getMana(...) end
+function Creature:getManaSpent(...) end
 function Creature:getMaster(...) end
 function Creature:getMaxHealth(...) end
+function Creature:getMaxMana(...) end
+function Creature:getMaxSoul(...) end
 function Creature:getMoney(...) end
 function Creature:getMurderTimestamps(...) end
 function Creature:getName(...) end
@@ -116,13 +136,18 @@ function Creature:getPosition(...) end
 function Creature:getPremiumEndsAt(...) end
 function Creature:getSex(...) end
 function Creature:getSkillLevel(...) end
+function Creature:getSkillPercent(...) end
+function Creature:getSkillTries(...) end
 function Creature:getSkull(...) end
 function Creature:getSlotItem(...) end
+function Creature:getSoul(...) end
+function Creature:getSpawnPosition(...) end
 function Creature:getSpeed(...) end
 function Creature:getSpellCoeff(...) end
 function Creature:getStamina(...) end
 function Creature:getStorageValue(...) end
 function Creature:getSummons(...) end
+function Creature:getTarget(...) end
 function Creature:getTile(...) end
 function Creature:getTotalMoney(...) end
 function Creature:getTown(...) end
@@ -131,10 +156,16 @@ function Creature:getVocation(...) end
 function Creature:gmLevitate(...) end
 function Creature:gmTeleport(...) end
 function Creature:gmTeleportToPlayer(...) end
+function Creature:hasBlessing(...) end
+function Creature:hasChaseMode(...) end
+function Creature:hasCondition(...) end
 function Creature:hasFlag(...) end
 function Creature:hasLearnedSpell(...) end
 function Creature:hasOutfit(...) end
+function Creature:hasSecureMode(...) end
 function Creature:isCreature(...) end
+function Creature:isDead(...) end
+function Creature:isIdle(...) end
 function Creature:isInGhostMode(...) end
 function Creature:isItem(...) end
 function Creature:isMonster(...) end
@@ -142,11 +173,15 @@ function Creature:isNpc(...) end
 function Creature:isPlayer(...) end
 function Creature:isPremium(...) end
 function Creature:isPzLocked(...) end
+function Creature:isRemoved(...) end
 function Creature:isTile(...) end
+function Creature:learnSpell(...) end
 function Creature:move(...) end
+function Creature:openChannel(...) end
 function Creature:popupFYI(...) end
 function Creature:registerEvent(...) end
 function Creature:remove(...) end
+function Creature:removeBlessing(...) end
 function Creature:removeCondition(...) end
 function Creature:removeExperience(...) end
 function Creature:removeItem(...) end
@@ -155,25 +190,34 @@ function Creature:removeOutfit(...) end
 function Creature:removeOutfitAddon(...) end
 function Creature:removeSummon(...) end
 function Creature:removeTotalMoney(...) end
+function Creature:save(...) end
 function Creature:say(...) end
 function Creature:sendCancelMessage(...) end
+function Creature:sendExtendedOpcode(...) end
 function Creature:sendHouseWindow(...) end
 function Creature:sendOutfitWindow(...) end
 function Creature:sendPrivateMessage(...) end
 function Creature:sendTextMessage(...) end
+function Creature:sendTutorial(...) end
 function Creature:setAccountType(...) end
 function Creature:setBankBalance(...) end
+function Creature:setCapacity(...) end
 function Creature:setDirection(...) end
+function Creature:setDropLoot(...) end
 function Creature:setEditHouse(...) end
 function Creature:setGhostMode(...) end
+function Creature:setHealth(...) end
 function Creature:setInFight(...) end
 function Creature:setItemOutfit(...) end
+function Creature:setMaxHealth(...) end
+function Creature:setMaxMana(...) end
 function Creature:setMonsterOutfit(...) end
 function Creature:setOutfit(...) end
 function Creature:setPremiumEndsAt(...) end
 function Creature:setSex(...) end
 function Creature:setStamina(...) end
 function Creature:setStorageValue(...) end
+function Creature:setTarget(...) end
 function Creature:setTown(...) end
 function Creature:setVocation(...) end
 function Creature:showTextDialog(...) end
@@ -196,13 +240,22 @@ function Game.createMonster(...) end
 function Game.createNpc(...) end
 function Game.createTile(...) end
 function Game.getExperienceStage(...) end
+function Game.getGameState(...) end
 ---@return House[]
 function Game.getHouses() end
 function Game.getInstantSpells(...) end
 function Game.getItemAttributeByName(...) end
+function Game.getMonsterCount(...) end
+function Game.getNpcCount(...) end
+function Game.getPlayerCount(...) end
 ---@return Player[]
 function Game.getPlayers() end
 function Game.getReturnMessage(...) end
+---@return Creature[]
+function Game.getSpectators(...) end
+---@return Town[]
+function Game.getTowns() end
+function Game.getWaypointPositionByName(...) end
 function Game.getWorldType(...) end
 function Game.reload(...) end
 function Game.saveServer(...) end
@@ -235,6 +288,7 @@ function Group:hasFlag(...) end
 Guild = {}
 
 function Guild:getId(...) end
+function Guild:getMembersOnline(...) end
 function Guild:getName(...) end
 
 ---@class House
@@ -242,11 +296,14 @@ House = {}
 
 function House:canEditAccessList(...) end
 function House:getAccessList(...) end
+function House:getBedCount(...) end
 function House:getBeds(...) end
+function House:getDoorCount(...) end
 function House:getDoorIdByPosition(...) end
 function House:getDoors(...) end
 function House:getExitPosition(...) end
 function House:getId(...) end
+function House:getItems(...) end
 function House:getName(...) end
 function House:getOwnerGuid(...) end
 function House:getPlayers(...) end
@@ -271,17 +328,22 @@ Item = {}
 
 function Item:decay(...) end
 function Item:getActionId(...) end
+function Item:getArticle(...) end
 function Item:getAttribute(...) end
 function Item:getContainer(...) end
 function Item:getCount(...) end
+function Item:getCustomAttribute(...) end
 function Item:getDescription(...) end
+function Item:getDestination(...) end
 function Item:getFluidType(...) end
 function Item:getId(...) end
 function Item:getName(...) end
 function Item:getNameDescription(...) end
 function Item:getParent(...) end
+function Item:getPluralName(...) end
 function Item:getPosition(...) end
 function Item:getSubType(...) end
+function Item:getTile(...) end
 function Item:getTopParent(...) end
 function Item:getType(...) end
 function Item:getUniqueId(...) end
@@ -293,9 +355,14 @@ function Item:isItem(...) end
 function Item:isStoreItem(...) end
 function Item:moveTo(...) end
 function Item:remove(...) end
+function Item:removeAttribute(...) end
+function Item:removeCustomAttribute(...) end
 function Item:setActionId(...) end
+---Attack, defense and armor are saved and shown by look, but player combat uses the item type's values for those three. Spells that count the weapon's attack use the item's own.
 function Item:setAttribute(...) end
+function Item:setCustomAttribute(...) end
 function Item:setDecay(...) end
+function Item:setDestination(...) end
 function Item:setStoreItem(...) end
 function Item:setUniqueId(...) end
 function Item:transform(...) end
@@ -303,31 +370,66 @@ function Item:transform(...) end
 ---@class ItemType
 ItemType = {}
 
+function ItemType:getAmmoType(...) end
+function ItemType:getArmor(...) end
 function ItemType:getArticle(...) end
+function ItemType:getAttack(...) end
+function ItemType:getCapacity(...) end
 function ItemType:getCharges(...) end
+function ItemType:getDecayId(...) end
+function ItemType:getDefense(...) end
 function ItemType:getDescription(...) end
 function ItemType:getDestroyId(...) end
+function ItemType:getDuration(...) end
+function ItemType:getExtraDefense(...) end
 function ItemType:getFluidSource(...) end
+function ItemType:getGroup(...) end
+function ItemType:getHitChance(...) end
 function ItemType:getId(...) end
+function ItemType:getMinReqLevel(...) end
+function ItemType:getMinReqMagicLevel(...) end
 function ItemType:getName(...) end
 function ItemType:getNameDescription(...) end
 function ItemType:getPluralName(...) end
+function ItemType:getShootRange(...) end
+function ItemType:getSlotPosition(...) end
+function ItemType:getType(...) end
+function ItemType:getWeaponType(...) end
 function ItemType:getWeight(...) end
+function ItemType:isBlocking(...) end
 function ItemType:isContainer(...) end
 function ItemType:isCorpse(...) end
+function ItemType:isDoor(...) end
 function ItemType:isFluidContainer(...) end
 function ItemType:isGroundTile(...) end
+function ItemType:isMagicField(...) end
 function ItemType:isMovable(...) end
+function ItemType:isPickupable(...) end
+function ItemType:isReadable(...) end
+function ItemType:isRune(...) end
 function ItemType:isStackable(...) end
+function ItemType:isWritable(...) end
 function ItemType:usesSlot(...) end
 
 ---@class MonsterType
 MonsterType = {}
 
+function MonsterType:getArmor(...) end
+function MonsterType:getBaseSpeed(...) end
+function MonsterType:getCorpseId(...) end
+function MonsterType:getDefense(...) end
+function MonsterType:getExperience(...) end
+function MonsterType:getLoot(...) end
 function MonsterType:getManaCost(...) end
+function MonsterType:getMaxHealth(...) end
+function MonsterType:getMaxSummons(...) end
+function MonsterType:getNameDescription(...) end
 function MonsterType:getOutfit(...) end
+function MonsterType:getRace(...) end
 function MonsterType:isConvinceable(...) end
+function MonsterType:isHostile(...) end
 function MonsterType:isIllusionable(...) end
+function MonsterType:isPushable(...) end
 function MonsterType:isSummonable(...) end
 function MonsterType:name(...) end
 
@@ -346,7 +448,10 @@ function MoveEvent:uid(...) end
 ---@class Npc
 Npc = {}
 
+function Npc:canSee(...) end
+function Npc:changeSpeed(...) end
 function Npc:endConversation(...) end
+function Npc:getBaseSpeed(...) end
 function Npc:getDirection(...) end
 function Npc:getFocus(...) end
 function Npc:getHealth(...) end
@@ -358,12 +463,17 @@ function Npc:getParameter(...) end
 function Npc:getPosition(...) end
 function Npc:getSpeechBubble(...) end
 function Npc:getSpeed(...) end
+function Npc:hasCondition(...) end
+function Npc:isDead(...) end
 function Npc:isInTalkRange(...) end
+function Npc:isRemoved(...) end
 function Npc:move(...) end
 function Npc:say(...) end
 function Npc:setDirection(...) end
 function Npc:setFocus(...) end
+function Npc:setHealth(...) end
 function Npc:setMasterPos(...) end
+function Npc:setMaxHealth(...) end
 function Npc:setOutfit(...) end
 function Npc:setSpeechBubble(...) end
 function Npc:teleportTo(...) end
@@ -398,7 +508,10 @@ function NpcType:voice(...) end
 Party = {}
 
 function Party:broadcastPartyLoot(...) end
+function Party:getInviteeCount(...) end
+function Party:getInvitees(...) end
 function Party:getLeader(...) end
+function Party:getMemberCount(...) end
 function Party:getMembers(...) end
 function Party:isSharedExperienceActive(...) end
 function Party:setSharedExperience(...) end
@@ -409,11 +522,13 @@ function Party:setSharedExperience(...) end
 ---@field z any
 Position = {}
 
+function Position:getDistance(...) end
 function Position:getNextPosition(...) end
 function Position:getX(...) end
 function Position:getY(...) end
 function Position:getZ(...) end
 function Position:isInRange(...) end
+function Position:isSightClear(...) end
 function Position:moveUpstairs(...) end
 function Position:sendDistanceEffect(...) end
 function Position:sendMagicEffect(...) end
@@ -443,6 +558,7 @@ function Spell:isSelfTarget(...) end
 function Spell:level(...) end
 function Spell:magicLevel(...) end
 function Spell:mana(...) end
+function Spell:manaPerLevel(...) end
 function Spell:manaPercent(...) end
 function Spell:name(...) end
 function Spell:needDirection(...) end
@@ -451,7 +567,9 @@ function Spell:needTarget(...) end
 function Spell:needWeapon(...) end
 function Spell:onCastSpell(...) end
 function Spell:range(...) end
+function Spell:reagent(...) end
 function Spell:register(...) end
+function Spell:rule(...) end
 function Spell:runeId(...) end
 function Spell:runeMagicLevel(...) end
 function Spell:soul(...) end
@@ -477,17 +595,22 @@ function Tile:addItemEx(...) end
 function Tile:getBottomCreature(...) end
 function Tile:getCreatureCount(...) end
 function Tile:getCreatures(...) end
+function Tile:getFieldItem(...) end
 function Tile:getGround(...) end
 function Tile:getHouse(...) end
 function Tile:getItemByGroup(...) end
 function Tile:getItemById(...) end
 function Tile:getItemByType(...) end
+function Tile:getItemCount(...) end
+function Tile:getItemCountById(...) end
 function Tile:getItems(...) end
 function Tile:getPosition(...) end
 function Tile:getThing(...) end
 function Tile:getThingCount(...) end
+function Tile:getThingIndex(...) end
 function Tile:getTopCreature(...) end
 function Tile:getTopDownItem(...) end
+function Tile:getTopVisibleCreature(...) end
 function Tile:getTopVisibleThing(...) end
 function Tile:hasFlag(...) end
 function Tile:hasProperty(...) end
@@ -509,10 +632,20 @@ Variant = {}
 ---@class Vocation
 Vocation = {}
 
+function Vocation:getAttackSpeed(...) end
 function Vocation:getBase(...) end
+function Vocation:getBaseSpeed(...) end
+function Vocation:getCapacityGain(...) end
 function Vocation:getDemotion(...) end
+function Vocation:getDescription(...) end
+function Vocation:getHealthGain(...) end
 function Vocation:getId(...) end
+function Vocation:getManaGain(...) end
+function Vocation:getMaxSoul(...) end
+function Vocation:getName(...) end
 function Vocation:getPromotion(...) end
+function Vocation:getRequiredManaSpent(...) end
+function Vocation:getRequiredSkillTries(...) end
 
 ---@class Weapon
 Weapon = {}
@@ -564,9 +697,13 @@ Container = {}
 
 function Container:addItem(...) end
 function Container:addItemEx(...) end
+function Container:getArticle(...) end
+function Container:getAttribute(...) end
 function Container:getCapacity(...) end
 function Container:getCorpseOwner(...) end
 function Container:getCount(...) end
+function Container:getCustomAttribute(...) end
+function Container:getDestination(...) end
 function Container:getEmptySlots(...) end
 function Container:getId(...) end
 function Container:getItem(...) end
@@ -574,14 +711,23 @@ function Container:getItemCountById(...) end
 function Container:getItemHoldingCount(...) end
 function Container:getItems(...) end
 function Container:getName(...) end
+function Container:getPluralName(...) end
 function Container:getPosition(...) end
 function Container:getSize(...) end
+function Container:getTile(...) end
 function Container:getType(...) end
 function Container:getWeight(...) end
+function Container:hasAttribute(...) end
 function Container:hasItem(...) end
 function Container:isContainer(...) end
 function Container:isTile(...) end
 function Container:remove(...) end
+function Container:removeAttribute(...) end
+function Container:removeCustomAttribute(...) end
+---Attack, defense and armor are saved and shown by look, but player combat uses the item type's values for those three. Spells that count the weapon's attack use the item's own.
+function Container:setAttribute(...) end
+function Container:setCustomAttribute(...) end
+function Container:setDestination(...) end
 
 ---@class Monster : Creature
 Monster = {}

@@ -2,7 +2,7 @@
 //!
 //! Pack surface: TFS `data/scripts/functions.lua` `Player:conjureItem`.
 //! Hands-only vs backpack is `MechanicsProfile.conjure_from_hands_only`
-//! (`formulas.conjureFromHandsOnly`). Spell scripts keep calling
+//! (on in every era). Spell scripts keep calling
 //! `creature:conjureItem(...)`.
 //!
 //! C++ reference: TFS pack Lua (not a decompile `Conjure` opcode). Dual-hand
@@ -146,6 +146,13 @@ fn conjure_from_hands(
                     break;
                 }
                 world.spell_spend_mana(cid, mana, soul);
+                // A script of `onGainSkillTries` may have changed the blank.
+                let in_hand = [left, right]
+                    .iter()
+                    .any(|&s| world.get_player_inventory_item(cid, s) == Some(iid));
+                if !in_hand || !slot_is_reagent(world, Some(iid), req.reagent_id) {
+                    break;
+                }
             }
             if world
                 .transform_item(iid, ItemTypeId(req.conjure_id), sub)
@@ -175,21 +182,16 @@ fn conjure_from_hands(
     true
 }
 
-/// 772 `RUNE_BLANK` (`GetSpecialObject`), the reagent of every rune spell.
-const BLANK_RUNE: u16 = 3147;
-
 /// 772 `RuneSpell` (`magic.cc`) throws `MAGICITEM` before any `CheckMana` when neither
-/// hand holds a blank rune: no mana, soul or exhaustion is spent. Rune spells are the
-/// `ad...` words. Only with hands-only conjuring (the 772 profile).
-pub(crate) fn rune_spell_without_blank(world: &GameWorld, cid: CreatureId, words: &str) -> bool {
-    if !world.mechanics.profile.conjure_from_hands_only
-        || !words.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("ad"))
-    {
+/// hand holds a blank rune: no mana, soul or exhaustion is spent. `reagent` is the item of
+/// the spell's file. Only with hands-only conjuring (the 772 profile).
+pub(crate) fn reagent_missing(world: &GameWorld, cid: CreatureId, reagent: u16) -> bool {
+    if reagent == 0 || !world.mechanics.profile.conjure_from_hands_only {
         return false;
     }
     let hand = |slot: InventorySlot| world.get_player_inventory_item(cid, slot as u8);
-    !slot_is_reagent(world, hand(InventorySlot::Right), BLANK_RUNE)
-        && !slot_is_reagent(world, hand(InventorySlot::Left), BLANK_RUNE)
+    !slot_is_reagent(world, hand(InventorySlot::Right), reagent)
+        && !slot_is_reagent(world, hand(InventorySlot::Left), reagent)
 }
 
 fn slot_is_reagent(world: &GameWorld, slot: Option<ItemId>, reagent_id: u16) -> bool {

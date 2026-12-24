@@ -37,10 +37,12 @@ fn attack_is_not_gated() {
     // `SetAttackDest` runs unconditionally. The attack cooldown lives in `CanToDoAttack`
     // (`crcombat.cc:442-511`) at `TDAttack` execute time, not at packet receipt.
     assert!(!game_packet_requires_timed_action(&GamePacket::Attack {
-        creature_id: 1
+        creature_id: 1,
+        sequence: 0
     }));
     assert!(!game_packet_requires_timed_action(&GamePacket::Follow {
-        creature_id: 1
+        creature_id: 1,
+        sequence: 0
     }));
 }
 
@@ -126,7 +128,10 @@ fn channel_packets_pass_receipt_gate_during_attack_cooldown() {
     if let Some(k) = world.creatures.get_mut(cid) {
         k.base_mut().delay_attack_ms(now, 60_000);
     }
-    let attack = GamePacket::Attack { creature_id: 1 };
+    let attack = GamePacket::Attack {
+        creature_id: 1,
+        sequence: 0,
+    };
     assert!(
         !world.player_packet_action_ready(cid, &attack),
         "cooldown active"
@@ -141,4 +146,20 @@ fn channel_packets_pass_receipt_gate_during_attack_cooldown() {
             "{packet:?} must not be dropped"
         );
     }
+}
+
+/// The 8.55-8.60 report dialog (`0xF2`) waits for the `0xF2` answer: never dropped by the
+/// action lockout (`sim/860/chat/report_name_npc_creature`).
+#[test]
+fn rule_violation_report_is_not_gated() {
+    assert!(!game_packet_requires_timed_action(
+        &GamePacket::RuleViolationReport(tfs_rust_common::game_packet::RuleViolationPayload {
+            report_type: 0,
+            report_reason: 0,
+            target_name: "Bob".into(),
+            comment: String::new(),
+            translation: String::new(),
+            statement_id: None,
+        })
+    ));
 }

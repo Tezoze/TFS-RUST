@@ -1,0 +1,21 @@
+# 8.0 side of the 8.60 stackable runes: before 8.60 a rune is one object with charges
+# (TibiaWiki `Updates/8.60` rev 320953: "Runes and Potions will become stackable"; the 8.0
+# catalog has no Stackable flag on runes). Using a 3-charge sudden death rune leaves one
+# rune with 2 charges and the load does not change.
+name sim_800_rune_charges
+version 800
+seed 9
+beats 10
+arena 5
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 20
+hp p1 4000 4000
+equip p1 left 3155 3
+monster m1 demon 2 0
+at 2 p1 useon 3155 left m1
+expect 2..4 p1 freecap delta = 0
+expect 4 p1 slot left 3155
+expect 4 p1 stacks 3155 = 1
+expect 2..4 m1 hp delta < 0

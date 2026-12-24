@@ -61,6 +61,57 @@ pub enum ConditionData {
         /// Merge key for idempotence tests; larger `ticks` wins on refresh.
         ticks: i32,
     },
+    /// 8.4 buff spells and 8.0 skill potions ([`SpellBuff`]).
+    SpellBuff(Box<SpellBuff>),
+}
+
+/// Buff shows the "strengthened" icon (8.4 party and stance buffs).
+pub const BUFF_STRENGTHENED: u8 = 1;
+/// No weapon swings and no attack spells or runes (Protector, Swift Foot).
+pub const BUFF_NO_ATTACK: u8 = 2;
+/// No spells or runes at all (Protector).
+pub const BUFF_NO_SPELLS: u8 = 4;
+/// No healing, support or supply spells or runes (Sharpshooter).
+pub const BUFF_NO_SUPPORT_SPELLS: u8 = 8;
+
+/// Timed skill, magic level, speed and regeneration changes from an 8.4 buff spell or an
+/// 8.0 skill potion. The timer is the condition's: `Cycle` seconds, an `Event` every
+/// round, the effect gone at `Cycle == 0`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SpellBuff {
+    /// Flat change per combat skill, indexed like `Player::mdact_skills`.
+    pub skills: [i32; 7],
+    /// Flat magic level change.
+    pub magic: i32,
+    /// Flat speed change (go units, like `ConditionData::Speed`).
+    pub speed: i32,
+    /// `BUFF_*` bits.
+    pub flags: u8,
+    /// Hit points healed every `regen_interval` rounds while the player is fed.
+    pub regen_hp: i32,
+    pub regen_interval: i32,
+    /// Rounds left until the next regeneration tick.
+    pub regen_countdown: i32,
+    /// Server time the restrictions in `flags` end.
+    pub ends_ms: u64,
+}
+
+impl SpellBuff {
+    /// A buff lasting `seconds` (one `ProcessSkills` round each) from `now_ms`.
+    pub fn condition(self, sub_id: u32, seconds: i32, now_ms: u64) -> ActiveCondition {
+        let seconds = seconds.max(1);
+        let buff = Self {
+            ends_ms: now_ms.saturating_add(seconds as u64 * 1000),
+            ..self
+        };
+        ActiveCondition::new(
+            0,
+            sub_id,
+            ConditionType::Attributes,
+            ConditionData::SpellBuff(Box::new(buff)),
+            Some(seconds),
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -76,8 +127,12 @@ pub struct ActiveCondition {
     pub skill_count: i32,
     /// 772 `TSkill::MaxCount` — Event interval in ProcessSkills rounds (fire=8, energy=10, poison=3).
     pub skill_max_count: i32,
-    /// Field/trap DoT — Event ticks skip PvP `(d+1)/2` even when `*DamageOrigin` is a player.
-    pub field_dot: bool,
+    /// 7.9 slime poison (`Game.damage` with `DAMAGE_NONLETHAL`): the poison ends instead of
+    /// dealing the hit that would kill.
+    pub non_lethal: bool,
+    /// The ticks are not halved between players (`CombatParams::full_player_damage`). Not saved: a
+    /// loaded condition has no attacker, so nothing halves it.
+    pub full_player_damage: bool,
 }
 
 impl ActiveCondition {
@@ -97,7 +152,8 @@ impl ActiveCondition {
             timer_rounds_left,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         }
     }
 
@@ -105,11 +161,6 @@ impl ActiveCondition {
     pub fn with_skill_timer(mut self, count: i32, max_count: i32) -> Self {
         self.skill_count = count.max(0);
         self.skill_max_count = max_count.max(0);
-        self
-    }
-
-    pub fn with_field_dot(mut self, field_dot: bool) -> Self {
-        self.field_dot = field_dot;
         self
     }
 
@@ -263,10 +314,6 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
         }
     }
 
-    if incoming.field_dot {
-        existing.field_dot = true;
-    }
-
     if poison_strength_gated {
         if accept_stronger_poison {
             if incoming.timer_rounds_left.is_some() {
@@ -275,6 +322,7 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
             if incoming.skill_max_count > 0 {
                 existing.skill_count = incoming.skill_count;
                 existing.skill_max_count = incoming.skill_max_count;
+                existing.full_player_damage = incoming.full_player_damage;
             }
         }
         return;
@@ -287,6 +335,7 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
     if incoming.skill_max_count > 0 {
         existing.skill_count = incoming.skill_count;
         existing.skill_max_count = incoming.skill_max_count;
+        existing.full_player_damage = incoming.full_player_damage;
     }
 }
 
@@ -373,6 +422,68 @@ pub fn dot_tick_for_condition(
 }
 
 /// Applying the same merge twice is equivalent to applying it once (for supported variants).
+/// Rounds between two events of an 8.1 condition (TibiaWiki "Freezing" rev 217330: "loses 8
+/// hit points every 4 turns").
+const ELEMENTAL_INTERVAL: i32 = 4;
+/// Hit points per freezing event (same page).
+const FREEZING_DAMAGE: i32 = 8;
+/// Growth of a curse per event, per mille. The wiki as of 8.60 ("Cursed" rev 218853): it
+/// "starts at a low number like 1 and each turn it will increase a fixed %", with the percent
+/// depending on the monster; 20% is TFS's.
+const CURSE_GROWTH: i32 = 1200;
+
+/// A monster's freezing or curse that takes `total` hit points in all.
+pub fn elemental_from_total(ctype: ConditionType, total: i32) -> ActiveCondition {
+    let total = total.max(1);
+    let (rank, factor, events) = if ctype == ConditionType::Cursed {
+        let g = f64::from(CURSE_GROWTH) / 1000.0;
+        let events = (1.0 + f64::from(total) * (g - 1.0)).ln() / g.ln();
+        (total, CURSE_GROWTH, events.ceil() as i32)
+    } else {
+        let events = total.saturating_add(FREEZING_DAMAGE - 1) / FREEZING_DAMAGE;
+        (FREEZING_DAMAGE, 0, events)
+    };
+    ActiveCondition {
+        id: 0,
+        sub_id: 0,
+        ctype,
+        data: ConditionData::Damage {
+            total_rank: rank,
+            factor_percent: factor,
+        },
+        timer_rounds_left: Some(events.max(1)),
+        skill_count: ELEMENTAL_INTERVAL,
+        skill_max_count: ELEMENTAL_INTERVAL,
+        non_lethal: false,
+        full_player_damage: false,
+    }
+}
+
+/// The damage of one event of an 8.1 condition with `events_left` events to come, this one
+/// included. Without a growth `total_rank` is the damage of every event; with one it is the
+/// damage still to come, dealt in growing steps.
+pub fn elemental_event(data: &mut ConditionData, events_left: i32) -> i32 {
+    let ConditionData::Damage {
+        total_rank,
+        factor_percent,
+    } = data
+    else {
+        return 0;
+    };
+    if *factor_percent <= 1000 {
+        return *total_rank;
+    }
+    let dmg = if events_left <= 1 {
+        *total_rank
+    } else {
+        let g = f64::from(*factor_percent) / 1000.0;
+        let first = f64::from(*total_rank) * (g - 1.0) / (g.powi(events_left) - 1.0);
+        (first.round() as i32).max(1).min(*total_rank)
+    };
+    *total_rank -= dmg;
+    dmg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,7 +530,8 @@ mod tests {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         }];
         let again = ActiveCondition {
             id: 2,
@@ -429,7 +541,8 @@ mod tests {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         };
         add_condition_merge(&mut v, again.clone());
         let one = v.clone();
@@ -585,5 +698,24 @@ mod tests {
         assert_eq!(weak[0].skill_count, 3);
         assert_eq!(weak[0].skill_max_count, 3);
         assert_eq!(weak[0].timer_rounds_left, Some(200));
+    }
+
+    #[test]
+    fn a_curse_starts_low_grows_and_deals_its_total() {
+        for total in [1, 7, 30, 260, 954] {
+            let mut cond = elemental_from_total(ConditionType::Cursed, total);
+            let events = cond.timer_rounds_left.unwrap();
+            let hits: Vec<i32> = (1..=events)
+                .rev()
+                .map(|left| elemental_event(&mut cond.data, left))
+                .collect();
+            assert_eq!(hits.iter().sum::<i32>(), total);
+            assert!(hits[0] <= 1, "{hits:?}");
+            assert!(hits.windows(2).all(|w| w[0] <= w[1]), "{hits:?}");
+        }
+        let mut ice = elemental_from_total(ConditionType::Freezing, 160);
+        assert_eq!(ice.timer_rounds_left, Some(20));
+        assert_eq!(elemental_event(&mut ice.data, 20), 8);
+        assert_eq!(elemental_event(&mut ice.data, 1), 8);
     }
 }

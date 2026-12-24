@@ -15,29 +15,14 @@ use crate::ids::CreatureId;
 use tfs_rust_common::Position;
 
 const EFFECT_MAGIC_BLUE: u8 = 13;
-const CHALLENGE_RADIUS: usize = 2;
-
-fn is_challenge_words(words: &str) -> bool {
-    let key: String = words
-        .chars()
-        .filter(|c| !matches!(c, ',' | ' '))
-        .collect::<String>()
-        .to_ascii_lowercase();
-    key == "exetares"
-}
 
 impl GameWorld {
-    /// `Some(true)` when `words` is the 7.72 Challenge spell and it was cast natively.
-    pub(crate) fn cast_challenge_spell_772(
-        &mut self,
-        words: &str,
-        cid: CreatureId,
-    ) -> Option<bool> {
-        if !is_challenge_words(words) {
-            return None;
-        }
-        let actor = self.creatures.get(cid)?.position();
-        for ring in &DISC_RINGS[..=CHALLENGE_RADIUS] {
+    /// `Challenge(Actor, ManaPoints, SoulPoints, Radius)` after its `CheckMana`.
+    pub(crate) fn cast_challenge_772(&mut self, cid: CreatureId, radius: usize) -> bool {
+        let Some(actor) = self.creatures.get(cid).map(|k| k.position()) else {
+            return false;
+        };
+        for ring in DISC_RINGS.iter().take(radius + 1) {
             for &(dx, dy) in *ring {
                 let (x, y) = (i32::from(actor.x) + dx, i32::from(actor.y) + dy);
                 let (Ok(x), Ok(y)) = (u16::try_from(x), u16::try_from(y)) else {
@@ -60,7 +45,7 @@ impl GameWorld {
                 }
             }
         }
-        Some(true)
+        true
     }
 
     /// `TMonster::SetTarget` (original binary; `crnonpl.c` `SetTarget` in the byte-exact
@@ -77,17 +62,5 @@ impl GameWorld {
         self.monster_face_toward(monster, target, true);
         let _ = self.monster_set_follow_creature(monster, Some(target));
         self.creature_todo_yield(monster);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_challenge_words;
-
-    #[test]
-    fn challenge_words() {
-        assert!(is_challenge_words("exeta res"));
-        assert!(is_challenge_words("ex,eta, res"));
-        assert!(!is_challenge_words("exura"));
     }
 }

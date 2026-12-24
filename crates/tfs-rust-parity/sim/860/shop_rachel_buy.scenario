@@ -1,0 +1,19 @@
+# 8.60: Rachel greets in the NPC channel, `trade` opens the 8.2 shop window (0x7A), and
+# buying one health potion (60 gp on her 2010 page) takes the gold.
+name sim_860_shop_rachel_buy
+version 860
+seed 5
+beats 260
+arena 5
+player p1 0 0
+level p1 20
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 70 p1 npcsay trade
+at 140 p1 buy 20266 1
+expect 2..69 p1 hears from:n1 Welcome
+expect 70..139 p1 got 0x7a
+expect 140..200 p1 carries 20266 = 1
+expect 200 p1 carries 3031 = 55

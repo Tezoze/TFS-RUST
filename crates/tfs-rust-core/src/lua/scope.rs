@@ -11,7 +11,6 @@ use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::PlayerGuid;
-use tfs_rust_common::Position;
 use tfs_rust_lua::{self, MoveEventKind};
 
 /// Register the Lua database bridge once at server startup. Script writes need no
@@ -37,38 +36,27 @@ pub fn fire_on_monster_spawned(
 /// TFS `Events::eventPlayerOnMoveItem` after native queryAdd, before the transfer.
 pub fn fire_on_player_move_item(
     world: &mut GameWorld,
-    _player: CreatureId,
+    player: CreatureId,
     item: ItemId,
-    _count: u16,
-    _from: Cylinder,
+    count: u16,
+    from: Cylinder,
     to: Cylinder,
 ) -> Result<(), ReturnValue> {
-    crate::player::move_policy::on_player_move_item(world, item, &to)
+    crate::player::move_policy::on_player_move_item(world, item, &to)?;
+    world.script_on_move_item(player, item, count, from, to)
 }
 
 /// TFS `Events::eventPlayerOnItemMoved` after a successful transfer.
 pub fn fire_on_player_item_moved(
     world: &mut GameWorld,
-    _player: CreatureId,
+    player: CreatureId,
     item: ItemId,
-    _count: u16,
-    _from: Cylinder,
+    count: u16,
+    from: Cylinder,
     to: Cylinder,
 ) {
     crate::player::move_policy::on_player_item_moved(world, item, &to);
-}
-
-/// TFS `Events::eventPlayerOnReportBug`.
-pub fn fire_on_player_report_bug(
-    world: &mut GameWorld,
-    player: CreatureId,
-    message: &str,
-    pos: Position,
-    category: u8,
-) {
-    crate::lua::lend::with_script_world(world, |events| {
-        events.on_player_report_bug(player, message, pos, category);
-    });
+    world.script_on_item_moved(player, item, count, from, to);
 }
 
 /// Run the creature login scripts with read context and mutation scope active.
@@ -134,6 +122,12 @@ pub fn fire_on_timer_event(world: &mut GameWorld, event_id: u64) {
     });
 }
 
+/// Run a Lua chunk with the world readable and writable, as a script event would (the
+/// parity simulator's `world lua` line).
+pub fn run_lua_chunk(world: &mut GameWorld, name: &str, chunk: &str) -> Result<(), String> {
+    crate::lua::lend::with_script_world(world, |events| events.exec_chunk(name, chunk))
+}
+
 /// CH-6: Dispatch a talkaction with read context and mutation scope active.
 ///
 /// C++ reference: `talkaction.cpp:84-134` `TalkActions::playerSaySpell` →
@@ -194,18 +188,6 @@ pub fn fire_on_cast_spell(
     has_param: bool,
     param: &str,
 ) -> bool {
-    // 7.72 haste spells run natively (`magic.cc` `MagicGoStrength`).
-    if let Some(ok) = world.cast_go_strength_spell_772(spell_words, cid) {
-        return ok;
-    }
-    // 7.72 Heal Friend runs natively (`magic.cc` `HealFriend`).
-    if let Some(ok) = world.cast_heal_friend_spell_772(spell_words, cid, param) {
-        return ok;
-    }
-    // 7.72 Challenge runs natively (`magic.cc` `Challenge`).
-    if let Some(ok) = world.cast_challenge_spell_772(spell_words, cid) {
-        return ok;
-    }
     if let Some(ok) = crate::native_spell_combat::try_native_instant_cast(
         world,
         spell_words,
@@ -218,6 +200,25 @@ pub fn fire_on_cast_spell(
     }
     crate::lua::lend::with_script_world(world, |events| {
         events.dispatch_on_cast_spell(spell_words, cid, need_direction, has_param, param)
+    })
+}
+
+/// An instant spell cast at the caster's target (8.1 `needTarget` spells, and strikes
+/// with a target in range): the target's position is the centre and the Lua variant
+/// is the target creature.
+pub fn fire_on_cast_spell_at(
+    world: &mut GameWorld,
+    spell_words: &str,
+    cid: CreatureId,
+    target: CreatureId,
+) -> bool {
+    if let Some(ok) =
+        crate::native_spell_combat::try_native_instant_cast_at(world, spell_words, cid, target)
+    {
+        return ok;
+    }
+    crate::lua::lend::with_script_world(world, |events| {
+        events.dispatch_on_cast_spell_at(spell_words, cid, target)
     })
 }
 
@@ -264,30 +265,32 @@ pub fn fire_on_use_action(
     to: tfs_rust_common::Position,
     is_hotkey: bool,
 ) -> bool {
-    if crate::doors::try_use(world, player, item, target_item, to) {
-        return true;
-    }
     let (item_type, action_id, unique_id) =
         world.items.get(item).map_or((ItemTypeId(0), 0, 0), |i| {
             (i.item_type, i.action_id(), i.unique_id())
         });
-    if !world.events.has_use_action(item_type, action_id, unique_id) {
-        return false;
+    // A quest door shares its action id with the quest's chest, so only a script for the door
+    // itself (its item id or unique id) goes before the door rules.
+    let for_this_item = world.events.has_use_action(item_type, 0, unique_id);
+    if !for_this_item && crate::doors::try_use(world, player, item, to) {
+        return true;
     }
-    crate::lua::lend::with_script_world(world, |events| {
-        events.dispatch_on_use_action(
-            player,
-            item,
-            item_type,
-            action_id,
-            unique_id,
-            from,
-            target_item,
-            target_creature,
-            to,
-            is_hotkey,
-        )
-    })
+    let handled = world.events.has_use_action(item_type, action_id, unique_id)
+        && crate::lua::lend::with_script_world(world, |events| {
+            events.dispatch_on_use_action(
+                player,
+                item,
+                item_type,
+                action_id,
+                unique_id,
+                from,
+                target_item,
+                target_creature,
+                to,
+                is_hotkey,
+            )
+        });
+    handled || (for_this_item && crate::doors::try_use(world, player, item, to))
 }
 
 /// TFS `MoveEvents::onCreatureMove` StepOut/StepIn — fire with mutation + ScriptContext.

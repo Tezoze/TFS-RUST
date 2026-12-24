@@ -1,0 +1,5 @@
+scenario monster_refuses_new_field
+heap: match (78 lines)
+rng: match (89 lines)
+state: match (39 lines)
+wire: match (76 lines)

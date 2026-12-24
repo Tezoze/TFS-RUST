@@ -1,0 +1,21 @@
+# 8.2 NPC channel (caps.npc_channel, from 820; TibiaWiki "Updates/8.20" rev 298099, "NPCs
+# Channel" 2010-01-06): after "hi" Rachel answers p1 alone as TALK_FROM_NPC (mode 5); a
+# line typed in the NPC tab (TALK_TO_NPC) reaches only NPCs, so p2 next to them hears
+# neither the question nor the answer. The text is the dialogue's, unchanged: the server
+# adds no {keyword} braces (highlighting is drawn by the 8.60 client).
+name sim_860_npc_channel_answers_private
+version 860
+seed 5
+beats 260
+arena 5
+player p1 0 0
+player p2 0 1
+npc n1 rachel 1 0
+at 2 p1 say hi
+at 100 p1 npcsay job
+expect 2..99 p1 hears talk:5 Welcome Parity p1! Whats your need?
+expect 2..99 not p2 hears from:n1 Welcome
+expect 100..199 p1 hears from:n1 I am the head alchemist of Carlin.
+expect 100..199 not p2 hears from:n1 head alchemist
+expect 100..199 not p2 hears from:p1 job
+expect 100..199 not p1 hears from:n1 {

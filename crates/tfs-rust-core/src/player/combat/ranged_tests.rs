@@ -1565,7 +1565,7 @@ fn distance_probe_rolls_with_skill_after_level_up_try() {
 
     // One Probe try reaches level 21.
     let profile = world.mechanics.profile;
-    let per_try = profile.combat_skill_tries(world.config.rate_skill().unwrap_or(1.0));
+    let per_try = 1;
     let idx = SkillNr::Distance.try_index();
     let need = {
         let p = world.creatures.player(cid).unwrap();

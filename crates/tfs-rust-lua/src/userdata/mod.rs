@@ -1,12 +1,15 @@
 //! Lua userdata bindings for game objects.
 
+pub(crate) mod area_combat;
 pub mod combat;
 pub mod condition;
 pub mod container;
+mod creature_state;
 pub mod group;
 pub mod guild;
 pub mod house;
 pub mod item;
+mod item_shared;
 pub mod item_type;
 pub mod monster;
 pub mod monster_type;
@@ -14,10 +17,13 @@ pub mod npc;
 pub mod party;
 pub mod player;
 mod player_admin;
+mod player_state;
 pub mod position;
 pub mod spell;
 pub mod tile;
+mod tile_reads;
 pub mod town;
+mod type_info;
 pub mod vocation;
 pub mod weapon;
 

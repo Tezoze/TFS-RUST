@@ -549,7 +549,7 @@ impl<'a> HouseStore<'a> {
 
     /// Free-account + deleted-character house owners (`EvictFreeAccounts` /
     /// `EvictDeletedCharacters`). Rows are `(house_id, owner_guid)`.
-    pub async fn policy_eviction_rows(&self) -> Result<Vec<(u32, u32)>> {
+    pub async fn policy_eviction_rows(&self, free_premium: bool) -> Result<Vec<(u32, u32)>> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as u32);
@@ -558,8 +558,9 @@ impl<'a> HouseStore<'a> {
              LEFT JOIN players p ON p.id = h.owner \
              LEFT JOIN accounts a ON a.id = p.account_id \
              WHERE h.owner != 0 AND (p.id IS NULL OR p.deletion != 0 \
-               OR a.premium_ends_at < ?)",
+               OR (NOT ? AND a.premium_ends_at < ?))",
         )
+        .bind(free_premium)
         .bind(now)
         .fetch_all(self.pool.inner())
         .await?;

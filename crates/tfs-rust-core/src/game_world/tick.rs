@@ -25,7 +25,10 @@ impl GameWorld {
         if self.clock.round_nr.is_multiple_of(10) {
             self.net_load_check();
         }
+        self.tick_server_status();
         self.tick_other_minute_jobs();
+        self.script_tick_think(1000);
+        self.script_tick_timed_events();
         for kick in kick {
             self.sessions.idle_kicks.push(kick);
         }
@@ -84,6 +87,7 @@ impl GameWorld {
         if fired.creatures {
             self.process_creatures();
             self.tick_stamina();
+            self.tick_party_shared_exp();
         }
         let creatures_us = t0.elapsed().as_micros();
 
@@ -210,6 +214,7 @@ impl GameWorld {
     /// No lag guard and no subsystem firing — those belong to [`Self::advance_beat`] / `AdvanceGame`.
     pub fn move_creatures(&mut self, delay_ms: u64) {
         self.clock.server_ms = self.clock.server_ms.saturating_add(delay_ms);
+        self.run_kept_pushes();
         self.drain_todo_queue();
     }
 }

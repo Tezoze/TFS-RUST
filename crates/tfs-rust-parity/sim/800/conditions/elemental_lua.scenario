@@ -1,0 +1,22 @@
+# 8.0 side of the 8.1 elemental conditions: the 8.0 server has no freezing, dazzled or
+# cursed (elemental_conditions from 810), so the same script conditions do nothing.
+name sim_800_conditions_elemental_lua
+version 800
+seed 1
+beats 200
+arena 4
+player p1 0 0
+hp p1 500 500
+player p2 0 2
+hp p2 500 500
+player p3 0 -2
+hp p3 500 500
+at 2 world lua local c = Condition(CONDITION_FREEZING) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p1):addCondition(c)
+at 2 world lua local c = Condition(CONDITION_DAZZLED) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p2):addCondition(c)
+at 2 world lua local c = Condition(CONDITION_CURSED) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p3):addCondition(c)
+expect 3 p1 not condition freezing
+expect 3 p2 not condition dazzled
+expect 3 p3 not condition cursed
+expect 2..200 p1 hp delta = 0
+expect 2..200 p2 hp delta = 0
+expect 2..200 p3 hp delta = 0

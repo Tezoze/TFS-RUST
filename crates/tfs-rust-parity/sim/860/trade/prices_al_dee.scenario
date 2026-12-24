@@ -1,0 +1,24 @@
+# 8.60 Rookgaard prices: Al Dee (data/versions/860/npc/scripts/al_dee.lua, from his 2010
+# page) sells a rope for 50 gp and buys it back for 8 gp (the rope lands in the free
+# hand, so the sale includes equipped items), sells a backpack for 10 gp.
+name sim_860_trade_prices_al_dee
+version 860
+seed 5
+beats 500
+arena 5
+player p1 0 0
+level p1 5
+equip p1 bag 2854
+equip p1 left 3031 100
+npc n1 al_dee 1 0
+at 2 p1 say hi
+at 100 p1 npcsay trade
+at 200 p1 buy 3003 1
+at 300 p1 sell 3003 1 equipped
+at 400 p1 buy 2854 1
+expect 200..260 p1 hears msg Bought 1 rope for 50 gold.
+expect 260 p1 carries 3031 = 50
+expect 300..360 p1 hears msg Sold 1 rope for 8 gold.
+expect 360 p1 carries 3031 = 58
+expect 400..460 p1 hears msg Bought 1 backpack for 10 gold.
+expect 460 p1 carries 3031 = 48

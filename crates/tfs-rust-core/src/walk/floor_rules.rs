@@ -177,4 +177,55 @@ mod tests {
         assert_eq!(move_top_rel(ItemTypeId(476), true), Some((0, 0, 1)));
         assert_eq!(move_top_rel(ItemTypeId(476), false), None);
     }
+
+    /// The stairs, ramps and holes 7.8 to 8.0 added have no 7.72 rule and move by the
+    /// `floor_change` of their catalog row.
+    #[test]
+    fn stairs_new_in_8_0_change_floor() {
+        use crate::map::apply_item_tile_flags;
+        use crate::test_world::support::minimal_world;
+        use crate::tile::{Tile, TileBody};
+        use tfs_rust_common::{Position, ProtocolVersion};
+        use tfs_rust_content::items::ItemDatabase;
+
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let at = Position::new(100, 100, 8);
+        for version in [ProtocolVersion::V800, ProtocolVersion::V860] {
+            let db = ItemDatabase::load_version(&data, version).expect("items");
+            let lands = |id: u16| {
+                let mut world = minimal_world();
+                for z in 7..=9 {
+                    for x in 98..=102 {
+                        for y in 98..=102 {
+                            let tile = Tile::Normal(TileBody::default());
+                            world.map.insert_tile(Position::new(x, y, z), tile);
+                        }
+                    }
+                }
+                let id = ItemTypeId(id);
+                let mut body = TileBody::default();
+                body.ground = Some(id);
+                apply_item_tile_flags(&mut body, &db.items[&id], &db);
+                world.map.insert_tile(at, Tile::Normal(body));
+                world.floor_change_step(at, true).map(|(to, _)| to)
+            };
+            for (ids, to) in [
+                (&[5257, 5259, 6911][..], Position::new(99, 100, 7)),
+                (&[5258, 6915], Position::new(100, 99, 7)),
+                (&[6909], Position::new(101, 100, 7)),
+                (&[6913], Position::new(100, 101, 7)),
+                (
+                    &[
+                        5544, 5691, 5731, 6127, 6128, 6129, 6130, 6172, 6173, 6754, 6755, 6756,
+                        6917, 6918, 6919, 6920, 6921, 6922, 6923, 6924, 7053, 7181, 7182,
+                    ],
+                    Position::new(100, 100, 9),
+                ),
+            ] {
+                for &id in ids {
+                    assert_eq!(lands(id), Some(to), "{id} in {version:?}");
+                }
+            }
+        }
+    }
 }

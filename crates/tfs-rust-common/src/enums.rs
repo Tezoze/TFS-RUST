@@ -249,6 +249,21 @@ pub enum ShootEffect {
     WhirlwindAxe = 26,
     WhirlwindClub = 27,
     EtherealSpear = 28,
+    /// 8.1-8.60 `ShootType_t`; the 8.60 client has 42 missiles.
+    Ice = 29,
+    Earth = 30,
+    Holy = 31,
+    SuddenDeath = 32,
+    FlashArrow = 33,
+    FlammingArrow = 34,
+    ShiverArrow = 35,
+    EnergyBall = 36,
+    SmallIce = 37,
+    SmallHoly = 38,
+    SmallEarth = 39,
+    EarthArrow = 40,
+    Explosion = 41,
+    Cake = 42,
 }
 
 // --- `Display` for logging (`tasks/Idioms-audit.md` §9) ---
@@ -488,6 +503,20 @@ impl fmt::Display for ShootEffect {
             Self::WhirlwindAxe => "whirlwind-axe",
             Self::WhirlwindClub => "whirlwind-club",
             Self::EtherealSpear => "ethereal-spear",
+            Self::Ice => "ice",
+            Self::Earth => "earth",
+            Self::Holy => "holy",
+            Self::SuddenDeath => "sudden-death",
+            Self::FlashArrow => "flash-arrow",
+            Self::FlammingArrow => "flaming-arrow",
+            Self::ShiverArrow => "shiver-arrow",
+            Self::EnergyBall => "energy-ball",
+            Self::SmallIce => "small-ice",
+            Self::SmallHoly => "small-holy",
+            Self::SmallEarth => "small-earth",
+            Self::EarthArrow => "earth-arrow",
+            Self::Explosion => "explosion",
+            Self::Cake => "cake",
         })
     }
 }

@@ -45,14 +45,21 @@ impl GameWorld {
                 (owner != 0).then_some((id, owner))
             })
             .collect();
+        let free_premium = self.config.get_bool("freePremium").unwrap_or(false);
         let store = HouseStore::new(&self.db);
-        let mut evict = store.policy_eviction_rows().await.unwrap_or_default();
+        let mut evict = store
+            .policy_eviction_rows(free_premium)
+            .await
+            .unwrap_or_default();
         if !guild_halls.is_empty() {
-            let leaders = store.guild_leader_guids().await.unwrap_or_default();
-            for (house_id, owner) in guild_halls {
-                if !leaders.contains(&owner) {
-                    evict.push((house_id, owner));
-                }
+            match store.guild_leader_guids().await {
+                Ok(leaders) => evict.extend(
+                    guild_halls
+                        .into_iter()
+                        .filter(|(_, owner)| !leaders.contains(owner)),
+                ),
+                // An unreadable list is not an empty one: nobody loses a guild hall over it.
+                Err(e) => tracing::warn!(error = %e, "guild leaders load failed"),
             }
         }
         if !evict.is_empty() {

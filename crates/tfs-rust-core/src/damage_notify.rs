@@ -21,6 +21,12 @@ const COLOR_LIGHTGREEN: u8 = 30;
 const COLOR_LIGHTBLUE: u8 = 35;
 const COLOR_RED: u8 = 180;
 const COLOR_ORANGE: u8 = 198;
+/// The 8.x element colours (Ice, Holy, Death only exist from 8.1). Last-resort
+/// source: TFS 8.60 `TEXTCOLOR_TEAL/YELLOW/DARKRED` (`const.h`, `game.cpp`
+/// `combatGetTypeInfo`).
+const COLOR_TEAL: u8 = 143;
+const COLOR_YELLOW: u8 = 210;
+const COLOR_DARKRED: u8 = 108;
 
 impl GameWorld {
     /// `TSkillHitpoints::Set` after a hit: player data to the victim, then the
@@ -55,6 +61,7 @@ impl GameWorld {
                 health_percent: percent.min(100) as u8,
             })
             .into_bytes();
+        self.mark_outdated_where_unseen(target);
         self.broadcast_announce_changed(pos, packet);
     }
 
@@ -88,7 +95,10 @@ impl GameWorld {
             CombatType::Physical => damage_text_color(blood),
             CombatType::Earth => COLOR_LIGHTGREEN,
             CombatType::Fire => COLOR_ORANGE,
-            CombatType::Energy => COLOR_LIGHTBLUE,
+            CombatType::Energy | CombatType::Drown => COLOR_LIGHTBLUE,
+            CombatType::Ice => COLOR_TEAL,
+            CombatType::Holy => COLOR_YELLOW,
+            CombatType::Death => COLOR_DARKRED,
             _ => COLOR_RED,
         };
         if primary == CombatType::Physical {
@@ -164,7 +174,10 @@ impl GameWorld {
             CombatType::Physical => damage_text_color(self.creature_blood_type(target)),
             CombatType::Earth => COLOR_LIGHTGREEN,
             CombatType::Fire => COLOR_ORANGE,
-            CombatType::Energy => COLOR_LIGHTBLUE,
+            CombatType::Energy | CombatType::Drown => COLOR_LIGHTBLUE,
+            CombatType::Ice => COLOR_TEAL,
+            CombatType::Holy => COLOR_YELLOW,
+            CombatType::Death => COLOR_DARKRED,
             _ => COLOR_RED,
         }
     }

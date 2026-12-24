@@ -17,7 +17,9 @@ use tokio::sync::mpsc::Receiver;
 use tracing::trace;
 
 use crate::game_world::GameWorld;
+use crate::script_events::creature_arg;
 use tfs_rust_common::PlayerGuid;
+use tfs_rust_common::script_event::{CallbackKind, CreatureHook, EventArg};
 
 /// Game-thread pending commands with receive Instant (OBS-1 command age).
 pub(crate) type PendingQueue = VecDeque<(Instant, GameCommand)>;
@@ -60,9 +62,14 @@ pub(crate) fn handle_game_packet(
             }
         }
         GamePacket::ExtendedOpcode { opcode, buffer } => {
-            world
-                .protocol_hooks
-                .extended_opcode(conn_id, opcode, buffer);
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                let args = [
+                    creature_arg(cid),
+                    EventArg::int(opcode),
+                    EventArg::Text(buffer),
+                ];
+                world.run_creature_hook(CreatureHook::ExtendedOpcode, cid, &args);
+            }
         }
         GamePacket::Move(dir) => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
@@ -83,13 +90,21 @@ pub(crate) fn handle_game_packet(
         GamePacket::StopAutoWalk => {
             walk::stop_auto_walk(world, conn_id, now, game_rx, cmd_tx, pending);
         }
-        GamePacket::Attack { creature_id } => {
+        GamePacket::Attack {
+            creature_id,
+            sequence,
+        } => {
+            world.sessions.attack_sequence.insert(conn_id, sequence);
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=false)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, false);
             }
         }
-        GamePacket::Follow { creature_id } => {
+        GamePacket::Follow {
+            creature_id,
+            sequence,
+        } => {
+            world.sessions.attack_sequence.insert(conn_id, sequence);
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 // 772 `CAttack(Follow=true)` — `receiving.cc:1133-1155`.
                 world.player_set_attack_dest(conn_id, cid, creature_id, true);
@@ -280,12 +295,14 @@ pub(crate) fn handle_game_packet(
                 let pos = payload
                     .position
                     .unwrap_or_else(|| world.creatures.get(cid).map_or_default(|k| k.position()));
-                crate::lua::scope::fire_on_player_report_bug(
-                    world,
-                    cid,
-                    &payload.message,
-                    pos,
-                    payload.category,
+                world.run_callback(
+                    CallbackKind::ReportBug,
+                    &[
+                        creature_arg(cid),
+                        EventArg::Text(payload.message),
+                        EventArg::Position(pos),
+                        EventArg::int(payload.category),
+                    ],
                 );
             }
         }
@@ -433,6 +450,16 @@ pub(crate) fn handle_game_packet(
         GamePacket::RemoveRuleViolation { name } => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.remove_request_772(cid, &name);
+            }
+        }
+        GamePacket::RuleViolationReport(report) => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_report_860(cid, &report);
+            }
+        }
+        GamePacket::CloseNpcChannel => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_close_npc_channel(cid);
             }
         }
         GamePacket::CancelRuleViolation => {

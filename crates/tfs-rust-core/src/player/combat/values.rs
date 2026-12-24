@@ -26,6 +26,7 @@ use crate::inventory::{
     PLAYER_INVENTORY_SLOT_FIRST, PLAYER_INVENTORY_SLOT_LAST, WEAPON_AMMO, WEAPON_AXE, WEAPON_CLUB,
     WEAPON_DISTANCE, WEAPON_SHIELD, WEAPON_SWORD, item_counts_as_armor_at_slot,
 };
+use tfs_rust_common::enums::CombatType;
 
 /// Skill index used by `ProbeValue` — C++ `SKILL_*` (`enums.hh:555-566`).
 ///
@@ -191,7 +192,8 @@ impl GameWorld {
             let Some(it) = self.items_db.items.get(&item.item_type) else {
                 return (fist_attack, SkillNr::Fist);
             };
-            return (it.attack, SkillNr::from_weapon_type(it.weapon_type));
+            let attack = self.player_under_level_attack(cid, &[Some(iid)], it.attack);
+            return (attack, SkillNr::from_weapon_type(it.weapon_type));
         }
         if weapons.missile.is_some() {
             // Bow without ammo: attack 0, still `WEAPON_AMMO` → Distance (`crcombat.cc:171-174`).
@@ -200,6 +202,8 @@ impl GameWorld {
                 .and_then(|aid| self.items.get(aid))
                 .and_then(|i| self.items_db.items.get(&i.item_type))
                 .map_or(0, |it| it.attack);
+            let attack =
+                self.player_under_level_attack(cid, &[weapons.missile, weapons.ammo], attack);
             return (attack, SkillNr::Distance);
         }
         if let Some(iid) = weapons.throw_ {
@@ -209,7 +213,8 @@ impl GameWorld {
             let Some(it) = self.items_db.items.get(&item.item_type) else {
                 return (fist_attack, SkillNr::Fist);
             };
-            return (it.attack, SkillNr::Distance);
+            let attack = self.player_under_level_attack(cid, &[Some(iid)], it.attack);
+            return (attack, SkillNr::Distance);
         }
         if weapons.wand.is_some() {
             // Wand attack value is 0; skill maps via `WEAPON_NONE` → Fist (`crcombat.cc:180-181`).
@@ -218,10 +223,83 @@ impl GameWorld {
         (fist_attack, SkillNr::Fist)
     }
 
+    /// 8.0 weapon level requirements (`weapon_under_level_percent`): `attack` scaled down
+    /// when the player is below the required level of any of `items` (a weapon and its
+    /// ammunition). News 536: "your attack value will decrease". Unchanged before 8.0, where
+    /// such a weapon is not used at all ([`Self::combat_weapon_passes_restrict_gates`]).
+    pub(crate) fn player_under_level_attack(
+        &self,
+        cid: CreatureId,
+        items: &[Option<crate::ids::ItemId>],
+        attack: i32,
+    ) -> i32 {
+        let percent = self.mechanics.profile.weapon_under_level_percent;
+        if percent == 0 {
+            return attack;
+        }
+        let Some(CreatureKind::Player(p)) = self.creatures.get(cid) else {
+            return attack;
+        };
+        let level = p.level.max(0) as u32;
+        let under = items.iter().flatten().any(|&iid| {
+            self.items
+                .get(iid)
+                .and_then(|i| self.items_db.items.get(&i.item_type))
+                .is_some_and(|it| level < it.min_req_level)
+        });
+        if under {
+            attack * i32::from(percent) / 100
+        } else {
+            attack
+        }
+    }
+
     /// 772 `TCombat::GetDefendValue` — `crcombat.cc:191-218`.
     ///
     /// Priority: `Shield` → `Close` → `Throw` → `Missile`(0) → fist race defend.
     pub fn player_get_defend_value(&self, cid: CreatureId) -> (i32, SkillNr) {
+        let (value, skill) = self.player_get_defend_value_base(cid);
+        (value + self.player_weapon_extra_defense(cid), skill)
+    }
+
+    /// Weapon extra defense ("Def: 20 +1"), added to whichever defend value is used
+    /// (TFS 8.60 `Player::getDefense`). 0 before 8.0 (`weapon_extra_defense`, news 536).
+    fn player_weapon_extra_defense(&self, cid: CreatureId) -> i32 {
+        if !self.mechanics.profile.weapon_extra_defense {
+            return 0;
+        }
+        let weapons = self.player_resolve_combat_weapons(cid);
+        weapons
+            .close
+            .or(weapons.throw_)
+            .and_then(|iid| self.items.get(iid))
+            .and_then(|item| {
+                let it = self.items_db.items.get(&item.item_type)?;
+                Some(
+                    item.attributes
+                        .as_ref()
+                        .and_then(|a| a.get_extra_defense())
+                        .unwrap_or(it.extra_defense),
+                )
+            })
+            .unwrap_or(0)
+    }
+
+    /// 8.1 elemental melee weapon: `(element, element attack value)` of the wielded close
+    /// weapon, or `None` (no element, or before 8.1: `weapon_element_damage`).
+    pub(crate) fn player_weapon_element(&self, cid: CreatureId) -> Option<(CombatType, i32)> {
+        if !self.mechanics.profile.weapon_element_damage {
+            return None;
+        }
+        let iid = self.player_resolve_combat_weapons(cid).close?;
+        let it = self.items_db.items.get(&self.items.get(iid)?.item_type)?;
+        let element = it.abilities.element_type?;
+        let damage = i32::from(it.abilities.element_damage);
+        let damage = self.player_under_level_attack(cid, &[Some(iid)], damage);
+        (damage > 0).then_some((element, damage))
+    }
+
+    fn player_get_defend_value_base(&self, cid: CreatureId) -> (i32, SkillNr) {
         let fist_defense = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.fist_defense,
             _ => return (0, SkillNr::Fist),

@@ -55,10 +55,12 @@ fn rat_type() -> MonsterType {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            ..MonsterDefenses::default()
         },
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -581,14 +583,21 @@ fn respawn_772_randomized_in_regen_band() {
     // regen = 60s; no players → max_timer = 60s; draw ∈ [30s, 60s].
     let regen = 60_000u64;
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
-        assert!(
-            delay >= regen / 2 && delay <= regen,
-            "delay {delay} outside [{}, {}]",
-            regen / 2,
-            regen
-        );
+        let delay = world.compute_respawn_delay_rounds(regen);
+        assert!((30..=60).contains(&delay), "delay {delay} outside [30, 60]");
     }
+}
+
+/// `StartMonsterhomeTimer` draws whole seconds: every one from half to the full time comes
+/// up, the longest included.
+#[test]
+fn respawn_772_draws_whole_seconds() {
+    let mut world = beat_driven_test_world();
+    world.mechanics.profile.respawn_model = crate::formulas::RespawnModel::Monsterhome772;
+    let drawn: std::collections::BTreeSet<u32> = (0..500)
+        .map(|_| world.compute_respawn_delay_rounds(10_000))
+        .collect();
+    assert_eq!(drawn.into_iter().collect::<Vec<_>>(), [5, 6, 7, 8, 9, 10]);
 }
 
 /// 772 respawn scales down above 200 players: `max_timer = regen * 200 / (n/2 + 100)`.
@@ -603,13 +612,13 @@ fn respawn_772_scales_down_above_200_players() {
             .insert(format!("P{i}"), CreatureId::default());
     }
     let regen = 60_000u64;
-    // n=300 → denom = 150+100 = 250 → max_timer = 60000*200/250 = 48000.
-    // draw ∈ [24000, 48000] — strictly below the no-load [30000, 60000] band.
+    // n=300 → denom = 150+100 = 250 → max_timer = 60*200/250 = 48.
+    // draw ∈ [24, 48] — below the no-load [30, 60] band.
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
+        let delay = world.compute_respawn_delay_rounds(regen);
         assert!(
-            (24_000..=48_000).contains(&delay),
-            "delay {delay} outside [24000, 48000] for 300 players"
+            (24..=48).contains(&delay),
+            "delay {delay} outside [24, 48] for 300 players"
         );
     }
 }
@@ -625,12 +634,12 @@ fn respawn_772_halves_above_800_players() {
             .insert(format!("P{i}"), CreatureId::default());
     }
     let regen = 60_000u64;
-    // n=900 → max_timer = 60000*2/5 = 24000. draw ∈ [12000, 24000].
+    // n=900 → max_timer = 60*2/5 = 24. draw ∈ [12, 24].
     for _ in 0..50 {
-        let delay = world.compute_respawn_delay_ms(regen);
+        let delay = world.compute_respawn_delay_rounds(regen);
         assert!(
-            (12_000..=24_000).contains(&delay),
-            "delay {delay} outside [12000, 24000] for 900 players"
+            (12..=24).contains(&delay),
+            "delay {delay} outside [12, 24] for 900 players"
         );
     }
 }
@@ -647,8 +656,36 @@ fn respawn_1098_stays_fixed() {
     }
     let regen = 60_000u64;
     for _ in 0..10 {
-        assert_eq!(world.compute_respawn_delay_ms(regen), regen);
+        assert_eq!(world.compute_respawn_delay_rounds(regen), 60);
     }
+}
+
+/// `rateSpawn` 2 is twice as fast in both models, and never below one round.
+#[test]
+fn rate_spawn_divides_the_delay() {
+    use crate::formulas::RespawnModel;
+    let mut world = beat_driven_test_world();
+    let set = |world: &mut GameWorld, rate: &str| {
+        world.config = std::rc::Rc::new(
+            crate::config::ConfigManager::from_source(&format!("rateSpawn = {rate}"), "test")
+                .unwrap(),
+        );
+    };
+    set(&mut world, "2");
+    world.mechanics.profile.respawn_model = RespawnModel::Fixed;
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 30);
+    world.mechanics.profile.respawn_model = RespawnModel::Monsterhome772;
+    for _ in 0..50 {
+        assert!((15..=30).contains(&world.compute_respawn_delay_rounds(60_000)));
+    }
+    set(&mut world, "0.5");
+    for _ in 0..50 {
+        assert!((60..=120).contains(&world.compute_respawn_delay_rounds(60_000)));
+    }
+    set(&mut world, "1000");
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 1);
+    world.mechanics.profile.respawn_model = RespawnModel::Fixed;
+    assert_eq!(world.compute_respawn_delay_rounds(60_000), 1);
 }
 
 fn poison_spider_type() -> MonsterType {
@@ -679,10 +716,12 @@ fn poison_spider_type() -> MonsterType {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            ..MonsterDefenses::default()
         },
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -1214,7 +1253,7 @@ fn respawn_blocked_by_nearby_player_draws_timer_once() {
     world.spawns.arm_home(0, 0, 10);
     world.seed_parity_rng(42);
     let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
-    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+    let expected_delay = expected.random(30, 60) as u32;
 
     for attempt in 1..=2u64 {
         let now = world.spawns.homes[0].timer_at.expect("home timer armed");
@@ -1267,7 +1306,7 @@ fn startup_failed_placement_draws_timer_once() {
     );
     assert_eq!(world.parity_rng.draw_count(), 1);
     let expected = crate::sim_glibc_rand::GlibcRngState::seed(42);
-    let expected_delay = crate::spawn::ms_to_rounds(expected.random(30_000, 60_000) as u64);
+    let expected_delay = expected.random(30, 60) as u32;
     assert_eq!(world.spawns.homes[0].timer_at, Some(10 + expected_delay));
 }
 
@@ -1307,5 +1346,146 @@ fn player_death_sends_800_death_dialog_only_on_800() {
         if expect {
             assert!(dead_msg < dialog, "dialog follows the death message");
         }
+    }
+}
+
+const OVERSPAWN_HOME: Position = Position {
+    x: 100,
+    y: 100,
+    z: 7,
+};
+
+/// One rat on a spawn with `radius`, on a long strip of ground on floors 6 and 7.
+fn overspawn_scene(
+    version: tfs_rust_common::MechanicsVersion,
+    radius: i32,
+) -> (GameWorld, CreatureId) {
+    let mut world = beat_driven_test_world();
+    world.mechanics.profile = crate::formulas::MechanicsProfile::for_version(version);
+    let mut monsters = HashMap::new();
+    monsters.insert("rat".into(), rat_type());
+    world.monsters_db = Arc::new(MonsterDatabase { monsters });
+    for x in 95..=170 {
+        for y in 98..=102 {
+            for z in 6..=7 {
+                ensure_walkable_tile(
+                    &mut world.map,
+                    Position::new(x, y, z),
+                    TEST_SYNTHETIC_GROUND_WP,
+                );
+            }
+        }
+    }
+    world.spawns = SpawnManager::from_zones(vec![SpawnZone {
+        center: OVERSPAWN_HOME,
+        radius,
+        entries: vec![SpawnEntry::Monster {
+            name: "Rat".into(),
+            position: OVERSPAWN_HOME,
+            spawntime_ms: 5_000,
+            direction: Some(2),
+        }],
+    }]);
+    world.startup_spawns();
+    let (rat, _) = world.creatures.iter().next().expect("rat");
+    (world, rat)
+}
+
+/// Puts the rat on `to` and lets it think once, then waits out the respawn time.
+fn lure(world: &mut GameWorld, rat: CreatureId, to: Position) {
+    let from = world.creatures.get(rat).expect("rat").position();
+    world.map.unregister_creature_at(from, rat);
+    world
+        .creatures
+        .get_mut(rat)
+        .expect("rat")
+        .base_mut()
+        .position = to;
+    world.map.register_creature_at(to, rat);
+    if let Some(m) = world.creatures.monster_mut(rat) {
+        m.state = crate::creature::MonsterState::Attacking;
+    }
+    world.monster_idle_stimulus(rat);
+    world.process_creatures();
+    for _ in 0..40 {
+        world.advance_beat(200);
+    }
+}
+
+#[test]
+fn a_monster_lured_away_overspawns_in_740() {
+    // Spawn radius, where the rat is lured to, rats afterwards.
+    for (radius, to, rats) in [
+        (50, Position::new(110, 100, 7), 1),
+        (50, Position::new(111, 100, 7), 2),
+        (50, Position::new(165, 100, 7), 2),
+        (50, Position::new(100, 100, 6), 2),
+        (2, Position::new(110, 100, 7), 1),
+        (2, Position::new(111, 100, 7), 2),
+    ] {
+        let (mut world, rat) = overspawn_scene(tfs_rust_common::MechanicsVersion::V740, radius);
+        lure(&mut world, rat, to);
+        assert!(world.creatures.contains_key(rat), "{radius} {to:?}");
+        assert_eq!(world.creatures.len(), rats, "{radius} {to:?}");
+    }
+}
+
+/// The lured rat no longer belongs to the spawn: its death makes no third one.
+#[test]
+fn the_death_of_an_overspawned_monster_does_not_respawn_it() {
+    let (mut world, rat) = overspawn_scene(tfs_rust_common::MechanicsVersion::V740, 50);
+    lure(&mut world, rat, Position::new(120, 100, 7));
+    assert_eq!(world.creatures.len(), 2);
+    world.remove_creature(rat);
+    for _ in 0..40 {
+        world.advance_beat(200);
+    }
+    assert_eq!(world.creatures.len(), 1);
+}
+
+#[test]
+fn a_monster_out_of_its_home_vanishes_since_750() {
+    for version in [ProtocolVersion::V772, ProtocolVersion::V860] {
+        for (to, stays) in [
+            (Position::new(111, 100, 7), true),
+            (Position::new(100, 100, 6), true),
+            (Position::new(151, 100, 7), false),
+        ] {
+            let (mut world, rat) = overspawn_scene(version.into(), 50);
+            lure(&mut world, rat, to);
+            assert_eq!(
+                world.creatures.contains_key(rat),
+                stays,
+                "{version:?} {to:?}"
+            );
+            assert_eq!(world.creatures.len(), 1, "{version:?} {to:?}");
+        }
+    }
+}
+
+/// "They will not overspawn by themselves": only an attacking monster goes past the range.
+#[test]
+fn a_monster_does_not_stray_out_of_its_spawn_by_itself_in_740() {
+    use crate::creature::MonsterState::{Attacking, Idle};
+    let v740 = tfs_rust_common::MechanicsVersion::V740;
+    // Spawn radius, where the rat stands, its state, where it wants to go, may it.
+    for (radius, at, state, to, may) in [
+        (50, 109, Idle, 110, true),
+        (50, 110, Idle, 111, false),
+        (50, 110, Attacking, 111, true),
+        (2, 102, Idle, 103, false),
+        // Lured out of a small home but not far enough to be free: it can still move.
+        (2, 106, Idle, 107, true),
+        (2, 110, Idle, 111, false),
+    ] {
+        let (mut world, rat) = overspawn_scene(v740, radius);
+        let m = world.creatures.monster_mut(rat).expect("rat");
+        m.state = state;
+        m.base.position = Position::new(at, 100, 7);
+        assert_eq!(
+            world.monster_move_possible_planning(rat, Position::new(to, 100, 7)),
+            may,
+            "{radius} {at} {state:?} {to}"
+        );
     }
 }

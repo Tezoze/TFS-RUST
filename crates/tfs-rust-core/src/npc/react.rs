@@ -447,6 +447,7 @@ pub fn apply_dialogue_plan(
                         data: ctx.data,
                         numbers: ctx.captures,
                         text: ctx.session_string.clone(),
+                        message: text.to_string(),
                     };
                     let result = host.invoke_custom_action_with_vars(
                         meta.npc_id,
@@ -466,6 +467,10 @@ pub fn apply_dialogue_plan(
                         if old != new {
                             apply_session_set(var, new, &mut plan, ctx, trace);
                         }
+                    }
+                    if vars.text != ctx.session_string {
+                        plan.session_string = Some(vars.text.clone());
+                        ctx.session_string = vars.text;
                     }
                     match result {
                         Ok(()) => {

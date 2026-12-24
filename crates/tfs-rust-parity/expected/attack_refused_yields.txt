@@ -1,0 +1,5 @@
+scenario attack_refused_yields
+heap: match (22 lines)
+rng: match (12 lines)
+state: match (12 lines)
+wire: match (23 lines)

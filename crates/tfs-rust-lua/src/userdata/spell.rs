@@ -14,6 +14,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use mlua::{Lua, RegistryKey, UserData, UserDataMethods, Value};
+use tfs_rust_content::spell_rule::{RuleValue, SpellRule};
+
+use crate::script_watch::{self, ScriptType};
 
 /// Spell type constants — mirrors `enums.h:75-76`.
 const SPELL_INSTANT: i32 = 1;
@@ -23,12 +26,16 @@ const SPELL_RUNE: i32 = 2;
 #[derive(Debug, Clone, Default)]
 pub struct PendingSpell {
     pub spell_type: i32,
+    /// Instant spells: the number NPCs teach the spell by (`spell:id(n)`).
+    pub id: u16,
     pub name: String,
     pub words: String,
     pub level: u32,
     pub magic_level: u32,
     pub mana: u32,
     pub mana_percent: u32,
+    pub mana_per_level: u32,
+    pub reagent: u16,
     pub soul: u32,
     pub group: u8,
     pub cooldown: u32,
@@ -89,6 +96,8 @@ pub struct PendingSpell {
     /// the function name (set via `spell.onCastSpell = function(...) end` assignment,
     /// or via the `:onCastSpell("functionName")` method).
     pub on_cast_callback: Option<String>,
+    /// `spell:rule(name, { ... })`.
+    pub rule: Option<SpellRule>,
 }
 
 impl PendingSpell {
@@ -137,10 +146,12 @@ pub fn register_spell_metatable(lua: &Lua) -> Result<(), mlua::Error> {
 
     // `Spell(type)` constructor — C++ `luaSpellCreate` (`luascript.cpp:15775`).
     // Registered via `register_class` (class table + `__call` ctor). Gap 7a.
-    let spell_new = lua.create_function(|_, spell_type: i32| {
+    let spell_new = lua.create_function(|lua, spell_type: i32| {
         if matches!(spell_type, SPELL_INSTANT | SPELL_RUNE) {
+            let spell = Rc::new(RefCell::new(PendingSpell::new(spell_type)));
+            script_watch::made(lua, ScriptType::Spell, Rc::as_ptr(&spell) as usize);
             Ok(Some(SpellBuilder {
-                spell: Rc::new(RefCell::new(PendingSpell::new(spell_type))),
+                spell,
                 on_cast_fn: Rc::new(RefCell::new(None)),
             }))
         } else {
@@ -212,6 +223,47 @@ impl UserData for SpellBuilder {
             this.spell.borrow_mut().mana_percent = percent;
             Ok(true)
         });
+
+        // `spell:manaPerLevel(n)`: n mana for each level of the caster, on top of `mana`.
+        methods.add_method_mut("manaPerLevel", |_, this, mana: u32| {
+            this.spell.borrow_mut().mana_per_level = mana;
+            Ok(true)
+        });
+
+        // `spell:reagent(itemId)`: must be in a hand, or nothing happens and no mana is spent.
+        methods.add_method_mut("reagent", |_, this, item: u16| {
+            this.spell.borrow_mut().reagent = item;
+            Ok(true)
+        });
+
+        // `spell:rule(name, { settings })`: the server casts this spell, with these numbers.
+        methods.add_method_mut(
+            "rule",
+            |_, this, (name, settings): (String, Option<mlua::Table>)| {
+                let mut values = std::collections::BTreeMap::new();
+                for pair in settings.iter().flat_map(mlua::Table::pairs::<Value, Value>) {
+                    let (key, value) = pair?;
+                    let Value::String(key) = key else {
+                        return Err(mlua::Error::runtime(format!(
+                            "rule \"{name}\": the settings are {{ name = value }}"
+                        )));
+                    };
+                    let key = key.to_str()?.to_string();
+                    let value = rule_value(&value).ok_or_else(|| {
+                        mlua::Error::runtime(format!(
+                            "rule \"{name}\": {key} is not a whole number, a text or true/false"
+                        ))
+                    })?;
+                    values.insert(key, value);
+                }
+                let rule = SpellRule::parse(&name, values).map_err(mlua::Error::runtime)?;
+                let mut spell = this.spell.borrow_mut();
+                rule.check_place(spell.is_rune())
+                    .map_err(|why| mlua::Error::runtime(format!("rule \"{name}\": {why}")))?;
+                spell.rule = Some(rule);
+                Ok(true)
+            },
+        );
 
         // `spell:soul(soul)` — sets soul cost.
         methods.add_method_mut("soul", |_, this, soul: u32| {
@@ -405,11 +457,15 @@ impl UserData for SpellBuilder {
             Ok(true)
         });
 
-        // `spell:id(id)` / `rune:runeId(id)` — for rune spells, sets the rune
-        // item id. C++ `luaSpellItemId` (`luascript.cpp`) — both names map to
-        // the same field. Data pack uses `rune:runeId(id)` in rune scripts.
+        // `spell:id(n)` — the number NPCs teach an instant spell by. On a rune it is the
+        // rune's item id, like `rune:runeId(id)`.
         methods.add_method_mut("id", |_, this, id: u16| {
-            this.spell.borrow_mut().rune_id = id;
+            let mut spell = this.spell.borrow_mut();
+            if spell.is_rune() {
+                spell.rune_id = id;
+            } else {
+                spell.id = id;
+            }
             Ok(true)
         });
 
@@ -442,6 +498,7 @@ impl UserData for SpellBuilder {
         // callback function was captured via `__newindex`, stores it in
         // `_pending_spell_callbacks` at the same index.
         methods.add_method("register", |lua, this, ()| {
+            script_watch::registered(lua, ScriptType::Spell, Rc::as_ptr(&this.spell) as usize);
             let globals = lua.globals();
             let pending: mlua::Table = globals.get("_pending_spells")?;
             let len = pending.len()?;
@@ -479,6 +536,16 @@ impl UserData for SpellBuilder {
             },
         );
     }
+}
+
+fn rule_value(value: &Value) -> Option<RuleValue> {
+    Some(match value {
+        Value::Integer(n) => RuleValue::Int(*n),
+        Value::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => RuleValue::Int(*n as i64),
+        Value::Boolean(b) => RuleValue::Bool(*b),
+        Value::String(s) => RuleValue::Text(s.to_str().ok()?.to_string()),
+        _ => return None,
+    })
 }
 
 // `PendingSpell` must be UserData so it can be stored in the `_pending_spells` Lua table.

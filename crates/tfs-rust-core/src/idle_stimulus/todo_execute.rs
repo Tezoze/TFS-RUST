@@ -77,6 +77,7 @@ impl GameWorld {
                 channel_id,
                 addressee,
                 check_spamming,
+                npc_partner,
             } => {
                 // C++ `TDTalk` — `cract.cc:848-856`. Player `CTalk` stores CheckSpamming=true
                 // and runs `Talk()` (spells, mute, RecordTalk, SendTalk). NPC / Hicks use
@@ -94,6 +95,11 @@ impl GameWorld {
                     {
                         self.apply_todo_result_catch(cid, rv);
                     }
+                } else if let Some(player) = npc_partner
+                    && self.codec.version().caps().npc_channel
+                {
+                    // 8.2 NPC channel: the answer goes to its player only.
+                    self.npc_say_to_player(cid, player, &text);
                 } else {
                     let is_monster = self
                         .creatures
@@ -184,11 +190,21 @@ impl GameWorld {
                                 Some(weapon_dist == 1 && cheb > 1)
                             })
                             .unwrap_or(false);
-                        if fist_out_of_range {
-                            let server_ms = self.clock.server_ms;
+                        if self.monster_attack_dest_out_of_reach(cid) {
+                            // `Attack()` drops a target beyond 8 squares or on another floor
+                            // before it looks at the weapon: `StopAttack(0)`, `TARGETLOST`
+                            // (`crcombat.c` `Attack`).
                             if let Some(k) = self.creatures.get_mut(cid) {
-                                k.base_mut().delay_attack_ms(server_ms, 200);
+                                k.base_mut().attack_target = None;
                             }
+                            trace_creature_todo(self, cid, "execute_attack_target_lost");
+                            self.creature_todo_clear(cid);
+                            self.creature_todo_yield(cid);
+                            TodoExecuteKind::AttackDeferred
+                        } else if fist_out_of_range {
+                            // `Attack()` first keeps the target in the fight (`BlockLogout`), then
+                            // `DelayAttack(200)` and the throw.
+                            self.monster_do_attacking(cid, EVENT_CREATURE_THINK_INTERVAL_MS);
                             trace_creature_todo(self, cid, "execute_attack_out_of_range");
                             self.creature_todo_clear(cid);
                             self.creature_todo_yield(cid);
@@ -257,49 +273,14 @@ impl GameWorld {
                     // `use_bound_772`: bound objects are used where and as they are now.
                     let obj1 = self.rebind_use_object(cid, bound, obj1).unwrap_or(obj1);
                     let obj2 = obj2.map(|o2| self.rebind_use_target_creature(o2).unwrap_or(o2));
-                    // F8 S5 — walk-to-reach via `Go`-prepend (C++ `Use` executor
-                    // `cract.cc:600-760`): if obj1 is a map tile and the player isn't
-                    // adjacent, prepend `Go` + re-enqueue `Use` + `ToDoStart`. This
-                    // replaces the bespoke `walk_action_due` path for the ToDo flow.
-                    //
-                    // F8 D6 — reach predicate uses the same-z Chebyshev `dx>1 || dy>1`
-                    // form (matches `ObjectInRange(1)` for same-z, `info.cc:233-257`),
-                    // NOT `look_distance_tfs` (which adds +15 for Δz and would misroute
-                    // a cross-floor source into a walk). Cross-floor sources are now
-                    // rejected at enqueue by `validate_action_object_z_floor` (D2).
-                    let needs_walk = obj1.pos.x != 0xFFFF
-                        && self.creatures.get(cid).is_some_and(|k| {
-                            let pp = k.position();
-                            let dx = (i32::from(pp.x) - i32::from(obj1.pos.x)).unsigned_abs();
-                            let dy = (i32::from(pp.y) - i32::from(obj1.pos.y)).unsigned_abs();
-                            dx > 1 || dy > 1
-                        });
-                    if needs_walk {
-                        let now = Instant::now();
-                        match self.setup_player_walk_to_target(cid, obj1.pos, now) {
-                            Ok(()) => {
-                                // `push_front(Use)` then `push_front(Go)` → `[Go, Use, ...]`
-                                // (C++ `ToDoGo(dest)` + re-enqueue `ToDoUse`, `cract.cc:600-760`).
-                                if let Some(k) = self.creatures.get_mut(cid) {
-                                    k.base_mut().todo.queue.push_front(CreatureAction::Use {
-                                        obj1,
-                                        obj2,
-                                        open_index,
-                                        bound,
-                                    });
-                                    k.base_mut().todo.queue.push_front(CreatureAction::Go);
-                                }
-                                if self.todo_start_go_delay(cid, true) {
-                                    self.schedule_immediate_todo_wakeup(cid);
-                                }
-                                trace_creature_todo(self, cid, "execute_use_walk_to_reach");
-                                TodoExecuteKind::Deferred
-                            }
-                            Err(rv) => {
-                                self.apply_todo_result_catch(cid, rv);
-                                TodoExecuteKind::Wait
-                            }
-                        }
+                    // `ToDoUse` planned the walk to Obj1 when the packet came. An object that
+                    // has been moved away since is refused by `Use` (`ObjectAccessible`), after
+                    // the reach of a far use and the start of the multiuse time.
+                    let out_of_reach =
+                        obj1.pos.x != 0xFFFF && !self.object_in_range(cid, obj1.pos, 1);
+                    if out_of_reach && obj2.is_none() {
+                        self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                        TodoExecuteKind::Wait
                     } else {
                         // F8 S4/D7 — `TDUse` execute (`cract.cc:833-836` + `Use` executor
                         // `cract.cc:727-768`). After Obj1 adjacency is confirmed, check Obj2
@@ -344,8 +325,8 @@ impl GameWorld {
                                 });
                                 if distuse || rune_far || action_far {
                                     // DistUse: Chebyshev ≤ 7 (`cract.cc:761`).
-                                    // Rune / Action allowFarUse: TFS `canUseFar` `areInRange<7,5>`
-                                    // (`actions.cpp:255-274`) — fire from standing tile.
+                                    // The same reach for a rune or an action with `allowFarUse`:
+                                    // it fires from the standing tile.
                                     let (too_far, floor_rv) =
                                         self.creatures.get(cid).map_or((true, None), |k| {
                                             let pp = k.position();
@@ -367,7 +348,7 @@ impl GameWorld {
                                                     .unsigned_abs();
                                                 let dy = (i32::from(pp.y) - i32::from(o2.pos.y))
                                                     .unsigned_abs();
-                                                (dx > 7 || dy > 5, None)
+                                                (dx > 7 || dy > 7, None)
                                             } else {
                                                 let dx = (i32::from(pp.x) - i32::from(o2.pos.x))
                                                     .unsigned_abs();
@@ -393,15 +374,13 @@ impl GameWorld {
                                         );
                                         return Some(TodoExecuteKind::Wait);
                                     }
-                                    // TFS `Actions::canUseFar` LoS (`actions.cpp:272-274`):
-                                    // `checkLineOfSight && !canThrowObjectTo(..., multiFloor=false)`.
-                                    // Action has no `blockWalls` — always check for `action_far`.
-                                    // 772 outcome: `Map::throw_possible` (`info.cc:1154`), not TFS Bresenham.
-                                    if action_far
-                                        && let Some(pp) =
-                                            self.creatures.get(cid).map(|k| k.position())
+                                    // `Use` (operate.c) asks `ThrowPossible` before it looks at
+                                    // Obj1, so a rune is refused here ahead of its magic level,
+                                    // its exhaustion and its own range, without a puff.
+                                    if let Some(pp) = self.creatures.get(cid).map(|k| k.position())
                                         && !self.map.throw_possible(pp, o2.pos, 0)
                                     {
+                                        self.player_apply_multiuse_exhaust(cid);
                                         self.apply_todo_result_catch(cid, ReturnValue::CannotThrow);
                                         trace_creature_todo(self, cid, "execute_use_far_use_los");
                                         return Some(TodoExecuteKind::Wait);
@@ -438,10 +417,18 @@ impl GameWorld {
                         // helpers skip the ready check + walk-to-reach — the ToDo arm handles
                         // adjacency via `Go`-prepend and timing via `Wait{100}` +
                         // `CalculateDelay`). On `Err(rv)` apply the C++ `RESULT` catch
-                        // (`cract.cc:870-889`). Multiuse exhaustion is set inside
-                        // `player_use_item_ex_core` on two-object success (`cract.cc:765`).
+                        // (`cract.cc:870-889`).
                         trace_creature_todo(self, cid, "execute_use");
-                        let result = self.execute_player_use(cid, obj1, obj2, open_index);
+                        // `EarliestMultiuseTime` is set before `::Use`, so a use that throws
+                        // still exhausts (`cract.c` `TCreature::Use`).
+                        if obj2.is_some() {
+                            self.player_apply_multiuse_exhaust(cid);
+                        }
+                        let result = if out_of_reach {
+                            Err(ReturnValue::NotPossible)
+                        } else {
+                            self.execute_player_use(cid, obj1, obj2, open_index)
+                        };
                         if let Err(rv) = result {
                             self.apply_todo_result_catch(cid, rv);
                         }
@@ -464,63 +451,24 @@ impl GameWorld {
                     Some(thing) => self.rebind_bound_move_object(cid, thing, obj),
                     None => Some(obj),
                 };
-                if let (Some(crate::thing::Thing::Creature(pushed)), Some(now)) = (bound, rebound)
-                    && pushed != cid
-                    && now.pos == dest
-                {
-                    // The pushed creature already stands on the destination: `CheckMapDestination`
-                    // finds the tile taken by itself (`MovePossible` false) and throws `NOROOM`
-                    // (`operate.cc:513-519`); there is no same-tile shortcut in `Move`.
-                    self.apply_todo_result_catch(cid, ReturnValue::NotEnoughRoom);
-                    TodoExecuteKind::Wait
-                } else if let Some(obj) = rebound {
-                    // F8 S5 — walk-to-reach via `Go`-prepend. For map-tile sources, if the
-                    // player isn't within 1 tile of the source, prepend `Go` + re-enqueue
-                    // `Move` + `ToDoStart`. C++ `Move` executor re-validates the object at
-                    // execute time (`Obj.exists()` → `NOTACCESSIBLE`); the throw-destination
-                    // range check runs inside `player_move_item` after the walk (matches C++
-                    // behavior — walk there, then fail if dest unreachable). The reactive
-                    // path's `throw_dest_reachable_after_walk_to_item` pre-check stays in
-                    // `player_move_item` for the reactive caller; on the ToDo path it's a
-                    // no-op (player is adjacent after the walk, so `dx <= 1 && dy <= 1`).
-                    let needs_walk = obj.pos.x != 0xFFFF
-                        && self.creatures.get(cid).is_some_and(|k| {
-                            let pp = k.position();
-                            let dx = (i32::from(pp.x) - i32::from(obj.pos.x)).unsigned_abs();
-                            let dy = (i32::from(pp.y) - i32::from(obj.pos.y)).unsigned_abs();
-                            dx > 1 || dy > 1
-                        });
-                    if needs_walk {
-                        let now = Instant::now();
-                        match self.setup_player_walk_to_target(cid, obj.pos, now) {
-                            Ok(()) => {
-                                if let Some(k) = self.creatures.get_mut(cid) {
-                                    k.base_mut().todo.queue.push_front(CreatureAction::Move {
-                                        obj,
-                                        dest,
-                                        count,
-                                        bound,
-                                    });
-                                    k.base_mut().todo.queue.push_front(CreatureAction::Go);
-                                }
-                                if self.todo_start_go_delay(cid, true) {
-                                    self.schedule_immediate_todo_wakeup(cid);
-                                }
-                                trace_creature_todo(self, cid, "execute_move_walk_to_reach");
-                                TodoExecuteKind::Deferred
-                            }
-                            Err(rv) => {
-                                self.apply_todo_result_catch(cid, rv);
-                                TodoExecuteKind::Wait
-                            }
-                        }
+                if let Some(obj) = rebound {
+                    // The walk to the object was planned when the packet came. One that is out
+                    // of reach by now is refused (`CheckMoveObject`, `ObjectAccessible(1)`).
+                    if obj.pos.x != 0xFFFF && !self.object_in_range(cid, obj.pos, 1) {
+                        self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                        TodoExecuteKind::Wait
                     } else {
                         // F8 S4 — `TDMove` execute (`cract.cc:823-826`). C++ `CalculateDelay`
                         // `default` case: delay 0 (`cract.cc:946-948`); no gate. Re-validate the
                         // object, then dispatch to `player_move_thing` (reroute only — already
                         // exists, F8 §0.1 F5). On `Err(rv)` apply the `RESULT` catch.
                         trace_creature_todo(self, cid, "execute_move");
-                        let result = self.execute_player_move(cid, obj, dest, count);
+                        let result = match bound {
+                            Some(crate::thing::Thing::Item(item)) => {
+                                self.execute_player_item_move(cid, obj, dest, count, Some(item))
+                            }
+                            _ => self.execute_player_move(cid, obj, dest, count),
+                        };
                         if let Err(rv) = result {
                             self.apply_todo_result_catch(cid, rv);
                         }
@@ -528,6 +476,15 @@ impl GameWorld {
                         TodoExecuteKind::Wait
                     }
                 } else {
+                    // `TCreature::Move` delays the attack for any creature it is to move, before
+                    // it looks where that one is by now.
+                    if let Some(crate::thing::Thing::Creature(moved)) = bound
+                        && moved != cid
+                        && self.creatures.contains_key(moved)
+                        && let Some(k) = self.creatures.get_mut(cid)
+                    {
+                        k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
+                    }
                     self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
                     TodoExecuteKind::Wait
                 }
@@ -535,47 +492,10 @@ impl GameWorld {
             CreatureAction::Turn { obj } => {
                 // F8 S4 — `TDTurn` execute (`cract.cc:838-841`). C++ `CalculateDelay`
                 // `default` case: delay 0 (`cract.cc:946-948`); no gate.
-                //
-                // F8 D3 — walk-to-reach via `Go`-prepend (C++ `ToDoTurn` `cract.cc:1340-1341`:
-                // `if(!ObjectInRange(this->ID, Obj, 1)) this->ToDoGo(ObjX, ObjY, ObjZ, false,
-                // INT_MAX)`). For map-tile sources, if the player isn't within 1 tile,
-                // prepend `Go` + re-enqueue `Turn` + `ToDoStart` — same shape as the `Use`/
-                // `Move` S5 arms. The reach predicate uses the same-z Chebyshev `dx>1 ||
-                // dy>1` form as the `Move` arm (matches `ObjectInRange(1)` for same-z; the
-                // Δz case is D2/D6, handled separately). On `Err(rv)` from
-                // `setup_player_walk_to_target` apply the C++ `RESULT` catch
-                // (`cract.cc:870-889`).
-                let needs_walk = obj.pos.x != 0xFFFF
-                    && self.creatures.get(cid).is_some_and(|k| {
-                        let pp = k.position();
-                        let dx = (i32::from(pp.x) - i32::from(obj.pos.x)).unsigned_abs();
-                        let dy = (i32::from(pp.y) - i32::from(obj.pos.y)).unsigned_abs();
-                        dx > 1 || dy > 1
-                    });
-                if needs_walk {
-                    let now = Instant::now();
-                    match self.setup_player_walk_to_target(cid, obj.pos, now) {
-                        Ok(()) => {
-                            // `push_front(Turn)` then `push_front(Go)` → `[Go, Turn, ...]`
-                            // (C++ `ToDoGo(dest)` + re-enqueue `ToDoTurn`, `cract.cc:1341`).
-                            if let Some(k) = self.creatures.get_mut(cid) {
-                                k.base_mut()
-                                    .todo
-                                    .queue
-                                    .push_front(CreatureAction::Turn { obj });
-                                k.base_mut().todo.queue.push_front(CreatureAction::Go);
-                            }
-                            if self.todo_start_go_delay(cid, true) {
-                                self.schedule_immediate_todo_wakeup(cid);
-                            }
-                            trace_creature_todo(self, cid, "execute_turn_walk_to_reach");
-                            TodoExecuteKind::Deferred
-                        }
-                        Err(rv) => {
-                            self.apply_todo_result_catch(cid, rv);
-                            TodoExecuteKind::Wait
-                        }
-                    }
+                // As for `TDMove`, nobody walks after an object that is out of reach by now.
+                if obj.pos.x != 0xFFFF && !self.object_in_range(cid, obj.pos, 1) {
+                    self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                    TodoExecuteKind::Wait
                 } else {
                     // Adjacent (or inventory/container source) — dispatch to the
                     // `player_rotate_item` executor (F8 §0.1 F2 — nothing existed to
@@ -614,6 +534,20 @@ impl GameWorld {
         Some(kind)
     }
 
+    /// `DISTUSE`: the item works on a target out of reach.
+    pub(crate) fn item_uses_from_afar(&self, item_id: ItemId) -> bool {
+        self.items.get(item_id).is_some_and(|item| {
+            let t = item.item_type;
+            self.items_db.is_distuse(t)
+                || self
+                    .spells
+                    .runes_by_id
+                    .get(&t.get())
+                    .is_some_and(|r| r.allow_far_use)
+                || self.events.action_allows_far_use(t, item.action_id())
+        })
+    }
+
     /// F8 S4/S5 — `TDUse` execute dispatch. Re-validates the object(s) at execute time
     /// (mirrors C++ `Obj.exists()` in the `Use` executor, `cract.cc:727-760`), applies
     /// `ObjectAccessible(..., 1)` (`operate.cc:2495`, hook-side for `HANG` items), then
@@ -635,6 +569,10 @@ impl GameWorld {
             self.validate_use_ex_target_ref(cid, o2)?;
         }
 
+        // 772 `CheckTopUseObject` (`operate.c` `Use`): the ground under another object.
+        if self.ground_use_is_covered(obj1) {
+            return Err(ReturnValue::NotPossible);
+        }
         // Prefer a real ItemId; else bare ground type (TFS getUseItem → ground).
         let item_id = self.resolve_use_object(cid, obj1.pos, obj1.stack_pos, obj1.sprite_id);
         if let Some(item_id) = item_id {
@@ -646,21 +584,19 @@ impl GameWorld {
             if obj1.pos.x != 0xFFFF && !self.object_accessible(cid, obj1.pos, item_id, 1) {
                 return Err(ReturnValue::NotPossible);
             }
+            let preferred_cid = if matches!(
+                self.mechanics.profile.container_window_alloc,
+                crate::formulas::ContainerWindowAlloc::ClientChooses
+            ) {
+                Some(open_index.min(crate::container::MAX_CONTAINER_WINDOWS - 1))
+            } else {
+                (open_index < crate::container::MAX_CONTAINER_WINDOWS).then_some(open_index)
+            };
             if let Some(o2) = obj2 {
                 // `DISTUSE` (runes via `allowFarUse`, actions via `Action:allowFarUse`)
                 // skips both `CheckTopMultiuseObject` and the Obj2 reach gate, which falls
                 // through to `ThrowPossible` in the ToDo arm (`operate.cc:2500-2527`).
-                let item_type = self.items.get(item_id).map(|i| i.item_type);
-                let action_id = self.items.get(item_id).map_or(0, |i| i.action_id());
-                let far_obj2 = item_type.is_some_and(|t| {
-                    self.items_db.is_distuse(t)
-                        || self
-                            .spells
-                            .runes_by_id
-                            .get(&t.get())
-                            .is_some_and(|r| r.allow_far_use)
-                        || self.events.action_allows_far_use(t, action_id)
-                });
+                let far_obj2 = self.item_uses_from_afar(item_id);
                 // 772 `CheckTopMultiuseObject` (`operate.cc:380`) — `NOTACCESSIBLE`.
                 if !far_obj2 && o2.pos.x != 0xFFFF && !self.multiuse_target_is_best(o2) {
                     return Err(ReturnValue::NotPossible);
@@ -677,19 +613,18 @@ impl GameWorld {
                     tracing::debug!(?cid, "execute_player_use: no conn — skipping");
                     return Ok(());
                 };
-                return self.player_use_item_ex_core(conn_id, cid, item_id, o2, obj1.pos);
+                return self.player_use_item_ex_core(
+                    conn_id,
+                    cid,
+                    item_id,
+                    o2,
+                    obj1.pos,
+                    preferred_cid,
+                );
             }
             let Some(conn_id) = self.conn_for_creature(cid) else {
                 tracing::debug!(?cid, "execute_player_use: no conn — skipping");
                 return Ok(());
-            };
-            let preferred_cid = if matches!(
-                self.mechanics.profile.container_window_alloc,
-                crate::formulas::ContainerWindowAlloc::ClientChooses
-            ) {
-                Some(open_index.min(crate::container::MAX_CONTAINER_WINDOWS - 1))
-            } else {
-                (open_index < crate::container::MAX_CONTAINER_WINDOWS).then_some(open_index)
             };
             let is_map_tile = obj1.pos.x != 0xFFFF;
             return self.player_use_item_core(
@@ -775,6 +710,18 @@ impl GameWorld {
         dest: Position,
         count: u8,
     ) -> Result<(), ReturnValue> {
+        self.execute_player_item_move(cid, obj, dest, count, None)
+    }
+
+    /// [`Self::execute_player_move`] for the item bound at packet time.
+    fn execute_player_item_move(
+        &mut self,
+        cid: CreatureId,
+        obj: ActionObjectRef,
+        dest: Position,
+        count: u8,
+        bound: Option<ItemId>,
+    ) -> Result<(), ReturnValue> {
         let Some(conn_id) = self.conn_for_creature(cid) else {
             tracing::debug!(?cid, "execute_player_move: no conn — skipping");
             return Ok(());
@@ -796,6 +743,7 @@ impl GameWorld {
             payload.to_pos,
             payload.count,
             now,
+            bound,
         )
     }
 
@@ -808,7 +756,19 @@ impl GameWorld {
         )
     }
 
-    fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {
+    /// `ObjectDistance(Master, AttackDest) > 8`; another floor is `INT_MAX` away (`info.c`).
+    fn monster_attack_dest_out_of_reach(&self, cid: CreatureId) -> bool {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
+            return false;
+        };
+        let Some(target) = m.base.attack_target.and_then(|id| self.creatures.get(id)) else {
+            return false;
+        };
+        let (from, to) = (m.base.position, target.position());
+        from.z != to.z || chebyshev(from, to) > 8
+    }
+
+    pub(crate) fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {
         self.creatures
             .get(cid)
             .is_some_and(|k| matches!(k, CreatureKind::Player(_)) && k.base().todo.todo_stop)
@@ -816,7 +776,7 @@ impl GameWorld {
 
     /// `Execute` on `Stop`: `ToDoClear` and `SendSnapback` for a player (`cract.cc:813-817`,
     /// `:935-939`). The snapback is unconditional — a standing push has no pending `TDGo`.
-    fn apply_player_todo_stop(&mut self, cid: CreatureId) {
+    pub(crate) fn apply_player_todo_stop(&mut self, cid: CreatureId) {
         if let Some(conn) = self.conn_for_creature(cid) {
             let dir_byte = self
                 .creatures

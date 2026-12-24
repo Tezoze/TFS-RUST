@@ -1,0 +1,13 @@
+# A fleeing monster that picks a diagonal square, because the straight ones are taken, goes there on the
+# cheapest way: two straight steps where it can (info.c SearchFlightField, cract.c ToDoGo).
+name flee_to_a_corner_square
+seed 53953
+beats 400
+arena 14
+player p1 2 3
+vocation p1 knight
+hp p1 9000 9000
+home h1 4 2
+monster h1 rabbit 2 -2 h1
+monster h2 rabbit 3 -2 h1
+wire

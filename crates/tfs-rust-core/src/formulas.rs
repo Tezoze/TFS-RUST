@@ -1,6 +1,6 @@
 //! Era-tunable game-mechanics profile (`MechanicsProfile`) + Lua formula engine.
 //!
-//! Parallel to the wire `ProtocolCaps`: one struct selected by `clientVersion`. Shared 772 corpus
+//! Parallel to the wire `ProtocolCaps`: one struct selected by `mechanicsVersion`. Shared 772 corpus
 //! for pathing, spawn, and weakest-target (not formula knobs). Later-era extras are gated.
 //! No `if version` checks scatter through `tfs-rust-core` — the game thread reads this profile.
 //!
@@ -29,9 +29,9 @@ use std::path::Path;
 use tfs_rust_common::saturate;
 
 use mlua::{Lua, Value};
-use tfs_rust_common::ProtocolVersion;
+use tfs_rust_common::MechanicsVersion;
 
-use crate::skill_timer::SkillTimers;
+mod layout;
 
 /// A* edge-cost model (`pathfinding.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,8 +198,6 @@ pub struct AttackTuning {
 pub struct BerserkTuning {
     /// Which formula runs.
     pub model: BerserkModel,
-    /// Flat mana cost in weapon mode.
-    pub mana: u32,
     /// Adds `level / level_div` to both ends. 0 turns the level term off.
     pub level_div: i32,
     /// `skill * attack` multiplier for the minimum.
@@ -215,9 +213,9 @@ pub struct BerserkTuning {
 /// Berserk formula family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BerserkModel {
-    /// 7.72 magic-level berserk with `level * 4` mana.
+    /// 7.72 magic-level berserk.
     Classic,
-    /// Post-8.0 weapon-skill berserk with a flat mana cost.
+    /// Post-8.0 weapon-skill berserk.
     Weapon,
 }
 
@@ -225,18 +223,16 @@ impl BerserkTuning {
     /// 7.72 berserk. The weapon fields are unused.
     pub const CLASSIC_772: Self = Self {
         model: BerserkModel::Classic,
-        mana: 0,
         level_div: 0,
         min_mult: 0.0,
         min_base: 0,
         max_mult: 0.0,
         max_base: 0,
     };
-    /// Theorized post-8.0 berserk: 115 mana, `level / 5 + skill * attack * 0.03 + 7` to
+    /// Theorized post-8.0 berserk: `level / 5 + skill * attack * 0.03 + 7` to
     /// `level / 5 + skill * attack * 0.05 + 11`.
     pub const WEAPON_800: Self = Self {
         model: BerserkModel::Weapon,
-        mana: 115,
         level_div: 5,
         min_mult: 0.03,
         min_base: 7,
@@ -265,15 +261,6 @@ pub struct ArmorRandomTuning {
     pub min_armor_for_random: i32,
     /// Divisor for randomized range (`armor/divisor`).
     pub divisor: i32,
-}
-
-/// How combat skill tries are scaled per probe (`TSkillProbe::Increase(1)` vs TFS `rateSkill`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkillTryScaling {
-    /// 772 — flat `Increase(1)` (`crskill.cc:535-538`).
-    Flat,
-    /// 1098 / TFS — `1 * rateSkill` via `ConfigManager::scale_tries`.
-    Rated,
 }
 
 /// Per-skill tries curve constants for `req_skill_tries` (PC-5).
@@ -591,8 +578,6 @@ pub struct MechanicsProfile {
     pub respawn_model: RespawnModel,
     /// Exp attribution window in combat rounds (772 `GetMostDangerousAttacker` filter = 60).
     pub exp_attribution_rounds: u32,
-    /// 772 `CombatList` capacity (`cr.hh:417` = 20).
-    pub combat_list_slots: u32,
     /// PvP kill MaxLevel ratio numerator/denominator (`MaxLevel = (L * num) / den`, 772 `11/10`).
     /// Used by [`crate::combat::pvp_kill_experience_amount`] — not a pool cap.
     pub pvp_exp_cap_num: u32,
@@ -602,7 +587,7 @@ pub struct MechanicsProfile {
     /// Healing spell and rune coefficients (`formulas.heal`). 772 and 800 use the 772
     /// `ComputeDamage` scale; 10.98 uses the additive `level / 5 + magicLevel * x + y`.
     pub heal_coeff: SpellCoeff,
-    /// Berserk (`exori`) formula and mana (`formulas.berserk`).
+    /// Berserk (`exori`) damage (`formulas.berserk`).
     pub berserk: BerserkTuning,
     /// Per-level experience curve.
     pub level_exp: LevelExpModel,
@@ -623,33 +608,135 @@ pub struct MechanicsProfile {
     /// Pack `Player:conjureItem`: true = only left/right hand reagents (772 Lua default).
     /// false = `getItemById` anywhere (backpack transform / inventory add).
     pub conjure_from_hands_only: bool,
-    /// Per-skill tries curve (`skillTuning` in formulas Lua) — PC-5.
+    /// Per-skill tries curve — PC-5.
     pub skill_tries: SkillTriesTuning,
-    /// Combat probe try scaling — Flat (772) vs Rated/`rateSkill` (1098). Audit B5.
-    pub skill_try_scaling: SkillTryScaling,
     /// Item decay / cron deadline clock — 772 `RoundNr`, 1098 movement `server_ms` (DEC-3).
     pub decay_clock: DecayClockModel,
     /// When true, dropping a stackable into a container may merge into *any* partial stack
     /// (TFS 1.x autostack). 772 only merges into the explicitly targeted slot.
     pub container_autostack_any_slot: bool,
+    /// 8.1 elemental weapons: a melee weapon's element damage (`elementFire` ...) is a
+    /// second hit of that element, rolled like the physical one and not blocked by
+    /// shield or armor. Off before 8.1, where no weapon has an element.
+    pub weapon_element_damage: bool,
+    /// "Def: 20 +1": the wielded weapon's extra defense adds to the defend value (to the
+    /// shield's when one is used). From 8.0: news 536 gives some one-handed weapons a defense
+    /// modifier that raises or lowers the shield's defense. The 8.0 catalog carries no
+    /// modifiers, so only the 8.60 items have one.
+    pub weapon_extra_defense: bool,
+    /// 8.1 separate exhaustion: attack spells and runes
+    /// exhaust each other for 2 s, healing and support spells and runes each other
+    /// for 1 s, and neither blocks the other (TibiaWiki "Exhaust" rev 200405,
+    /// 2008-11-30). Off: the one shared 7.72 spell clock.
+    pub spell_groups: bool,
+    /// A healing or antidote rune used on a tile with several creatures picks the caster if
+    /// they stand there. Since 7.5; 7.4 took the creature on top, the "UH trap"
+    /// (docs/740.md).
+    pub healing_runes_prefer_caster: bool,
+    /// Walking after dragging a creature leaves the push waiting. 7.4 only: from 7.5 a walk
+    /// cancels it (docs/740.md).
+    pub walk_keeps_push: bool,
+    /// A player may only move the top item of a tile (7.72 `CheckTopMoveObject`). Off for
+    /// 7.4, where an item covered after the drag still moves (docs/740.md).
+    pub only_top_item_moves: bool,
+    /// A creature or an item on a rope spot blocks it. 7.4 only: "Rope spots can no longer be
+    /// blocked" since 7.5 (docs/740.md).
+    pub rope_spots_can_be_blocked: bool,
+    /// Overspawn, 7.4 only: a monster more than this many squares from its spawn, or on another
+    /// floor, stays alive and its spawn makes a new one. `None` removes a monster that is out of its
+    /// home, `MonsterhomeInRange` (docs/740.md).
+    pub overspawn_range: Option<i32>,
+    /// A player steps onto a stack at most one box higher than their own. 7.4 only: since 7.5 the
+    /// height of a stack does not matter on the same floor (docs/740.md).
+    pub climb_one_box_at_a_time: bool,
+    /// Weights show one decimal, "85.0 oz", a shield shows its attack, "(Atk:0 Def:21)", and a rune
+    /// says "for level 15" where 7.72 says "for magic level 15". 7.4 only (docs/740.md).
+    pub old_item_text: bool,
+    /// A magic field and the burn, shock or poison it leaves hurt a player in full, whoever cast
+    /// it. 7.4 only: since 7.5 a field under 5 seconds old acts for its caster, which halves its
+    /// damage between players (docs/740.md).
+    pub fields_hit_players_in_full: bool,
+    /// Only a player (or a player's summon) on its own floor wakes a monster and keeps it awake.
+    /// 7.4 only: since 7.5 one on any floor it can see does, `CanSeeFloor` (docs/740.md).
+    pub monsters_wake_on_own_floor_only: bool,
+    /// The monsters of a spawn appear next to each other: on the spawn point, then around it
+    /// counterclockwise from the east. 7.4 only: since 7.5 they spread at random over up to 10
+    /// squares, `SearchSpawnField` (docs/740.md).
+    pub spawns_fill_a_ring: bool,
+    /// Fire and energy fields show their animation at every step on them, as poison fields do in
+    /// every version. Since 7.6 they show it only with the damage (docs/740.md).
+    pub fields_always_animate: bool,
+    /// Carried items give white light. Coloured light came with 7.6 (docs/740.md).
+    pub white_item_light: bool,
+    /// A written item does not say who wrote in it last. The label came with 7.6 (docs/740.md).
+    pub hide_last_editor: bool,
+    /// 8.1 elements on creatures: a monster's `elements` modifiers (damage taken per
+    /// element in percent) and its ice / holy / death immunities apply to the damage it
+    /// takes. Off before 8.1, whose races have neither.
+    pub monster_element_modifiers: bool,
+    /// 8.4 buff spells (Blood Rage, Protector, Sharpshooter, Swift Foot and the party
+    /// buffs) and timed skill and magic-level conditions from scripts (the 8.0 skill
+    /// potions) . Off before 8.4 and on 10.98.
+    pub buff_spells: bool,
+    /// 8.0 timed skill and magic-level conditions from scripts:
+    /// the Ice Islands skill potions ("Updates/8.00", "Berserk Potion" rev 122775). Off
+    /// before 8.0 and on 10.98; [`Self::buff_spells`] turns them on as well.
+    pub skill_conditions: bool,
+    /// 8.60 haste speed `BaseSpeed * 1.3 - a` and `BaseSpeed * 1.7 - b`
+    /// (`formulas.hasteOffsets`, TibiaWiki "Formulae" rev 322095, 2010-08-22: 24 and 56).
+    /// `None` is the 7.72 30 % and 70 %.
+    pub haste_speed_offsets: Option<(i32, i32)>,
+    /// 8.4 (news 890): with `spell_groups`, attack spells and runes hold the next weapon
+    /// swing for their exhaust; healing and support spells no longer do
+    /// (`formulas.attackSpellsDelaySwing`). Off: no spell holds the swing in group mode.
+    pub attack_spells_delay_swing: bool,
+    /// 8.6 unified spell text: a cast shows the spell's own words (and its quoted
+    /// parameter), not what the player typed (`formulas.unifiedSpellText`).
+    pub unified_spell_text: bool,
+    /// Summer 2007 (8.0) spell rules (`formulas.spellRules2007`): Find Person costs its mana
+    /// even when the name is offline, unknown or ambiguous, and Heal Friend no longer heals
+    /// through walls (TibiaWiki "Find Person" rev 111694 and "Heal Friend" rev 120147, 2007;
+    /// rev 257871 and 277544, 2010). On from 8.0.
+    pub spell_rules_2007: bool,
+    /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
+    /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
+    pub corpse_loot_loose: bool,
+    /// 8.1 conditions freezing, dazzled and cursed (TibiaWiki "Freezing" rev 217330,
+    /// "Dazzled" rev 199165, "Cursed" rev 218853): ice, holy and death damage over time,
+    /// each with its own icon. Off before 8.1, which has neither the conditions nor the
+    /// elements.
+    pub elemental_conditions: bool,
+    /// 8.0 weapon level requirements (news 536): below the level a weapon or its ammunition
+    /// still hits, at reduced damage: the percent of the damage kept. 0 is the 7.72 rule,
+    /// where a weapon below its level is not used at all. TibiaWiki as of 8.60 gives no figure; 50 is TFS
+    /// 8.60 `Weapon::playerWeaponCheck` (`damageModifier / 2` for `unproperly` weapons).
+    pub weapon_under_level_percent: u8,
+    /// 8.0: a thrown weapon (spear, star, knife) that does not break stays in the hand
+    /// instead of landing on the target's square (news 536; TibiaWiki "Spear").
+    pub thrown_weapons_stay: bool,
+    /// 8.2 vocation- and level-limited equipment (news 772): an armor, shield, spellbook,
+    /// amulet or ring with a level or vocation requirement cannot be dressed by a player who
+    /// does not meet it. Weapons keep the 8.0 rule above. TibiaWiki as of 8.60 does not say;
+    /// this is TFS 8.60 `MoveEvent::EquipItem`.
+    pub equipment_requirements: bool,
+    /// 8.0: a player can no longer hold two shields at once (TibiaWiki BR "Updates/8.0").
+    /// 7.72 lets each hand take a shield.
+    pub one_shield_only: bool,
     /// Whether the client-supplied container window index is honoured (772) or server-allocated (1098).
     pub container_window_alloc: ContainerWindowAlloc,
     /// NPC speech stimulus, focus keep, timeout, capture, and reply timing.
     pub npc: NpcTuning,
+    /// A character with a vocation who dies down to this level starts over as a new character
+    /// (`death.resetLevel`, 7.72: 5). `0` = never.
+    pub death_reset_level: i32,
     /// 772 flat death-penalty percent (used when `death_penalty_model == Flat`).
     pub death_penalty: DeathPenalty,
     /// Depot locker child layout — 772: single depot chest; 1098: market + inbox + unified.
     pub depot_locker_structure: DepotLockerStructure,
-    /// Fishing catch roll — 772 `TestSkill` Probe vs TFS linear clamp.
-    pub fishing: FishingTuning,
-    /// TVP `pick.lua` destroyable-stone aid (not a generic 772 `moveuse.dat` rule).
-    pub destroyable_stone: DestroyableStoneTuning,
     /// Creatures-arm item regen HP grant (`crmain.cc:1087-1095`). Corpus +1.
     pub item_regen_hp: i32,
     /// Creatures-arm item regen mana grant (`crmain.cc:1087-1095`). Corpus +4.
     pub item_regen_mana: i32,
-    /// 772 `SetTimer` triples for haste / light / invis / manashield (`magic.cc`).
-    pub skill_timers: SkillTimers,
     /// `ProcessMonsterRaids` per-wave spawn cap (`crmain.cc:2046-2048` `NARRAY(Spawned)`).
     pub raid_wave_max_count: u32,
     /// Max stamina minutes. `0` turns the system off (772). From 780 the pool is
@@ -660,85 +747,277 @@ pub struct MechanicsProfile {
     pub stamina_regen_seconds: u32,
     /// Real seconds in combat to spend 1 stamina minute. `0` disables drain.
     pub stamina_drain_seconds: u32,
+    /// The 8.41 and 8.55 stamina rules (happy hours, offline regen steps, no loot).
+    pub stamina_rules: StaminaRules,
+    /// 8.5: house yards and balconies are protected from trash thrown in from outside
+    /// (TibiaWiki `Updates/8.50` rev 320162): only a player invited to the house may
+    /// move an item onto its tiles. 7.72 only stops uninvited players from walking in.
+    pub house_items_need_invite: bool,
+    /// 8.1 party shared experience and the 8.4 bonus (`formulas.sharedExperience`).
+    pub shared_exp: SharedExpRules,
+    /// 8.40 junior bank accounts and the 8.60 capacity check (`rules.bank`).
+    pub bank: BankRules,
+    /// How the NPC trade window is paid and packs a purchase (`rules.shop`).
+    pub shop: ShopRules,
+    /// "Loot of a rat: nothing" to the corpse owner, or to their whole party, as a green
+    /// server message (8.4 party loot, Server Log from 8.5; `formulas.lootMessage`).
+    pub loot_message: bool,
+    /// The 7.8-8.60 PvP, death and protection-zone rules (`rules.pvp`).
+    pub pvp_rules: PvpRules,
     /// Monster CASTING cadence. `machineGun` is 772 (every idle). `round` is the
     /// shared distance clock measured on the 7.7 leak and live servers.
     pub monster_spells: MonsterSpellTuning,
 }
 
-/// Fishing catch-success model (`data/scripts/actions/tools/fishing_rod.lua`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FishingSuccessModel {
-    /// 772 `TSkillProbe::Probe(diff, prob)` (`crskill.cc:546`).
-    /// `moveuse.dat` `TestSkill (User,Fishing,80,50)`.
-    Probe,
-    /// TFS linear: `min(max(minChance + (skill - skillBase) * skillCoeff, minChance), maxChance)`.
-    LinearClamp,
-}
-
-/// Era fishing catch knobs (`formulas.fishing` in `data/formulas/<era>.lua`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FishingTuning {
-    pub model: FishingSuccessModel,
-    /// Probe difficulty (`rand() % diff`); 772 fishing = 80.
-    pub probe_diff: i32,
-    /// Probe probability (`rand() % 100 <= prob`); 772 fishing = 50.
-    pub probe_prob: i32,
-    /// TFS linear floor percent.
-    pub min_chance: f64,
-    /// TFS linear cap percent.
-    pub max_chance: f64,
-    /// TFS linear skill offset (minimum fishing skill).
-    pub skill_base: i32,
-    /// TFS linear slope (`0.597` ≈ `(50-10)/(77-10)`).
-    pub skill_coeff: f64,
-}
-
-impl FishingTuning {
-    /// 772 `moveuse.dat` `BEGIN "Fishing"` / `TestSkill (User,Fishing,80,50)`.
-    pub const fn classic_772() -> Self {
-        Self {
-            model: FishingSuccessModel::Probe,
-            probe_diff: 80,
-            probe_prob: 50,
-            min_chance: 10.0,
-            max_chance: 50.0,
-            skill_base: 10,
-            skill_coeff: 0.597,
-        }
-    }
-
-    /// TFS `fishing_rod.lua` clamp curve (1098 data-pack numbers).
-    pub const fn tfs_linear() -> Self {
-        Self {
-            model: FishingSuccessModel::LinearClamp,
-            probe_diff: 80,
-            probe_prob: 50,
-            min_chance: 10.0,
-            max_chance: 50.0,
-            skill_base: 10,
-            skill_coeff: 0.597,
-        }
-    }
-}
-
-/// TVP `pick.lua` destroyable-stone roll (`actionIds.destroyableStone`).
+/// Stamina rules added after the 7.8 pool (`data/formulas/<era>.lua` `stamina`).
 ///
-/// Not in 772 `moveuse.dat` `BEGIN "Picking"` (that file is pick-hole transform +
-/// two position-locked quest rocks). Frozen as TVP/TFS data-pack knobs.
+/// TibiaWiki `Updates/8.41` and `Stamina` (revision 2010-08-20): regeneration only while
+/// logged off, starting after 10 minutes, 1 minute per 3 minutes, but 1 per 12 (8.41) or
+/// 1 per 10 (8.55) minutes in the happy-hour band; premium players get +50% experience,
+/// rounded down, while their stamina is in that band (hour 42 in 8.41, hours 42 and 41
+/// from 8.55). `Updates/8.55`: the loot is destroyed when the top damage dealer has
+/// 14 hours of stamina or less.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DestroyableStoneTuning {
-    /// `random(1, 100) <= chance` (`moveuse.cc` `MOVEUSE_CONDITION_RANDOM`).
-    pub chance_percent: i32,
-    /// Environment physical self-hit on fail (`doTargetCombatHealth` min=max).
-    pub self_damage: i32,
+pub struct StaminaRules {
+    /// Real seconds offline before regeneration starts. `0` = at once.
+    pub offline_delay_seconds: u32,
+    /// Regenerate while logged in and out of combat (the 7.8 and 8.0 profile here).
+    pub regen_online: bool,
+    /// Top minutes of the pool that form the happy-hour band. `0` = no band.
+    pub happy_minutes: u16,
+    /// Real seconds offline per minute regenerated inside the band.
+    pub happy_regen_seconds: u32,
+    /// Experience bonus in percent inside the band, premium players only.
+    pub happy_exp_percent: u16,
+    /// The loot is destroyed when the top damage dealer has this many minutes or fewer.
+    /// `0` = never.
+    pub no_loot_minutes: u16,
+    /// Creature kills give half experience at this many minutes or fewer, none at 0.
+    /// `0` = no half band. TibiaWiki `Stamina` (rev 196009, 2008; rev 321565, 2010-08-20):
+    /// "the last 14 hours of hunting will only yield half the experience"; the 8.60 client
+    /// says "You have %d hours and %d minutes left and receive 50% less experience and no
+    /// loot". 7.8 had it (`Stamina` rev 48409, 2006-08-11), so it is on from 780.
+    pub half_exp_minutes: u16,
+    /// Stamina is spent only on creature kills that give experience, at least this many
+    /// minutes per kill; `0` = spent while in combat (`drainSeconds`). TibiaWiki `Stamina`
+    /// rev 321565 (2010-08-20): "Stamina is only drained when you are gaining experience
+    /// after killing a monster ... The minimum stamina you can lose is two minutes". The
+    /// 2006 page (rev 48409) already says stamina is "only drained when you are gaining
+    /// experience after killing a monster" but names no minimum: 1 from 7.8, 2 from 8.41.
+    pub kill_minutes: u16,
 }
 
-impl DestroyableStoneTuning {
-    /// TVP `data/scripts/actions/tools/pick.lua` (40% / −50).
-    pub const fn tvp_pick() -> Self {
+/// 8.1 party shared experience (TibiaWiki `Updates/8.10` rev 282785, `Party` rev 230370):
+/// the leader turns it on; it is active while the lowest level is at least 2/3 of the
+/// highest, every member is within 30 squares of the leader (one floor up or down) and
+/// every member attacked an aggressive monster or healed a member in the last 2 minutes.
+/// The monster's experience is then split evenly, rounded up. 8.4 (`Updates/8.40`
+/// rev 257153): 5% more for creatures that give more than 20 experience.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SharedExpRules {
+    pub enabled: bool,
+    /// Bonus in percent on the pooled experience. `0` = none.
+    pub bonus_percent: u16,
+    /// The bonus needs a creature worth more than this.
+    pub bonus_above_exp: u32,
+}
+
+impl SharedExpRules {
+    pub const OFF: Self = Self {
+        enabled: false,
+        bonus_percent: 0,
+        bonus_above_exp: 0,
+    };
+
+    pub fn for_version(raw: u16) -> Self {
+        if raw < 810 {
+            return Self::OFF;
+        }
         Self {
-            chance_percent: 40,
-            self_damage: -50,
+            enabled: true,
+            bonus_percent: if raw >= 840 { 5 } else { 0 },
+            bonus_above_exp: 20,
+        }
+    }
+}
+
+/// Bank account rules of the banker NPCs (`rules.bank`, docs/860/BANK_860.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BankRules {
+    /// Most gold a character without a vocation (Rookgaard, Island of Destiny) may keep
+    /// in the bank; `0` = no limit. 8.40 (Christmas 2008): 1000 (TibiaWiki "Bank" rev
+    /// 318280, "Bank Account" rev 211905).
+    pub junior_limit: u64,
+    /// 8.60: the banker pays out a withdrawal only if the coins fit the player's
+    /// capacity and backpack (TibiaWiki BR "Updates/8.6" rev 395032).
+    pub withdraw_needs_capacity: bool,
+}
+
+impl BankRules {
+    pub const CLASSIC: Self = Self {
+        junior_limit: 0,
+        withdraw_needs_capacity: false,
+    };
+
+    pub fn for_version(raw: u16) -> Self {
+        Self {
+            junior_limit: if raw >= 840 { 1000 } else { 0 },
+            withdraw_needs_capacity: raw >= 860,
+        }
+    }
+}
+
+/// NPC trade window rules (`rules.shop`). The window is 8.2; 7.72 and 8.0 have none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopRules {
+    /// The NPC also takes gold from the bank account. Not 8.60: the window shows and
+    /// spends "the money you have in your inventory" (TibiaWiki "NPC Trade" rev 289772).
+    /// The 10.98 shard keeps the TFS behaviour.
+    pub pays_from_bank: bool,
+    /// The container and price of each bag when buying "in backpacks": 8.3, "If you buy
+    /// with backpacks each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944).
+    /// `None` keeps the TFS shopping bag of the shop definition (10.98).
+    pub backpack: Option<(u16, u32)>,
+}
+
+impl ShopRules {
+    pub const TFS_1098: Self = Self {
+        pays_from_bank: true,
+        backpack: None,
+    };
+    /// 8.2-8.60 (and 7.72 / 8.0, which have no window): inventory gold, backpacks at 20 gp.
+    pub const CLASSIC: Self = Self {
+        pays_from_bank: false,
+        backpack: Some((2854, 20)),
+    };
+}
+
+/// PvP, death and protection-zone rules added between 7.8 and 8.60 (`data/formulas/<era>.lua`
+/// `pvp`). Each field names the update TibiaWiki dates it to; see `docs/860/README.md`.
+///
+/// The 7.72 and 10.98 shards keep [`PvpRules::CLASSIC`]; the 8.0 shard gets the 7.8 rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PvpRules {
+    /// 7.8 (tibia.com news 394 and 399; TibiaWiki `Updates/7.8` has no revision before
+    /// 2010-08-23): for this many ms after a kill only the top damage dealer and the
+    /// members of their party may open or move the corpse. `0` = off.
+    pub loot_protection_ms: u32,
+    /// 7.8 (same sources): a player blocks a spawn only on the spawn's own floor.
+    pub spawn_block_same_floor: bool,
+    /// 8.41 (`Death` rev 315355, `Blessings` rev 317823): death loss is the curve times
+    /// 0.7 when promoted and 0.92 per blessing, and each blessing cuts the chance to drop
+    /// equipment (10%) and containers (100%) to 70/45/25/10/0 percent of it.
+    pub blessing_death_rules: bool,
+    /// 8.41 (`Updates/8.41` rev 231312): no attacks or aggressive spells or runes for this
+    /// many ms after changing floor or being teleported. `0` = off.
+    pub move_attack_delay_ms: u32,
+    /// 8.5 (`Skull System` rev 297293): twice the red-skull frags give a black skull for
+    /// `black_skull_days` instead of a banishment.
+    pub black_skull_days: u32,
+    /// 8.5 (`Updates/8.50` rev 320162): every player who damaged the victim in the last
+    /// `exp_attribution_rounds` counts as a killer, not only the last hit and top damage.
+    pub kill_credit_all_damage_dealers: bool,
+    /// 8.5 (`Updates/8.50`, `Protection Zone Block` rev 253143, `Skull System`): fighting
+    /// back against an attacker or attacking a party member gives no protection-zone
+    /// block on Open PvP (the logout block stays).
+    pub self_defence_without_pz_block: bool,
+    /// 8.53 (`Hardcore PvP` rev 286592): on Hardcore PvP no experience from player kills,
+    /// and blessings and the amulet of loss are sold (the NPC `pvpenforced` property).
+    pub hardcore_pvp_rules: bool,
+    /// 8.53 (tibia.com news 1107, `Stacking` rev 278999): on Optional PvP a second step into
+    /// a square with characters within this many ms walks through them. `0` = off. The news
+    /// says 1 s; the fan-written `Stacking` page says 5 s; the news wins.
+    pub optional_pvp_walk_through_ms: u32,
+    /// 8.53 (`Stacking`): only the first character on a square may attack, cast aggressive
+    /// spells or runes, loot or heal others; Magic Wall and Wild Growth of characters on
+    /// Optional PvP do not block characters (`Wild Growth` rev 319249).
+    pub stacking_rules: bool,
+}
+
+impl PvpRules {
+    /// The 7.72 rules.
+    pub const CLASSIC: Self = Self {
+        loot_protection_ms: 0,
+        spawn_block_same_floor: false,
+        blessing_death_rules: false,
+        move_attack_delay_ms: 0,
+        black_skull_days: 0,
+        kill_credit_all_damage_dealers: false,
+        self_defence_without_pz_block: false,
+        hardcore_pvp_rules: false,
+        optional_pvp_walk_through_ms: 0,
+        stacking_rules: false,
+    };
+
+    /// Rules for a client version: each rule from the update the wiki dates it to.
+    pub fn for_version(raw: u16) -> Self {
+        if raw < 780 {
+            return Self::CLASSIC;
+        }
+        Self {
+            loot_protection_ms: if raw >= 780 { 10_000 } else { 0 },
+            spawn_block_same_floor: raw >= 780,
+            blessing_death_rules: raw >= 841,
+            move_attack_delay_ms: if raw >= 841 { 2_000 } else { 0 },
+            black_skull_days: if raw >= 850 { 45 } else { 0 },
+            kill_credit_all_damage_dealers: raw >= 850,
+            self_defence_without_pz_block: raw >= 850,
+            hardcore_pvp_rules: raw >= 853,
+            optional_pvp_walk_through_ms: if raw >= 853 { 1_000 } else { 0 },
+            stacking_rules: raw >= 853,
+        }
+    }
+}
+
+impl StaminaRules {
+    /// No band, online rest regeneration, drained in combat: the profile before 7.8 and the
+    /// 10.98 shard.
+    pub const CLASSIC: Self = Self {
+        offline_delay_seconds: 0,
+        regen_online: true,
+        happy_minutes: 0,
+        happy_regen_seconds: 0,
+        happy_exp_percent: 0,
+        no_loot_minutes: 0,
+        half_exp_minutes: 0,
+        kill_minutes: 0,
+    };
+
+    /// The 7.8 rules (TibiaWiki `Stamina` rev 48409, 2006-08-11, the last revision before
+    /// 8.1): half experience in the last 14 hours, regeneration only while logged off (one
+    /// minute per two, `stamina_regen_seconds`), spent only on creature kills that give
+    /// experience. The page gives no minimum per kill, so a kill pays one minute.
+    pub const V780: Self = Self {
+        offline_delay_seconds: 0,
+        regen_online: false,
+        happy_minutes: 0,
+        happy_regen_seconds: 0,
+        happy_exp_percent: 0,
+        no_loot_minutes: 0,
+        half_exp_minutes: 14 * 60,
+        kill_minutes: 1,
+    };
+
+    /// Rules for a client version: 7.8 as [`Self::V780`]; 8.41 adds the offline-only regen
+    /// steps and the premium hour 42, 8.55 doubles the band, regenerates it at 1 per 10
+    /// minutes and takes the loot at 14 hours or less.
+    pub fn for_version(raw: u16) -> Self {
+        if raw < 780 {
+            return Self::CLASSIC;
+        }
+        if raw < 841 {
+            return Self::V780;
+        }
+        let v855 = raw >= 855;
+        Self {
+            offline_delay_seconds: 10 * 60,
+            regen_online: false,
+            happy_minutes: if v855 { 120 } else { 60 },
+            happy_regen_seconds: if v855 { 10 * 60 } else { 12 * 60 },
+            happy_exp_percent: 50,
+            no_loot_minutes: if v855 { 14 * 60 } else { 0 },
+            half_exp_minutes: 14 * 60,
+            kill_minutes: 2,
         }
     }
 }
@@ -763,15 +1042,6 @@ pub enum DecayClockModel {
 }
 
 impl MechanicsProfile {
-    /// Tries granted by one combat `ProbeValue` Increase — Flat `1` (772) or `rateSkill` (1098).
-    #[inline]
-    pub fn combat_skill_tries(&self, rate_skill: f64) -> u64 {
-        match self.skill_try_scaling {
-            SkillTryScaling::Flat => 1,
-            SkillTryScaling::Rated => crate::config::ConfigManager::scale_tries(1, rate_skill),
-        }
-    }
-
     /// Path, chase replan, current-HP targeting, and spawn — 772 corpus, not formula knobs.
     fn pin_corpus_path_spawn_target(&mut self) {
         self.path_cost = PathCostModel::TerrainWeighted;
@@ -784,11 +1054,12 @@ impl MechanicsProfile {
     }
 
     /// Built-in defaults per era — fallback when `data/formulas/<v>.lua` is absent.
-    pub fn for_version(version: ProtocolVersion) -> Self {
+    pub fn for_version(version: impl Into<MechanicsVersion>) -> Self {
+        let version = version.into();
         let mut p = match version.raw() {
-            // 800 and 860 share this profile; each later mechanic is gated on the client
+            // 740, 800 and 860 share this profile; each later mechanic is gated on the client
             // version the wiki dates it to (`docs/860/README.md`). Data files override.
-            772 | 800 | 860 => Self {
+            740 | 772 | 800 | 860 => Self {
                 beat_ms: 50,
                 // 772 `.tibia` config sets Beat=50 (config.cc:187 overrides default 200);
                 // `NotifyGo` quantizes step delay to `Beat` (cract.cc:1534).
@@ -802,7 +1073,7 @@ impl MechanicsProfile {
                 },
                 path_cost: PathCostModel::TerrainWeighted,
                 path_search: PathSearchModel::Reverse,
-                // Use vocation/weapon attack speed from `vocations.xml` like 1098.
+                // Use vocation/weapon attack speed from `vocations.lua` like 1098.
                 attack_speed_ms: 0,
                 defense_gate_ms: 2000,
                 armor: ArmorReduction::Randomized,
@@ -856,10 +1127,13 @@ impl MechanicsProfile {
                 spawn_placement: SpawnPlacement::Classic772Bfs,
                 respawn_model: RespawnModel::Monsterhome772,
                 exp_attribution_rounds: 60,
-                combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
-                spell_coeff: if version.raw() >= 800 {
+                // 8.1: every spell is `level / 5 + magicLevel * x + y` (TibiaWiki
+                // "Formulae" rev 322095, 2010-08-22).
+                spell_coeff: if version.raw() >= 810 {
+                    SpellCoeff::ADDITIVE
+                } else if version.raw() >= 800 {
                     SpellCoeff {
                         mode: SpellFormulaMode::Scale,
                         level_mult: 0,
@@ -891,23 +1165,50 @@ impl MechanicsProfile {
                 classic_equipment_slots: true,
                 conjure_from_hands_only: true,
                 skill_tries: SkillTriesTuning::classic(),
-                skill_try_scaling: SkillTryScaling::Flat,
                 decay_clock: DecayClockModel::RoundNumber,
                 // 8.6: items auto-stack into an existing stack anywhere in the container.
                 container_autostack_any_slot: version.raw() >= 860,
+                weapon_element_damage: version.raw() >= 810,
+                // 8.0 weapon rules (news 536).
+                weapon_extra_defense: version.raw() >= 800,
+                spell_groups: version.raw() >= 810,
+                healing_runes_prefer_caster: version.raw() >= 750,
+                walk_keeps_push: version.raw() < 750,
+                only_top_item_moves: version.raw() >= 750,
+                rope_spots_can_be_blocked: version.raw() < 750,
+                overspawn_range: (version.raw() < 750).then_some(10),
+                climb_one_box_at_a_time: version.raw() < 750,
+                old_item_text: version.raw() < 750,
+                fields_hit_players_in_full: version.raw() < 750,
+                monsters_wake_on_own_floor_only: version.raw() < 750,
+                spawns_fill_a_ring: version.raw() < 750,
+                fields_always_animate: version.raw() < 760,
+                white_item_light: version.raw() < 760,
+                hide_last_editor: version.raw() < 760,
+                monster_element_modifiers: version.raw() >= 810,
+                buff_spells: version.raw() >= 840,
+                skill_conditions: version.raw() >= 800,
+                haste_speed_offsets: (version.raw() >= 860).then_some((24, 56)),
+                attack_spells_delay_swing: version.raw() >= 840,
+                unified_spell_text: version.raw() >= 860,
+                spell_rules_2007: version.raw() >= 800,
+                corpse_loot_loose: version.raw() >= 860,
+                elemental_conditions: version.raw() >= 810,
+                weapon_under_level_percent: if version.raw() >= 800 { 50 } else { 0 },
+                thrown_weapons_stay: version.raw() >= 800,
+                equipment_requirements: version.raw() >= 820,
+                one_shield_only: version.raw() >= 800,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 npc: NpcTuning::classic_772(),
+                death_reset_level: 5,
                 death_penalty: DeathPenalty {
                     base_percent: 10,
                     promoted_percent: 7,
                     per_blessing: 1,
                 },
                 depot_locker_structure: DepotLockerStructure::ClassicDepotChest,
-                fishing: FishingTuning::classic_772(),
-                destroyable_stone: DestroyableStoneTuning::tvp_pick(),
                 item_regen_hp: 1,
                 item_regen_mana: 4,
-                skill_timers: SkillTimers::classic_772(),
                 raid_wave_max_count: 64,
                 // 7.8 adds a 56 h pool; 8.41 cuts it to 42 h.
                 stamina_max_minutes: match version.raw() {
@@ -915,8 +1216,21 @@ impl MechanicsProfile {
                     780.. => 56 * 60,
                     _ => 0,
                 },
-                stamina_regen_seconds: 180,
+                // 7.8: one minute per two minutes logged off (`Stamina` rev 48409); 8.41: one
+                // per three.
+                stamina_regen_seconds: if (780..841).contains(&version.raw()) {
+                    120
+                } else {
+                    180
+                },
                 stamina_drain_seconds: 60,
+                stamina_rules: StaminaRules::for_version(version.raw()),
+                house_items_need_invite: version.raw() >= 850,
+                shared_exp: SharedExpRules::for_version(version.raw()),
+                bank: BankRules::for_version(version.raw()),
+                shop: ShopRules::CLASSIC,
+                loot_message: version.raw() >= 840,
+                pvp_rules: PvpRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             // 10.98 keeps the 7.72 values wherever the TFS number has no CipSoft source:
@@ -970,7 +1284,6 @@ impl MechanicsProfile {
                 spawn_placement: SpawnPlacement::Classic772Bfs,
                 respawn_model: RespawnModel::Monsterhome772,
                 exp_attribution_rounds: 60,
-                combat_list_slots: 20,
                 pvp_exp_cap_num: 11,
                 pvp_exp_cap_den: 10,
                 spell_coeff: SpellCoeff::ADDITIVE,
@@ -985,27 +1298,62 @@ impl MechanicsProfile {
                 classic_equipment_slots: false,
                 conjure_from_hands_only: true,
                 skill_tries: SkillTriesTuning::classic(),
-                skill_try_scaling: SkillTryScaling::Flat,
                 decay_clock: DecayClockModel::RoundNumber,
                 container_autostack_any_slot: true,
+                weapon_element_damage: true,
+                weapon_extra_defense: true,
+                spell_groups: false,
+                healing_runes_prefer_caster: true,
+                walk_keeps_push: false,
+                only_top_item_moves: true,
+                rope_spots_can_be_blocked: false,
+                overspawn_range: None,
+                climb_one_box_at_a_time: false,
+                old_item_text: false,
+                fields_hit_players_in_full: false,
+                monsters_wake_on_own_floor_only: false,
+                spawns_fill_a_ring: false,
+                fields_always_animate: false,
+                white_item_light: false,
+                hide_last_editor: false,
+                monster_element_modifiers: true,
+                buff_spells: false,
+                skill_conditions: false,
+                haste_speed_offsets: None,
+                attack_spells_delay_swing: false,
+                unified_spell_text: false,
+                spell_rules_2007: false,
+                // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
+                corpse_loot_loose: false,
+                // The 10.98 path keeps its earlier behaviour for these.
+                elemental_conditions: false,
+                weapon_under_level_percent: 0,
+                thrown_weapons_stay: false,
+                equipment_requirements: false,
+                one_shield_only: false,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
+                death_reset_level: 5,
                 death_penalty: DeathPenalty {
                     base_percent: 0,
                     promoted_percent: 0,
                     per_blessing: 0,
                 },
                 depot_locker_structure: DepotLockerStructure::TfsMarketInbox,
-                fishing: FishingTuning::classic_772(),
-                destroyable_stone: DestroyableStoneTuning::tvp_pick(),
                 item_regen_hp: 1,
                 item_regen_mana: 4,
-                skill_timers: SkillTimers::classic_772(),
                 raid_wave_max_count: 64,
                 stamina_max_minutes: 56 * 60,
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
+                stamina_rules: StaminaRules::CLASSIC,
+                house_items_need_invite: false,
+                shared_exp: SharedExpRules::OFF,
+                bank: BankRules::CLASSIC,
+                shop: ShopRules::TFS_1098,
+                loot_message: false,
+                pvp_rules: PvpRules::CLASSIC,
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),
@@ -1025,7 +1373,7 @@ pub struct Mechanics {
 
 impl Mechanics {
     /// Built-in defaults for `version`, no Tier-2 overrides (used by tests / missing-file fallback).
-    pub fn for_version(version: ProtocolVersion) -> Self {
+    pub fn for_version(version: impl Into<MechanicsVersion>) -> Self {
         Self {
             profile: MechanicsProfile::for_version(version),
             hooks: FormulaHooks::default(),
@@ -1044,7 +1392,6 @@ pub struct FormulaHooks {
     get_defense: Option<mlua::Function>,
     get_attack_speed: Option<mlua::Function>,
     get_step_duration: Option<mlua::Function>,
-    get_creature_speed: Option<mlua::Function>,
     get_experience_for_level: Option<mlua::Function>,
     get_req_skill_tries: Option<mlua::Function>,
     get_spell_damage: Option<mlua::Function>,
@@ -1059,7 +1406,6 @@ impl std::fmt::Debug for FormulaHooks {
             .field("get_defense", &self.get_defense.is_some())
             .field("get_attack_speed", &self.get_attack_speed.is_some())
             .field("get_step_duration", &self.get_step_duration.is_some())
-            .field("get_creature_speed", &self.get_creature_speed.is_some())
             .field(
                 "get_experience_for_level",
                 &self.get_experience_for_level.is_some(),
@@ -1085,7 +1431,6 @@ impl FormulaHooks {
             get_defense: f("getDefense"),
             get_attack_speed: f("getAttackSpeed"),
             get_step_duration: f("getStepDuration"),
-            get_creature_speed: f("getCreatureSpeed"),
             get_experience_for_level: f("getExperienceForLevel"),
             get_req_skill_tries: f("getReqSkillTries"),
             get_spell_damage: f("getSpellDamage"),
@@ -1130,12 +1475,6 @@ impl FormulaHooks {
         func.call::<i64>((speed, ground, diagonal)).ok()
     }
 
-    /// Tier-2 `getCreatureSpeed(base, var)`.
-    pub fn creature_speed(&self, base: i32, var: i32) -> Option<i32> {
-        let func = self.get_creature_speed.as_ref()?;
-        func.call::<i32>((base, var)).ok()
-    }
-
     /// Tier-2 `getExperienceForLevel(level)`.
     pub fn experience_for_level(&self, level: i32) -> Option<i64> {
         let func = self.get_experience_for_level.as_ref()?;
@@ -1162,7 +1501,7 @@ impl FormulaHooks {
 }
 
 /// Read `formulas.<key>` (a number) from the loaded VM, falling back to `default`.
-/// `formulas.berserk = { mode = "classic"|"weapon", mana, levelDiv, minMult, minBase, maxMult, maxBase }`.
+/// `formulas.berserk = { mode = "classic"|"weapon", levelDiv, minMult, minBase, maxMult, maxBase }`.
 fn read_berserk(lua: &Lua, t: &mlua::Table, current: BerserkTuning) -> BerserkTuning {
     let model = match str_or(t, "mode", "").as_str() {
         "classic" => BerserkModel::Classic,
@@ -1171,8 +1510,6 @@ fn read_berserk(lua: &Lua, t: &mlua::Table, current: BerserkTuning) -> BerserkTu
     };
     BerserkTuning {
         model,
-        mana: u32::try_from(num_or(lua, t, "mana", i64::from(current.mana)).max(0))
-            .unwrap_or(u32::MAX),
         level_div: saturate(num_or(lua, t, "levelDiv", i64::from(current.level_div)).max(0)),
         min_mult: float_or(t, "minMult", current.min_mult).max(0.0),
         min_base: saturate(num_or(lua, t, "minBase", i64::from(current.min_base))),
@@ -1212,13 +1549,14 @@ fn bool_or(table: &mlua::Table, key: &str, default: bool) -> bool {
     }
 }
 
-/// Load `data/formulas/<clientVersion>.lua` into [`Mechanics`]. Missing file → built-in
+/// Load `data/formulas/<mechanicsVersion>.lua` into [`Mechanics`]. Missing file → built-in
 /// [`MechanicsProfile::for_version`] defaults with no Tier-2 hooks.
 ///
 /// Tier-1 constants come from the global `formulas = { … }` table; Tier-2 overrides are global
 /// functions (`getWeaponDamage`, …). All values default to the era profile when absent, so a
 /// partial script only overrides what it sets — never a magic number buried in Rust (R11).
-pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
+pub fn load_mechanics(data_dir: &Path, version: impl Into<MechanicsVersion>) -> Mechanics {
+    let version = version.into();
     let path = data_dir
         .join("formulas")
         .join(format!("{}.lua", version.raw()));
@@ -1231,16 +1569,9 @@ pub fn load_mechanics(data_dir: &Path, version: ProtocolVersion) -> Mechanics {
         return Mechanics::for_version(version);
     }
 
-    let chunk = match std::fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!(file = %path.display(), error = %e, "read formulas failed; using defaults");
-            return Mechanics::for_version(version);
-        }
-    };
-
+    // Also runs the file named by `formulas.base`, if any, and lays this one over it.
     let lua = Lua::new();
-    if let Err(e) = lua.load(&chunk).set_name(path.display().to_string()).exec() {
+    if let Err(e) = tfs_rust_lua::exec_era_formulas(&lua, data_dir, version.raw()) {
         tracing::warn!(file = %path.display(), error = %e, "exec formulas failed; using defaults");
         return Mechanics::for_version(version);
     }
@@ -1279,17 +1610,11 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         return defaults;
     };
 
+    for problem in layout::normalize(lua, &formulas) {
+        tracing::warn!("{problem}; keeping the built-in value");
+    }
+
     let mut p = defaults;
-    // Scheduler beat and walk quantization stay at the era default (50 ms). Not formula knobs.
-    p.attack_speed_ms = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "attackSpeedMs",
-            i64::from(p.attack_speed_ms),
-        )
-        .max(0),
-    );
     p.defense_gate_ms = saturate(
         num_or(
             lua,
@@ -1299,35 +1624,11 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         )
         .max(0),
     );
-    p.exp_attribution_rounds = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "expAttributionRounds",
-            i64::from(p.exp_attribution_rounds),
-        )
-        .max(1),
-    );
-    p.combat_list_slots = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "combatListSlots",
-            i64::from(p.combat_list_slots),
-        )
-        .max(1),
-    );
 
     p.armor = match str_or(&formulas, "armor", "").as_str() {
         "randomized" => ArmorReduction::Randomized,
         "full" => ArmorReduction::Full,
         _ => p.armor,
-    };
-    p.step_speed = match str_or(&formulas, "stepSpeedModel", "").as_str() {
-        "linearGo" | "linear_go" => StepSpeedModel::LinearGo,
-        "cipsoft" | "cip" => StepSpeedModel::LinearGo, // deprecated shard alias
-        "tfs" | "tfsLog" => StepSpeedModel::TfsLog,
-        _ => p.step_speed,
     };
     p.player_speed_model = match str_or(&formulas, "playerSpeed", "").as_str() {
         "classic" | "772" => PlayerSpeedModel::Classic772,
@@ -1340,60 +1641,29 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         "curve" => DeathPenaltyModel::Curve,
         _ => p.death_penalty_model,
     };
+    let reset_level = num_or(
+        lua,
+        &formulas,
+        "deathResetLevel",
+        i64::from(p.death_reset_level),
+    );
+    p.death_reset_level = saturate(reset_level.max(0));
     p.vocation_damage_multipliers = bool_or(
         &formulas,
         "vocationDamageMultipliers",
         p.vocation_damage_multipliers,
     );
-    p.level_exp = match str_or(&formulas, "levelExp", "").as_str() {
-        "delta" | "poly" => LevelExpModel::DeltaPoly,
-        "cipsoft" => LevelExpModel::DeltaPoly, // deprecated shard alias
-        "tfs" => LevelExpModel::Tfs,
-        _ => p.level_exp,
-    };
-    p.level_exp_delta = num_or(lua, &formulas, "levelExpDelta", p.level_exp_delta).max(1);
-    p.corpse_decay_offset_ms = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "corpseDecayOffsetMs",
-            p.corpse_decay_offset_ms as i64,
-        )
-        .max(0),
-    );
-    p.decay_clock = match str_or(&formulas, "decayClock", "").as_str() {
-        "round" | "roundNumber" | "roundNr" => DecayClockModel::RoundNumber,
-        "serverMs" | "serverMilliseconds" | "movement" => DecayClockModel::ServerMilliseconds,
-        _ => p.decay_clock,
-    };
-    p.underground_sees_surface = bool_or(
-        &formulas,
-        "undergroundSeesSurface",
-        p.underground_sees_surface,
-    );
-    p.damage_text_format = match str_or(&formulas, "damageTextFormat", "").as_str() {
-        "attackerAttribution" | "772" => DamageTextFormat::AttackerAttribution,
-        "simpleLoss" | "1098" => DamageTextFormat::SimpleLoss,
-        _ => p.damage_text_format,
-    };
-    p.classic_equipment_slots = bool_or(
-        &formulas,
-        "classicEquipmentSlots",
-        p.classic_equipment_slots,
-    );
-    p.conjure_from_hands_only =
-        bool_or(&formulas, "conjureFromHandsOnly", p.conjure_from_hands_only);
-
-    // distanceKeep: integer = Fixed(n); "perType" string keeps per-type.
-    match formulas.get::<Value>("distanceKeep") {
-        Ok(Value::Integer(i)) => p.distance_keep = DistanceKeep::Fixed(saturate(i)),
-        Ok(Value::Number(n)) => p.distance_keep = DistanceKeep::Fixed(n as i32),
-        Ok(Value::String(s)) if s.to_string_lossy() == "perType" => {
-            p.distance_keep = DistanceKeep::PerType;
+    match formulas.get::<Value>("hasteOffsets") {
+        Ok(Value::Table(h)) => {
+            let (haste, strong) = p.haste_speed_offsets.unwrap_or((0, 0));
+            p.haste_speed_offsets = Some((
+                saturate(num_or(lua, &h, "haste", i64::from(haste))),
+                saturate(num_or(lua, &h, "strongHaste", i64::from(strong))),
+            ));
         }
+        Ok(Value::Boolean(false)) => p.haste_speed_offsets = None,
         _ => {}
     }
-
     if let Ok(Value::Table(fm)) = formulas.get::<Value>("fightModes") {
         p.fight_modes = FightModes {
             offensive_atk: float_or(&fm, "offensiveAtk", p.fight_modes.offensive_atk),
@@ -1401,42 +1671,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             offensive_def: float_or(&fm, "offensiveDef", p.fight_modes.offensive_def),
             defensive_def: float_or(&fm, "defensiveDef", p.fight_modes.defensive_def),
         };
-    }
-
-    if let Ok(Value::Table(conds)) = formulas.get::<Value>("conditions") {
-        if let Ok(Value::Table(fire)) = conds.get::<Value>("fire") {
-            p.conditions.fire = TickSpec {
-                dmg: saturate(num_or(lua, &fire, "dmg", i64::from(p.conditions.fire.dmg))),
-                ticks: saturate(num_or(
-                    lua,
-                    &fire,
-                    "ticks",
-                    i64::from(p.conditions.fire.ticks),
-                )),
-            };
-        }
-        if let Ok(Value::Table(energy)) = conds.get::<Value>("energy") {
-            p.conditions.energy = TickSpec {
-                dmg: saturate(num_or(
-                    lua,
-                    &energy,
-                    "dmg",
-                    i64::from(p.conditions.energy.dmg),
-                )),
-                ticks: saturate(num_or(
-                    lua,
-                    &energy,
-                    "ticks",
-                    i64::from(p.conditions.energy.ticks),
-                )),
-            };
-        }
-        p.conditions.poison_start = saturate(num_or(
-            lua,
-            &conds,
-            "poisonStart",
-            i64::from(p.conditions.poison_start),
-        ));
     }
 
     if let Ok(Value::Table(sp)) = formulas.get::<Value>("spell") {
@@ -1497,151 +1731,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
     }
 
-    if let Ok(Value::Table(st)) = formulas.get::<Value>("skillTuning") {
-        if let Ok(Value::Table(bases)) = st.get::<Value>("skillBase") {
-            for (i, slot) in p.skill_tries.skill_base.iter_mut().enumerate().take(7) {
-                if let Ok(Value::Integer(v)) = bases.get::<Value>(i + 1) {
-                    *slot = (v as u64).max(1);
-                } else if let Ok(Value::Number(v)) = bases.get::<Value>(i + 1) {
-                    *slot = (v as u64).max(1);
-                }
-            }
-        }
-        if let Ok(Value::Table(mins)) = st.get::<Value>("minLevel") {
-            for (i, slot) in p.skill_tries.min_level.iter_mut().enumerate().take(7) {
-                if let Ok(Value::Integer(v)) = mins.get::<Value>(i + 1) {
-                    *slot = saturate(v);
-                } else if let Ok(Value::Number(v)) = mins.get::<Value>(i + 1) {
-                    *slot = v as i32;
-                }
-            }
-        }
-        p.skill_tries.magic_skill_base = saturate(
-            num_or(
-                lua,
-                &st,
-                "magicSkillBase",
-                p.skill_tries.magic_skill_base as i64,
-            )
-            .max(1),
-        );
-        p.skill_tries.magic_min_level = saturate(
-            num_or(
-                lua,
-                &st,
-                "magicMinLevel",
-                i64::from(p.skill_tries.magic_min_level),
-            )
-            .max(0),
-        );
-    }
-
-    if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvpExpCap") {
-        p.pvp_exp_cap_num = saturate(num_or(lua, &pvp, "num", i64::from(p.pvp_exp_cap_num)).max(0));
-        p.pvp_exp_cap_den = saturate(num_or(lua, &pvp, "den", i64::from(p.pvp_exp_cap_den)).max(1));
-    }
-
-    if let Ok(Value::Table(npc)) = formulas.get::<Value>("npc") {
-        p.npc.speech_range_x =
-            saturate(num_or(lua, &npc, "speechRangeX", i64::from(p.npc.speech_range_x)).max(0));
-        p.npc.speech_range_y =
-            saturate(num_or(lua, &npc, "speechRangeY", i64::from(p.npc.speech_range_y)).max(0));
-        p.npc.focus_range_x =
-            saturate(num_or(lua, &npc, "focusRangeX", i64::from(p.npc.focus_range_x)).max(1));
-        p.npc.focus_range_y =
-            saturate(num_or(lua, &npc, "focusRangeY", i64::from(p.npc.focus_range_y)).max(1));
-        p.npc.conversation_timeout_rounds = saturate(
-            num_or(
-                lua,
-                &npc,
-                "conversationTimeoutRounds",
-                i64::from(p.npc.conversation_timeout_rounds),
-            )
-            .max(1),
-        );
-        p.npc.numeric_capture_cap = saturate(
-            num_or(
-                lua,
-                &npc,
-                "numericCaptureCap",
-                i64::from(p.npc.numeric_capture_cap),
-            )
-            .max(0),
-        );
-        p.npc.reply_initial_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyInitialDelayMs",
-                i64::from(p.npc.reply_initial_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.reply_base_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyBaseDelayMs",
-                i64::from(p.npc.reply_base_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.reply_byte_factor_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "replyByteFactorMs",
-                i64::from(p.npc.reply_byte_factor_ms),
-            )
-            .max(0),
-        );
-        p.npc.talking_keepalive_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "talkingKeepaliveMs",
-                i64::from(p.npc.talking_keepalive_ms),
-            )
-            .max(0),
-        );
-        p.npc.idle_roam_attempts = saturate(
-            num_or(
-                lua,
-                &npc,
-                "idleRoamAttempts",
-                i64::from(p.npc.idle_roam_attempts),
-            )
-            .max(0),
-        );
-        p.npc.idle_roam_delay_ms = saturate(
-            num_or(
-                lua,
-                &npc,
-                "idleRoamDelayMs",
-                i64::from(p.npc.idle_roam_delay_ms),
-            )
-            .max(0),
-        );
-        p.npc.sleep_search_range_x = saturate(
-            num_or(
-                lua,
-                &npc,
-                "sleepSearchRangeX",
-                i64::from(p.npc.sleep_search_range_x),
-            )
-            .max(0),
-        );
-        p.npc.sleep_search_range_y = saturate(
-            num_or(
-                lua,
-                &npc,
-                "sleepSearchRangeY",
-                i64::from(p.npc.sleep_search_range_y),
-            )
-            .max(0),
-        );
-    }
-
     if let Ok(Value::Table(dp)) = formulas.get::<Value>("deathLossPercent") {
         p.death_penalty = DeathPenalty {
             base_percent: saturate(num_or(
@@ -1665,43 +1754,6 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
         };
     }
 
-    if let Ok(Value::Table(fish)) = formulas.get::<Value>("fishing") {
-        p.fishing.model = match str_or(&fish, "model", "").as_str() {
-            "probe" => FishingSuccessModel::Probe,
-            "linear" | "linearClamp" => FishingSuccessModel::LinearClamp,
-            _ => p.fishing.model,
-        };
-        p.fishing.probe_diff =
-            saturate(num_or(lua, &fish, "diff", i64::from(p.fishing.probe_diff)).max(0));
-        p.fishing.probe_prob =
-            saturate(num_or(lua, &fish, "prob", i64::from(p.fishing.probe_prob)));
-        p.fishing.min_chance = float_or(&fish, "minChance", p.fishing.min_chance);
-        p.fishing.max_chance = float_or(&fish, "maxChance", p.fishing.max_chance);
-        p.fishing.skill_base = saturate(num_or(
-            lua,
-            &fish,
-            "skillBase",
-            i64::from(p.fishing.skill_base),
-        ));
-        p.fishing.skill_coeff = float_or(&fish, "skillCoeff", p.fishing.skill_coeff);
-    }
-
-    if let Ok(Value::Table(stone)) = formulas.get::<Value>("destroyableStone") {
-        p.destroyable_stone.chance_percent = num_or(
-            lua,
-            &stone,
-            "chance",
-            i64::from(p.destroyable_stone.chance_percent),
-        )
-        .clamp(0, 100) as i32;
-        p.destroyable_stone.self_damage = saturate(num_or(
-            lua,
-            &stone,
-            "selfDamage",
-            i64::from(p.destroyable_stone.self_damage),
-        ));
-    }
-
     if let Ok(Value::Table(stamina)) = formulas.get::<Value>("stamina") {
         let hours = num_or(
             lua,
@@ -1720,49 +1772,105 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
             )
             .max(0),
         );
-        p.stamina_drain_seconds = saturate(
+        let r = &mut p.stamina_rules;
+        r.offline_delay_seconds = saturate(
             num_or(
                 lua,
                 &stamina,
-                "drainSeconds",
-                i64::from(p.stamina_drain_seconds),
+                "offlineDelaySeconds",
+                i64::from(r.offline_delay_seconds),
             )
             .max(0),
         );
+        r.regen_online = bool_or(&stamina, "regenOnline", r.regen_online);
+        r.no_loot_minutes =
+            saturate(num_or(lua, &stamina, "noLootMinutes", i64::from(r.no_loot_minutes)).max(0));
+        r.half_exp_minutes = saturate(
+            num_or(
+                lua,
+                &stamina,
+                "halfExpMinutes",
+                i64::from(r.half_exp_minutes),
+            )
+            .max(0),
+        );
+        r.kill_minutes =
+            saturate(num_or(lua, &stamina, "killMinutes", i64::from(r.kill_minutes)).max(0));
+        if let Ok(Value::Table(happy)) = stamina.get::<Value>("happyHour") {
+            r.happy_minutes =
+                saturate(num_or(lua, &happy, "minutes", i64::from(r.happy_minutes)).max(0));
+            r.happy_regen_seconds = saturate(
+                num_or(
+                    lua,
+                    &happy,
+                    "regenSeconds",
+                    i64::from(r.happy_regen_seconds),
+                )
+                .max(0),
+            );
+            r.happy_exp_percent =
+                saturate(num_or(lua, &happy, "expPercent", i64::from(r.happy_exp_percent)).max(0));
+        }
     }
 
-    if let Ok(Value::Table(creatures)) = formulas.get::<Value>("creatures") {
-        p.item_regen_hp = saturate(num_or(
-            lua,
-            &creatures,
-            "itemRegenHp",
-            i64::from(p.item_regen_hp),
-        ));
-        p.item_regen_mana = saturate(num_or(
-            lua,
-            &creatures,
-            "itemRegenMana",
-            i64::from(p.item_regen_mana),
-        ));
-    }
-
-    if let Ok(Value::Table(spells)) = formulas.get::<Value>("monsterSpells") {
-        p.monster_spells.cadence = match str_or(&spells, "cadence", "").as_str() {
-            "machineGun" | "machine_gun" => MonsterSpellCadence::MachineGun,
-            "round" => MonsterSpellCadence::Round,
-            _ => p.monster_spells.cadence,
-        };
-    }
-
-    p.raid_wave_max_count = saturate(
-        num_or(
-            lua,
-            &formulas,
-            "raidWaveMaxCount",
-            i64::from(p.raid_wave_max_count),
+    if let Ok(Value::Table(shared)) = formulas.get::<Value>("sharedExperience") {
+        let r = &mut p.shared_exp;
+        r.bonus_percent =
+            saturate(num_or(lua, &shared, "bonusPercent", i64::from(r.bonus_percent)).max(0));
+        r.bonus_above_exp = u32::try_from(
+            num_or(lua, &shared, "bonusAboveExp", i64::from(r.bonus_above_exp)).max(0),
         )
-        .clamp(1, 256),
-    );
+        .unwrap_or(u32::MAX);
+    }
+    if let Ok(Value::Table(bank)) = formulas.get::<Value>("bank") {
+        let r = &mut p.bank;
+        r.junior_limit = u64::try_from(
+            num_or(
+                lua,
+                &bank,
+                "juniorLimit",
+                i64::try_from(r.junior_limit).unwrap_or(i64::MAX),
+            )
+            .max(0),
+        )
+        .unwrap_or(0);
+    }
+    if let Ok(Value::Table(shop)) = formulas.get::<Value>("shop") {
+        let r = &mut p.shop;
+        let (bag, price) = r.backpack.unwrap_or((0, 0));
+        let bag = num_or(lua, &shop, "backpack", i64::from(bag));
+        let price = num_or(lua, &shop, "backpackPrice", i64::from(price));
+        r.backpack = u16::try_from(bag)
+            .ok()
+            .filter(|b| *b > 0)
+            .map(|b| (b, u32::try_from(price.max(0)).unwrap_or(u32::MAX)));
+    }
+
+    if let Ok(Value::Table(pvp)) = formulas.get::<Value>("pvp") {
+        let r = &mut p.pvp_rules;
+        let ms = |key: &str, d: u32| saturate(num_or(lua, &pvp, key, i64::from(d)).max(0));
+        r.loot_protection_ms = ms("lootProtectionMs", r.loot_protection_ms);
+        r.move_attack_delay_ms = ms("moveAttackDelayMs", r.move_attack_delay_ms);
+        r.black_skull_days = ms("blackSkullDays", r.black_skull_days);
+        r.optional_pvp_walk_through_ms =
+            ms("optionalPvpWalkThroughMs", r.optional_pvp_walk_through_ms);
+    }
+
+    if let Ok(Value::Table(game)) = formulas.get::<Value>("game") {
+        for (key, rule) in [
+            (
+                "healingRunesPreferCaster",
+                &mut p.healing_runes_prefer_caster,
+            ),
+            ("fieldsHurtPlayersInFull", &mut p.fields_hit_players_in_full),
+            ("onlyTopItemMoves", &mut p.only_top_item_moves),
+            ("spellGroups", &mut p.spell_groups),
+            ("equipmentRequirements", &mut p.equipment_requirements),
+            ("lootMessage", &mut p.loot_message),
+        ] {
+            *rule = bool_or(&game, key, *rule);
+        }
+    }
 
     p.pin_corpus_path_spawn_target();
     p
@@ -1771,6 +1879,7 @@ fn parse_profile(lua: &Lua, defaults: MechanicsProfile) -> MechanicsProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tfs_rust_common::ProtocolVersion;
 
     #[test]
     fn defaults_1098_match_today_constants() {
@@ -1792,12 +1901,10 @@ mod tests {
         assert!(p.underground_sees_surface);
         assert_eq!(p.damage_text_format, DamageTextFormat::AttackerAttribution);
         assert_eq!(p.decay_clock, DecayClockModel::RoundNumber);
-        assert_eq!(p.skill_try_scaling, SkillTryScaling::Flat);
         assert_eq!(
             p.container_window_alloc,
             ContainerWindowAlloc::ClientChooses
         );
-        assert_eq!(p.fishing, FishingTuning::classic_772());
         assert_eq!(p.fight_modes.defensive_def, 1.80);
         assert!(!p.classic_equipment_slots);
         assert!(p.conjure_from_hands_only);
@@ -1810,13 +1917,49 @@ mod tests {
     }
 
     #[test]
-    fn defaults_800_match_772_except_stamina() {
+    fn defaults_800_are_772_plus_the_7_8_to_8_0_changes() {
         let mut era_800 = MechanicsProfile::for_version(ProtocolVersion::V800);
         let era_772 = MechanicsProfile::for_version(ProtocolVersion::V772);
+        // 7.8 stamina (`Stamina` rev 48409): 56 h, half experience in the last 14 h,
+        // regenerated only offline at one minute per two, spent on kills.
         assert_eq!(era_800.stamina_max_minutes, 56 * 60);
-        assert_eq!(era_800.stamina_regen_seconds, 180);
+        assert_eq!(era_800.stamina_regen_seconds, 120);
         assert_eq!(era_800.stamina_drain_seconds, 60);
+        assert_eq!(era_800.stamina_rules, StaminaRules::V780);
         assert_eq!(era_772.stamina_max_minutes, 0);
+        assert_eq!(era_772.stamina_rules, StaminaRules::CLASSIC);
+        era_800.stamina_regen_seconds = era_772.stamina_regen_seconds;
+        era_800.stamina_rules = era_772.stamina_rules;
+        // 7.8 loot protection and same-floor spawn blocking; nothing later.
+        assert_eq!(
+            era_800.pvp_rules,
+            PvpRules {
+                loot_protection_ms: 10_000,
+                spawn_block_same_floor: true,
+                ..PvpRules::CLASSIC
+            }
+        );
+        assert_eq!(era_772.pvp_rules, PvpRules::CLASSIC);
+        era_800.pvp_rules = era_772.pvp_rules;
+        // 8.0 weapons (news 536), the 2007 spell rules and the skill potions.
+        assert_eq!(era_800.weapon_under_level_percent, 50);
+        assert!(era_800.thrown_weapons_stay && era_800.one_shield_only);
+        assert!(era_800.weapon_extra_defense && era_800.spell_rules_2007);
+        assert!(era_800.skill_conditions);
+        assert!(!era_772.skill_conditions && !era_772.one_shield_only);
+        era_800.weapon_under_level_percent = era_772.weapon_under_level_percent;
+        era_800.thrown_weapons_stay = era_772.thrown_weapons_stay;
+        era_800.one_shield_only = era_772.one_shield_only;
+        era_800.weapon_extra_defense = era_772.weapon_extra_defense;
+        era_800.spell_rules_2007 = era_772.spell_rules_2007;
+        era_800.skill_conditions = era_772.skill_conditions;
+        // Nothing from 8.1 on.
+        assert!(!era_800.spell_groups);
+        assert!(!era_800.weapon_element_damage && !era_800.monster_element_modifiers);
+        assert!(!era_800.buff_spells && !era_800.elemental_conditions);
+        assert_eq!(era_800.heal_coeff, era_772.heal_coeff);
+        assert_eq!(era_800.shared_exp, SharedExpRules::OFF);
+        assert_eq!(era_800.bank, BankRules::CLASSIC);
         assert_eq!(era_800.spell_coeff.mode, SpellFormulaMode::Scale);
         assert_eq!(era_800.spell_coeff.magic_mult, 4);
         assert_eq!(era_800.spell_coeff.magic_base, 25);
@@ -1839,6 +1982,7 @@ mod tests {
             AttackTuning::classic(era_772.damage_probe)
         );
         era_800.attack_tuning = era_772.attack_tuning;
+        // Berserk costs 120 mana in 8.0 (`Berserk` rev 120110).
         assert_eq!(era_800.berserk, BerserkTuning::WEAPON_800);
         assert_eq!(era_772.berserk, BerserkTuning::CLASSIC_772);
         era_800.berserk = era_772.berserk;
@@ -1850,16 +1994,114 @@ mod tests {
         let mut era_860 = MechanicsProfile::for_version(ProtocolVersion::V860);
         let era_800 = MechanicsProfile::for_version(ProtocolVersion::V800);
         assert_eq!(era_860.heal_coeff, SpellCoeff::ADDITIVE); // 8.1
+        assert_eq!(era_860.spell_coeff, SpellCoeff::ADDITIVE); // 8.1
+        assert!(era_860.spell_groups && !era_800.spell_groups); // 8.1
         assert_eq!(era_860.death_penalty_model, DeathPenaltyModel::Curve); // 8.41
         assert_eq!(era_860.stamina_max_minutes, 42 * 60); // 8.41
         assert!(era_860.container_autostack_any_slot); // 8.6
+        assert!(era_860.weapon_element_damage && era_860.weapon_extra_defense); // 8.1, 8.0
+        assert_eq!(era_860.pvp_rules, PvpRules::for_version(860)); // 7.8-8.53
+        assert_eq!(era_800.pvp_rules, PvpRules::for_version(800)); // 7.8
+        assert!(!era_800.weapon_element_damage && era_800.weapon_extra_defense); // 8.0
+        assert!(era_860.monster_element_modifiers && !era_800.monster_element_modifiers); // 8.1
+        assert!(era_860.house_items_need_invite && !era_800.house_items_need_invite); // 8.5
+        assert!(era_860.buff_spells && !era_800.buff_spells); // 8.4
+        assert!(era_860.attack_spells_delay_swing && !era_800.attack_spells_delay_swing); // 8.4
+        assert_eq!(era_860.haste_speed_offsets, Some((24, 56))); // 8.60 wiki
+        assert_eq!(era_800.haste_speed_offsets, None);
+        assert!(era_860.unified_spell_text && !era_800.unified_spell_text); // 8.6
+        assert!(era_860.spell_rules_2007 && era_800.spell_rules_2007); // 8.0
+        assert!(era_860.skill_conditions && era_800.skill_conditions); // 8.0
+        assert!(era_860.corpse_loot_loose && !era_800.corpse_loot_loose); // 8.6
+        assert!(era_860.elemental_conditions && !era_800.elemental_conditions); // 8.1
+        // 8.0 weapons (news 536).
+        assert_eq!(era_860.weapon_under_level_percent, 50);
+        assert_eq!(era_800.weapon_under_level_percent, 50);
+        assert!(era_860.thrown_weapons_stay && era_800.thrown_weapons_stay);
+        assert!(era_860.one_shield_only && era_800.one_shield_only);
+        assert!(era_860.equipment_requirements && !era_800.equipment_requirements); // 8.2
+        // 8.41 regen steps and premium band, 8.55 two-hour band, 1 per 10 min, no loot.
+        assert_eq!(
+            era_860.stamina_rules,
+            StaminaRules {
+                offline_delay_seconds: 600,
+                regen_online: false,
+                happy_minutes: 120,
+                happy_regen_seconds: 600,
+                happy_exp_percent: 50,
+                no_loot_minutes: 840,
+                half_exp_minutes: 840,
+                kill_minutes: 2,
+            }
+        );
+        assert_eq!(era_800.stamina_rules, StaminaRules::V780);
+        era_860.stamina_rules = era_800.stamina_rules;
+        // 8.41: one minute per three minutes offline (7.8: per two).
+        assert_eq!(era_860.stamina_regen_seconds, 180);
+        era_860.stamina_regen_seconds = era_800.stamina_regen_seconds;
+        // 8.1 shared experience, 8.4 bonus and party loot messages.
+        assert_eq!(
+            era_860.shared_exp,
+            SharedExpRules {
+                enabled: true,
+                bonus_percent: 5,
+                bonus_above_exp: 20,
+            }
+        );
+        assert_eq!(era_800.shared_exp, SharedExpRules::OFF);
+        assert!(era_860.loot_message && !era_800.loot_message);
+        era_860.shared_exp = era_800.shared_exp;
+        // 8.40 junior accounts, 8.60 capacity check.
+        assert_eq!(
+            era_860.bank,
+            BankRules {
+                junior_limit: 1000,
+                withdraw_needs_capacity: true,
+            }
+        );
+        assert_eq!(era_800.bank, BankRules::CLASSIC);
+        era_860.bank = era_800.bank;
+        era_860.loot_message = era_800.loot_message;
         era_860.heal_coeff = era_800.heal_coeff;
+        era_860.spell_coeff = era_800.spell_coeff;
+        era_860.spell_groups = era_800.spell_groups;
         era_860.death_penalty_model = era_800.death_penalty_model;
         era_860.stamina_max_minutes = era_800.stamina_max_minutes;
         era_860.container_autostack_any_slot = era_800.container_autostack_any_slot;
+        era_860.weapon_element_damage = era_800.weapon_element_damage;
+        era_860.weapon_extra_defense = era_800.weapon_extra_defense;
+        era_860.monster_element_modifiers = era_800.monster_element_modifiers;
+        era_860.house_items_need_invite = era_800.house_items_need_invite;
+        era_860.buff_spells = era_800.buff_spells;
+        era_860.attack_spells_delay_swing = era_800.attack_spells_delay_swing;
+        era_860.haste_speed_offsets = era_800.haste_speed_offsets;
+        era_860.unified_spell_text = era_800.unified_spell_text;
+        era_860.spell_rules_2007 = era_800.spell_rules_2007;
+        era_860.corpse_loot_loose = era_800.corpse_loot_loose;
+        era_860.elemental_conditions = era_800.elemental_conditions;
+        era_860.weapon_under_level_percent = era_800.weapon_under_level_percent;
+        era_860.thrown_weapons_stay = era_800.thrown_weapons_stay;
+        era_860.one_shield_only = era_800.one_shield_only;
+        era_860.equipment_requirements = era_800.equipment_requirements;
+        era_860.pvp_rules = era_800.pvp_rules;
         assert_eq!(era_860.player_speed_model, PlayerSpeedModel::Classic772);
         era_860.player_speed_model = era_800.player_speed_model;
         assert_eq!(era_860, era_800);
+    }
+
+    #[test]
+    fn data_formulas_800_lua_matches_the_built_in_profile() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let loaded = load_mechanics(&data, ProtocolVersion::V800).profile;
+        let mut built_in = MechanicsProfile::for_version(ProtocolVersion::V800);
+        // `800.lua` runs the linear speed formula; the built-in fallback keeps its curve.
+        assert_eq!(loaded.player_speed_model, PlayerSpeedModel::Classic772);
+        built_in.player_speed_model = loaded.player_speed_model;
+        assert_eq!(loaded.stamina_rules, StaminaRules::V780);
+        assert_eq!(loaded.stamina_regen_seconds, 120);
+        assert_eq!(loaded.pvp_rules.loot_protection_ms, 10_000);
+        assert!(loaded.spell_rules_2007 && loaded.skill_conditions);
+        assert_eq!(loaded, built_in);
     }
 
     #[test]
@@ -1869,7 +2111,10 @@ mod tests {
         let mut built_in = MechanicsProfile::for_version(ProtocolVersion::V860);
         // The script's heal levelMult/magicMult only matter in scale mode.
         built_in.heal_coeff = loaded.heal_coeff;
+        built_in.spell_coeff = loaded.spell_coeff;
         assert_eq!(loaded.heal_coeff.mode, SpellFormulaMode::Additive);
+        assert_eq!(loaded.spell_coeff.mode, SpellFormulaMode::Additive);
+        assert_eq!(loaded.spell_coeff.level_div, 5);
         assert_eq!(loaded, built_in);
     }
 
@@ -1892,26 +2137,15 @@ mod tests {
         assert_eq!(p.conditions.fire, TickSpec { dmg: 10, ticks: 8 });
         assert_eq!(p.conditions.energy, TickSpec { dmg: 25, ticks: 10 });
         assert_eq!(p.fight_modes.defensive_def, 1.80);
-        assert_eq!(p.fishing, FishingTuning::classic_772());
-        assert_eq!(p.destroyable_stone, DestroyableStoneTuning::tvp_pick());
         assert!(p.follow_repath_without_path);
         assert_eq!(p.corpse_decay_offset_ms, 30_000);
         assert!(p.underground_sees_surface);
         assert_eq!(p.damage_text_format, DamageTextFormat::AttackerAttribution);
         assert!(p.classic_equipment_slots);
         assert!(p.conjure_from_hands_only);
-        assert_eq!(p.fishing.model, FishingSuccessModel::Probe);
-        assert_eq!(p.fishing.probe_diff, 80);
-        assert_eq!(p.fishing.probe_prob, 50);
-        assert_eq!(p.destroyable_stone.chance_percent, 40);
-        assert_eq!(p.destroyable_stone.self_damage, -50);
         assert_eq!(p.item_regen_hp, 1);
         assert_eq!(p.item_regen_mana, 4);
         assert_eq!(p.raid_wave_max_count, 64);
-        assert_eq!(
-            p.skill_timers,
-            crate::skill_timer::SkillTimers::classic_772()
-        );
     }
 
     #[test]
@@ -1970,45 +2204,35 @@ mod tests {
     }
 
     #[test]
-    fn fishing_overlay_switches_to_linear_clamp() {
+    fn stamina_rules_load_from_formulas() {
         let lua = Lua::new();
         lua.load(
-            r#"
-            formulas = {
-              fishing = { model = "linear", minChance = 12, maxChance = 40, skillBase = 10, skillCoeff = 0.5 },
-              destroyableStone = { chance = 25, selfDamage = -30 },
-            }
-            "#,
+            r"formulas = { stamina = { hours = 42, offlineDelaySeconds = 60, regenOnline = true,
+              noLootMinutes = 100, halfExpMinutes = 200, killMinutes = 3,
+              happyHour = { minutes = 30, regenSeconds = 900, expPercent = 25 } } }",
         )
         .exec()
         .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.fishing.model, FishingSuccessModel::LinearClamp);
-        assert_eq!(p.fishing.min_chance, 12.0);
-        assert_eq!(p.fishing.max_chance, 40.0);
-        assert_eq!(p.fishing.skill_coeff, 0.5);
-        assert_eq!(p.destroyable_stone.chance_percent, 25);
-        assert_eq!(p.destroyable_stone.self_damage, -30);
-    }
-
-    #[test]
-    fn classic_equipment_slots_can_be_overridden_by_formulas() {
-        let lua = Lua::new();
-        lua.load(r"formulas = { classicEquipmentSlots = false }")
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert!(!p.classic_equipment_slots);
-    }
-
-    #[test]
-    fn conjure_from_hands_only_can_be_overridden_by_formulas() {
-        let lua = Lua::new();
-        lua.load(r"formulas = { conjureFromHandsOnly = false }")
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert!(!p.conjure_from_hands_only);
+        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V800));
+        assert_eq!(
+            p.stamina_rules,
+            StaminaRules {
+                offline_delay_seconds: 60,
+                regen_online: true,
+                happy_minutes: 30,
+                happy_regen_seconds: 900,
+                happy_exp_percent: 25,
+                no_loot_minutes: 100,
+                half_exp_minutes: 200,
+                kill_minutes: 3,
+            }
+        );
+        // 8.41 alone: hour 42 at 1 per 12 minutes, loot kept.
+        let r = StaminaRules::for_version(841);
+        assert_eq!(
+            (r.happy_minutes, r.happy_regen_seconds, r.no_loot_minutes),
+            (60, 720, 0)
+        );
     }
 
     #[test]
@@ -2048,36 +2272,5 @@ mod tests {
         assert_eq!(t.round_interval_ms(false, Some(3), true, 1), 4000);
         assert_eq!(t.round_interval_ms(false, Some(4), true, 4), 1000);
         assert_eq!(t.round_interval_ms(false, None, true, 1), 1000);
-    }
-
-    #[test]
-    fn monster_spell_cadence_overlay() {
-        let lua = Lua::new();
-        lua.load(r#"formulas = { monsterSpells = { cadence = "round" } }"#)
-            .exec()
-            .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.monster_spells.cadence, MonsterSpellCadence::Round);
-        assert_eq!(
-            p.monster_spells.round_interval_ms(false, Some(1), true, 1),
-            2000
-        );
-        assert_eq!(
-            p.monster_spells.round_interval_ms(false, Some(3), true, 1),
-            4000
-        );
-    }
-
-    #[test]
-    fn nested_condition_table_parses() {
-        let lua = Lua::new();
-        lua.load(
-            r"formulas = { conditions = { fire = {dmg=12, ticks=9}, energy = {dmg=30, ticks=12} } }",
-        )
-        .exec()
-        .unwrap();
-        let p = parse_profile(&lua, MechanicsProfile::for_version(ProtocolVersion::V772));
-        assert_eq!(p.conditions.fire, TickSpec { dmg: 12, ticks: 9 });
-        assert_eq!(p.conditions.energy, TickSpec { dmg: 30, ticks: 12 });
     }
 }

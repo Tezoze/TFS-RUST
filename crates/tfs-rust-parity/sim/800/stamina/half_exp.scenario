@@ -1,0 +1,47 @@
+# 7.8 stamina on 8.0 (800: StaminaRules::V780, data/formulas/800.lua: 56 h pool,
+# halfExpMinutes 840, killMinutes 1, no loot rule). Wiki `Stamina` rev 48409 (2007-04): half
+# experience in the last 14 hours, none at 0; a kill pays one minute. A rotworm (40) gives
+# p1 (840 min) 20 and p2 (841) 40; each spends one minute. 8.0 has no loot message (8.4)
+# and no premium bonus (8.41), so p3 (premium, full 56 h) gets 40 too.
+name sim_800_stamina_half_exp
+version 800
+seed 41
+beats 600
+arena 12
+player p1 0 -4
+vocation p1 knight
+level p1 20
+skill p1 sword 60
+equip p1 right 3280
+stamina p1 840
+player p2 0 0
+vocation p2 knight
+level p2 20
+skill p2 sword 60
+equip p2 right 3280
+stamina p2 841
+player p3 0 4
+vocation p3 knight
+level p3 20
+skill p3 sword 60
+equip p3 right 3280
+premium p3
+monster m1 rotworm 6 -4
+monster m2 rotworm 6 0
+monster m3 rotworm 6 4
+at 1 p1 tactics 1 1 0
+at 1 p2 tactics 1 1 0
+at 1 p3 tactics 1 1 0
+at 2 p1 attack m1
+at 2 p2 attack m2
+at 2 p3 attack m3
+expect 0 p3 stamina = 3360
+expect 600 m1 dead
+expect 600 m2 dead
+expect 600 m3 dead
+expect 2..600 p1 exp delta = 20
+expect 2..600 p2 exp delta = 40
+expect 2..600 p3 exp delta = 40
+expect 600 p1 stamina = 839
+expect 600 p2 stamina = 840
+expect 2..600 not p1 hears Loot of

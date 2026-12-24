@@ -1,0 +1,25 @@
+# Moving an object into the slot it is already in (cract.c TCreature::Move): a stack takes itself in
+# if it has the room, a bag cannot go into itself, anything else finds the slot taken.
+name own_slot
+seed 5
+beats 190
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 right 3264
+equip p1 left 3031 50
+player p2 2 0
+vocation p2 knight
+equip p2 left 3031 80
+player p3 -2 0
+vocation p3 knight
+equip p3 right 3281
+at 10 p1 send u8:0x78 inv:right u16:3264 u8:0 inv:right u8:1
+at 40 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:left u8:50
+at 70 p1 send u8:0x78 inv:left u16:3031 u8:0 inv:left u8:10
+at 100 p1 send u8:0x78 inv:bag u16:2854 u8:0 inv:bag u8:1
+at 110 p2 send u8:0x78 inv:left u16:3031 u8:0 inv:left u8:20
+at 130 p2 send u8:0x78 inv:left u16:3031 u8:0 inv:left u8:80
+at 150 p3 send u8:0x78 inv:right u16:3281 u8:0 inv:right u8:1
+wire

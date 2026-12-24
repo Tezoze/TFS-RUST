@@ -33,14 +33,16 @@ use crate::ids::{CreatureId, ItemId};
 use crate::inventory::{InventorySlot, slot_type_for_item_type};
 use crate::item::Item;
 use crate::item::look::{
-    classic_item_look, format_gm_item_look_suffix, item_get_name_description_cpp,
-    item_look_description, look_distance_tfs,
+    LookWording, classic_item_look, format_gm_item_look_suffix, item_get_name_description_cpp,
+    item_look_description_with, look_distance_tfs,
 };
 use crate::player_inventory_notifications::NotificationParent;
 use crate::player_inventory_util::{InventoryItemRef, ItemCylinder};
 use crate::return_value::ReturnValue;
+use crate::script_events::{creature_arg, item_arg};
 use crate::thing::LookTarget;
 use slotmap::Key;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 use tfs_rust_lua::{ScriptError, ScriptResult};
 
 impl GameWorld {
@@ -438,7 +440,11 @@ impl GameWorld {
         } else {
             count.clamp(1, u32::from(u16::MAX)) as u16
         };
-        let new_item = Item::new(item_type, stack_count);
+        // With its liquid and its charges: an amulet without charges protects nobody.
+        let new_item = match self.items_db.items.get(&item_type) {
+            Some(it) => Item::from_item_type(it, stack_count),
+            None => Item::new(item_type, stack_count),
+        };
         let iid = self.items.insert(new_item);
         let flags = CylinderFlags { bits: flags_bits };
         let rv = self.container_query_add(
@@ -559,43 +565,17 @@ impl GameWorld {
             }
         }
 
-        let inv_rv = self.query_add_item_to_inventory(cid, iid);
-        if inv_rv.is_ok() {
-            let backpack = match self.creatures.get(cid) {
-                Some(CreatureKind::Player(p)) => p.equipment_slots[2],
-                _ => None,
-            };
-            if let Some(bp) = backpack {
-                let mut registry = std::mem::take(&mut self.container_registry);
-                self.ensure_container_registered_simple(&mut registry, bp, cid);
-                self.container_registry = registry;
-                // C++ `Container::addThing` does `push_front` (`container.cpp:524`) and calls
-                // `onAddContainerItem` which sends `sendAddContainerItem` to all viewers
-                // (`container.cpp:528-530`). `container_add_thing` mirrors both: it inserts at
-                // index 0 and calls `notify_container_content_changed` which enqueues the
-                // `0x70` addContainerItem packet to every player with the container open, plus
-                // `notify_container_owner_carry_weight` → `player_post_add_notification` which
-                // recomputes weight and sends `send_player_stats`. The previous code called
-                // `Container::add_item` (push to end) + `refresh_container_chain` (weights only)
-                // — no client notification, wrong slot order.
-                if self.container_add_thing(bp, 0, iid).is_ok() {
-                    return Ok(());
-                }
-            }
+        // No slot asked for: 7.72 `CreateAtCreature` (`operate.c`): the first empty body
+        // slot that takes it, then the first body container, then (if allowed) the floor.
+        // Before, only the backpack was tried, so an item fell to the floor with a free hand.
+        if self.place_at_creature(cid, iid, can_drop_on_map).is_some() {
+            return Ok(());
         }
-
         if can_drop_on_map {
-            let pos = self.creatures.get(cid).map_or_default(|k| k.position());
-            return self
-                .internal_add_item_to_tile(pos, iid, CylinderFlags::NO_LIMIT)
-                .map(|_| ());
+            return Err(ReturnValue::NotPossible);
         }
-
-        if inv_rv.is_err() {
-            inv_rv
-        } else {
-            Err(ReturnValue::NotEnoughRoom)
-        }
+        self.query_add_item_to_inventory(cid, iid)
+            .and(Err(ReturnValue::NotEnoughRoom))
     }
 
     /// `player:addItemEx` / `container:addItemEx` / `tile:addItemEx`.
@@ -829,6 +809,22 @@ impl GameWorld {
         Ok(())
     }
 
+    /// Lua `player:addSoul(soulChange)` — TFS `luaPlayerAddSoul` → `Player::changeSoul`:
+    /// a gain stops at the vocation's soul max, a loss at 0.
+    pub(crate) fn add_soul(&mut self, cid: CreatureId, soul_change: i32) -> ScriptResult<()> {
+        let Some(p) = self.creatures.player_mut(cid) else {
+            return Err(ScriptError::NotAPlayer);
+        };
+        let soul = p.economy.soul + soul_change;
+        p.economy.soul = if soul_change > 0 {
+            soul.min(p.vocation_profile.soul_max.max(p.economy.soul))
+        } else {
+            soul.max(0)
+        };
+        self.send_player_stats(cid);
+        Ok(())
+    }
+
     /// Lua `creature:addHealth(healthChange)` — TFS `luaCreatureAddHealth`.
     /// E4: HP clamp like `addMana` (not `combatChangeHealth` / death) **for players**.
     /// 772 `Heal` in `DrinkPotion` (`magic.cc:2086`) → `TSkill::Change`
@@ -841,6 +837,10 @@ impl GameWorld {
             .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
         let is_player = self.creatures.player(cid).is_some();
+        // A player at 0 hit points is not killed here, so nothing is asked.
+        if !is_player && !self.script_allows_death(cid, None, health_change.saturating_neg()) {
+            return Ok(());
+        }
         let max_hp = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.effective_max_health(),
             Some(kind) => kind.base().max_health,
@@ -852,6 +852,10 @@ impl GameWorld {
                 .get_mut(cid)
                 .ok_or(ScriptError::CreatureNotFound)?;
             if kind.base().health <= 0 && health_change > 0 {
+                return Ok(());
+            }
+            // A script of `onDeath` or `onKill` that hits the body must not kill it again.
+            if !is_player && kind.base().is_dead {
                 return Ok(());
             }
             let before = kind.base().health;
@@ -886,13 +890,10 @@ impl GameWorld {
         creature_u64: u64,
         amount: u64,
     ) -> ScriptResult<()> {
-        use crate::config::ConfigManager;
-
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
-        let magic_tries =
-            ConfigManager::scale_tries(amount, self.config.rate_magic().unwrap_or(1.0));
+        let magic_tries = self.natural_magic_tries(cid, amount);
         let profile = self.mechanics.profile;
         let (levels_gained, new_maglevel) = {
             let hooks = &self.mechanics.hooks;
@@ -1473,12 +1474,22 @@ impl GameWorld {
         let player_pos = self.creatures.get(cid).map_or(pos, |k| k.position());
         // C++ `thing->getPosition()` for map targets; inventory/container use player tile.
         let thing_pos = if pos.x == 0xFFFF { player_pos } else { pos };
-        // C++ `player->canSee(thingPos)` — `ProtocolGame::canSee` (`protocolgame.cpp` ~796).
+        // `CLookAtPoint` drops a square the client does not show (`receiving.c`
+        // `CheckVisibility`): no answer.
         if !self.can_see_position(cid, thing_pos) {
-            self.send_cancel_message(conn_id, ReturnValue::NotPossible);
             return;
         }
         let look_d = look_distance_tfs(player_pos, thing_pos);
+        let thing = match &target {
+            LookTarget::Creature(id) => creature_arg(*id),
+            LookTarget::Item(id) => item_arg(*id),
+            LookTarget::Ground(_) => self
+                .map
+                .get_tile(thing_pos)
+                .and_then(|t| t.body().ground_item)
+                .map_or(EventArg::Nil, item_arg),
+        };
+        let looks_at_self = matches!(&target, LookTarget::Creature(id) if *id == cid);
 
         // Track item ids for GM/God extras (ItemID / ActionID / UniqueID).
         let mut gm_item_type: Option<u16> = None;
@@ -1507,7 +1518,7 @@ impl GameWorld {
                     let fluid_name = self.fluid_look_type_name(&ephemeral, it);
                     format!(
                         "You see {}",
-                        item_look_description(
+                        item_look_description_with(
                             &ephemeral,
                             it,
                             it.weight,
@@ -1517,6 +1528,7 @@ impl GameWorld {
                             rune_vocs,
                             fluid_name.as_deref(),
                             classic_item_look(&self.codec),
+                            LookWording::of(&self.mechanics.profile),
                         )
                     )
                 } else {
@@ -1543,7 +1555,7 @@ impl GameWorld {
                 if let Some(it) = self.items_db.items.get(&item.item_type) {
                     let fluid_name = self.fluid_look_type_name(item, it);
                     let is_door = it.is_door();
-                    let mut desc = item_look_description(
+                    let mut desc = item_look_description_with(
                         item,
                         it,
                         w,
@@ -1553,6 +1565,7 @@ impl GameWorld {
                         rune_vocs.as_deref(),
                         fluid_name.as_deref(),
                         classic_item_look(&self.codec),
+                        LookWording::of(&self.mechanics.profile),
                     );
                     // 772 `operate.cc` NAMEDOOR — map tiles only (not inventory).
                     if pos.x != 0xFFFF && (is_door || door_id != 0) {
@@ -1586,6 +1599,17 @@ impl GameWorld {
             msg
         };
 
+        let args = [
+            creature_arg(cid),
+            thing,
+            EventArg::Position(pos),
+            // TFS `Game::playerLookAt`: -1 for the player's own body.
+            EventArg::int(if looks_at_self { -1 } else { look_d }),
+            EventArg::Text(msg.clone()),
+        ];
+        let Some(msg) = self.script_look_text(CallbackKind::Look, &args, msg) else {
+            return;
+        };
         self.enqueue_outgoing(conn_id, send_text_message_simple(22, &msg).into_bytes());
     }
 
@@ -1626,7 +1650,7 @@ impl GameWorld {
             .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(item, it);
-        Some(item_look_description(
+        Some(item_look_description_with(
             item,
             it,
             weight,
@@ -1636,6 +1660,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
+            LookWording::of(&self.mechanics.profile),
         ))
     }
 
@@ -1673,7 +1698,7 @@ impl GameWorld {
             .get_rune(item_type.get())
             .map(|r| r.vocations.as_slice());
         let fluid_name = self.fluid_look_type_name(&item, it);
-        item_look_description(
+        item_look_description_with(
             &item,
             it,
             weight,
@@ -1687,6 +1712,7 @@ impl GameWorld {
             rune_vocs,
             fluid_name.as_deref(),
             classic_item_look(&self.codec),
+            LookWording::of(&self.mechanics.profile),
         )
     }
 

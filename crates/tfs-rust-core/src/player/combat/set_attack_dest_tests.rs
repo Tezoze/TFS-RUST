@@ -561,3 +561,75 @@ fn stand_mode_out_of_range_yields_without_text() {
         "TARGETOUTOFRANGE must not send a cancel string, got {pkts:?}"
     );
 }
+
+/// A player next to a rat with a queued `TDAttack` that is due now, after a stop packet.
+fn stopped_attacker(following: bool, earliest_attack_ms: u64) -> (GameWorld, CreatureId, ConnId) {
+    let mut world = crate::test_support::beat_driven_test_world();
+    let ppos = Position::new(100, 100, 7);
+    let mpos = Position::new(101, 100, 7);
+    ensure_walkable_tile(&mut world.map, ppos, TEST_SYNTHETIC_GROUND_WP);
+    ensure_walkable_tile(&mut world.map, mpos, TEST_SYNTHETIC_GROUND_WP);
+    let player = insert_player(&mut world, test_player("Hero", ppos));
+    let mon = insert_monster(&mut world, "Rat", mpos, 100);
+    world.map.register_creature_at(ppos, player);
+    world.map.register_creature_at(mpos, mon);
+    let conn = ConnId(1);
+    world.register_conn_mapping(conn, player);
+    world.clock.server_ms = 5_000;
+    if let Some(k) = world.creatures.get_mut(player) {
+        let base = k.base_mut();
+        base.attack_target = Some(mon);
+        base.follow_target = following.then_some(mon);
+        base.earliest_attack_ms = earliest_attack_ms;
+        base.todo.queue.push_back(CreatureAction::Attack);
+        base.todo.locked = true;
+        base.next_wakeup = Some(5_000);
+    }
+    world.player_stop_auto_walk(player);
+    world.sessions.outgoing.clear();
+    (world, player, conn)
+}
+
+fn assert_stopped(world: &GameWorld, player: CreatureId, conn: ConnId) {
+    let base = world.creatures.get(player).unwrap().base();
+    assert!(base.todo.queue.is_empty(), "Stop drops the list");
+    assert!(!base.todo.locked && !base.todo.todo_stop);
+    assert_eq!(base.next_wakeup, None, "nothing queues the next attack");
+    assert!(
+        base.attack_target.is_some(),
+        "Stop leaves `AttackDest` alone"
+    );
+    let snapbacks = world.sessions.outgoing.get(&conn).map_or(0, |packets| {
+        packets.iter().filter(|b| b.first() == Some(&0xB5)).count()
+    });
+    assert_eq!(snapbacks, 1, "one SendSnapback");
+}
+
+/// `Attack` returns while Following; `Execute` then sees `Stop`: `ToDoClear` and
+/// `SendSnapback` instead of the next `IdleStimulus` (`cract.c` `TCreature::Execute`).
+#[test]
+fn stop_ends_a_follow_next_to_the_target() {
+    let (mut world, player, conn) = stopped_attacker(true, 0);
+    world.process_creature_todo(player);
+    assert_stopped(&world, player, conn);
+}
+
+/// The strike that was due still runs (`DelayAttack(2000)`), then `Stop` ends the list.
+#[test]
+fn stop_ends_the_attack_after_the_strike_that_was_due() {
+    let (mut world, player, conn) = stopped_attacker(false, 0);
+    world.process_creature_todo(player);
+    assert_stopped(&world, player, conn);
+    let base = world.creatures.get(player).unwrap().base();
+    assert_eq!(base.earliest_attack_ms, 7_000, "the strike ran");
+}
+
+/// `Execute` with `Delay > 0` and `Stop`: the list goes at once, without a strike.
+#[test]
+fn stop_ends_an_attack_that_is_not_due_yet() {
+    let (mut world, player, conn) = stopped_attacker(false, 6_000);
+    world.process_creature_todo(player);
+    assert_stopped(&world, player, conn);
+    let base = world.creatures.get(player).unwrap().base();
+    assert_eq!(base.earliest_attack_ms, 6_000, "no strike");
+}

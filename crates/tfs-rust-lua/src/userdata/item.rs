@@ -8,7 +8,7 @@ use crate::context::{CreatureRef, ItemData, ItemRef, LuaContext};
 use crate::lua_mutation::{
     LuaMoveDestination, call_lua_item_decay, call_lua_item_move_to, call_lua_item_remove,
     call_lua_item_set_decay, call_lua_item_transform, call_lua_set_action_id,
-    call_lua_set_custom_attribute, call_lua_set_store_item, call_lua_set_unique_id,
+    call_lua_set_store_item, call_lua_set_unique_id,
 };
 use crate::userdata::container::ContainerRef;
 use crate::userdata::position::PositionRef;
@@ -332,102 +332,8 @@ impl UserData for ItemRef {
         // `item:isCreature()` — Thing discriminator used by doors.lua / talkactions scripts.
         methods.add_method("isCreature", |_, _this, ()| Ok(false));
 
-        // `item:hasAttribute(key)` — `luascript.cpp` `luaItemHasAttribute`.
-        // Number = TFS bitflag; string = Remere custom attr (`keynumber`, …).
-        methods.add_method("hasAttribute", |_, this, key: Value| match key {
-            Value::Nil => Ok(false),
-            Value::Integer(n) => {
-                let attr_bits = n as u32;
-                if attr_bits == 0 {
-                    return Ok(false);
-                }
-                with_ctx(|ctx| Ok(ctx.item_has_attribute(this.0, attr_bits)))
-            }
-            Value::Number(n) => {
-                let attr_bits = n as u32;
-                if attr_bits == 0 {
-                    return Ok(false);
-                }
-                with_ctx(|ctx| Ok(ctx.item_has_attribute(this.0, attr_bits)))
-            }
-            Value::String(s) => {
-                let key = s.to_str()?.to_string();
-                with_ctx(|ctx| Ok(ctx.item_has_custom_attribute(this.0, &key)))
-            }
-            _ => Ok(false),
-        });
-
-        // `item:getAttribute(key)` — `luascript.cpp` `luaItemGetAttribute`.
-        methods.add_method("getAttribute", |lua, this, key: Value| match key {
-            Value::Integer(n) => {
-                let attr_bits = n as u32;
-                let v = with_ctx(|ctx| Ok(ctx.item_get_int_attribute(this.0, attr_bits)))?;
-                Ok(match v {
-                    Some(i) => Value::Integer(i),
-                    None => Value::Integer(0),
-                })
-            }
-            Value::Number(n) => {
-                let attr_bits = n as u32;
-                let v = with_ctx(|ctx| Ok(ctx.item_get_int_attribute(this.0, attr_bits)))?;
-                Ok(match v {
-                    Some(i) => Value::Integer(i),
-                    None => Value::Integer(0),
-                })
-            }
-            Value::String(s) => {
-                let key = s.to_str()?.to_string();
-                let v = with_ctx(|ctx| Ok(ctx.item_get_custom_attribute(this.0, &key)))?;
-                Ok(match v {
-                    Some(tfs_rust_common::ScriptAttrValue::Integer(i)) => Value::Integer(i),
-                    Some(tfs_rust_common::ScriptAttrValue::Float(f)) => Value::Number(f),
-                    Some(tfs_rust_common::ScriptAttrValue::Boolean(b)) => Value::Boolean(b),
-                    Some(tfs_rust_common::ScriptAttrValue::String(s)) => {
-                        Value::String(lua.create_string(&s)?)
-                    }
-                    None => Value::Nil,
-                })
-            }
-            _ => Ok(Value::Nil),
-        });
-
-        // `item:setAttribute(key, value)` — bitflag ints + Remere string custom attrs.
-        methods.add_method("setAttribute", |_, this, (key, value): (Value, Value)| {
-            let bits = match &key {
-                Value::Integer(i) => Some(*i as u32),
-                Value::Number(f) => Some(*f as u32),
-                _ => None,
-            };
-            let int_val = match &value {
-                Value::Integer(i) => Some(*i),
-                Value::Number(f) => Some(*f as i64),
-                Value::String(s) => s.to_str().ok().and_then(|t| t.parse::<i64>().ok()),
-                _ => None,
-            };
-            if let (Some(bits), Some(int_val)) = (bits, int_val) {
-                const ACTION_ID: u32 = 1 << 0;
-                const UNIQUE_ID: u32 = 1 << 1;
-                if bits == ACTION_ID {
-                    call_lua_set_action_id(this.0, int_val as u16).map_err(mlua::Error::runtime)?;
-                    return Ok(true);
-                }
-                if bits == UNIQUE_ID {
-                    call_lua_set_unique_id(this.0, int_val as u16).map_err(mlua::Error::runtime)?;
-                    return Ok(true);
-                }
-                return Ok(false);
-            }
-            if let Value::String(s) = key {
-                let key = s.to_str()?.to_string();
-                let Some(int_val) = int_val else {
-                    return Ok(false);
-                };
-                call_lua_set_custom_attribute(this.0, key, int_val)
-                    .map_err(mlua::Error::runtime)?;
-                return Ok(true);
-            }
-            Ok(false)
-        });
+        // Attributes, teleport destination, tile and names, shared with `Container`.
+        crate::userdata::item_shared::add_shared_item_methods(methods);
 
         // `item:transform(itemId[, count/subType])` — `luascript.cpp`
         // `luaItemTransform` → `Game::transformItem`. PC-3a Phase 5.

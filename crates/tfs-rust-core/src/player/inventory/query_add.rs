@@ -307,6 +307,32 @@ impl GameWorld {
             return ret;
         }
 
+        // 8.0: no second shield (`one_shield_only`).
+        if self.mechanics.profile.one_shield_only && it.weapon_type == WEAPON_SHIELD {
+            let opposite = if index == InventorySlot::Left as u8 {
+                right
+            } else if index == InventorySlot::Right as u8 {
+                left
+            } else {
+                None
+            };
+            if let Some(o) = opposite
+                && o.weapon_type == WEAPON_SHIELD
+                && (split || o.item_id != item_id)
+            {
+                return Err(ReturnValue::CanOnlyUseOneShield);
+            }
+        }
+
+        // 8.2: level- and vocation-limited equipment (`equipment_requirements`). Weapons
+        // keep their 8.0 rule (they are wielded, at a penalty below the level).
+        if self.mechanics.profile.equipment_requirements
+            && matches!(it.weapon_type, WEAPON_NONE | WEAPON_SHIELD)
+            && self.item_boosts_in_slot(item_type, index)
+        {
+            self.player_meets_equipment_requirements(cid, it)?;
+        }
+
         // 7.72 `Move` runs `CheckInventoryDestination` before `CheckWeight`
         // (`operate.c:914-918`): an occupied slot throws `NOROOM` first, so the worn
         // object is swapped out before the weight of the new one is checked.
@@ -342,6 +368,39 @@ impl GameWorld {
         }
 
         ret
+    }
+
+    /// TFS 8.60 `MoveEvent::EquipItem` wield checks: vocation, then level.
+    pub(crate) fn player_meets_equipment_requirements(
+        &self,
+        cid: CreatureId,
+        it: &ItemType,
+    ) -> Result<(), ReturnValue> {
+        // Gamemasters ignore the checks (TFS `PlayerFlag_IgnoreWeaponCheck`).
+        if self.player_is_access_player(cid) {
+            return Ok(());
+        }
+        let Some(p) = self.creatures.player(cid) else {
+            return Ok(());
+        };
+        if !it.voc_equip_names.is_empty() {
+            let voc = self.player_active_vocation_id(cid).unwrap_or(p.vocation_id);
+            let name = self
+                .vocations
+                .get(voc)
+                .map_or_else(String::new, |v| v.name.to_ascii_lowercase());
+            if !it
+                .voc_equip_names
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(&name))
+            {
+                return Err(ReturnValue::YouDontHaveRequiredProfession);
+            }
+        }
+        if it.min_req_level > 0 && (p.level as u32) < it.min_req_level {
+            return Err(ReturnValue::NotEnoughLevel);
+        }
+        Ok(())
     }
 
     /// TFS `Player::hasCapacity` — `player.cpp` ~2380–2395.
@@ -852,135 +911,6 @@ impl GameWorld {
             slot: InventorySlot::Wherever as u8,
             dest_stack_item: None,
         })
-    }
-
-    /// C++ `internalMoveItem` NeedExchange block — `game.cpp` ~1118–1159 (inventory destination).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn try_resolve_inventory_need_exchange(
-        &mut self,
-        acting_player: Option<CreatureId>,
-        from_cylinder: &Cylinder,
-        to_pid: CreatureId,
-        to_slot: u8,
-        moving_item_id: ItemId,
-        to_merge_item: Option<ItemId>,
-        flags: CylinderFlags,
-    ) -> Result<(), ReturnValue> {
-        let exchange_id = to_merge_item
-            .or_else(|| self.get_player_inventory_item(to_pid, to_slot))
-            .filter(|&id| id != moving_item_id);
-        let Some(exchange_id) = exchange_id else {
-            return Err(ReturnValue::NeedExchange);
-        };
-        let exchange_count = self
-            .items
-            .get(exchange_id)
-            .map_or(1, |i| u32::from(i.count));
-
-        let can_add_to_source = match from_cylinder {
-            Cylinder::Inventory { player_id, slot } => self.player_query_add(
-                *player_id,
-                *slot,
-                exchange_id,
-                exchange_count,
-                CylinderFlags::NONE,
-            ),
-            Cylinder::Container {
-                item_id: from_cid, ..
-            } => {
-                let idx = self
-                    .get_thing_index_in_container(*from_cid, moving_item_id)
-                    .unwrap_or(INDEX_WHEREEVER);
-                self.container_query_add(
-                    *from_cid,
-                    idx,
-                    exchange_id,
-                    exchange_count,
-                    CylinderFlags::NONE,
-                    acting_player,
-                )
-            }
-            Cylinder::Tile { pos } => {
-                self.query_add_item_to_tile(*pos, exchange_id, CylinderFlags::NONE)
-            }
-        };
-        can_add_to_source?;
-
-        let max_exchange = match from_cylinder {
-            Cylinder::Inventory { player_id, slot } => self.player_query_max_count(
-                *player_id,
-                Self::player_max_count_index(*slot),
-                exchange_id,
-                exchange_count,
-                CylinderFlags::NONE,
-            ),
-            Cylinder::Container {
-                item_id: from_cid,
-                index,
-            } => self.container_query_max_count(
-                *from_cid,
-                *index,
-                exchange_id,
-                exchange_count,
-                CylinderFlags::NONE,
-            ),
-            // C++ `Tile::queryMaxCount` — `tile.cpp` ~706–709.
-            Cylinder::Tile { .. } => Ok(exchange_count),
-        };
-        let Ok(max_exchange) = max_exchange else {
-            return Err(max_exchange.unwrap_err());
-        };
-        if max_exchange == 0 {
-            return Err(ReturnValue::NotEnoughRoom);
-        }
-
-        if self
-            .player_query_remove(to_pid, exchange_id, exchange_count, flags)
-            .is_err()
-        {
-            return Err(ReturnValue::NotPossible);
-        }
-
-        match from_cylinder {
-            Cylinder::Inventory { player_id, slot } => {
-                self.internal_remove_item_from_inventory_slot(to_pid, to_slot, exchange_id)?;
-                self.broadcast_player_inventory_slot(to_pid, to_slot, None);
-                self.internal_add_item_to_inventory_slot(*player_id, *slot, exchange_id)?;
-                self.broadcast_player_inventory_slot(*player_id, *slot, Some(exchange_id));
-            }
-            Cylinder::Container {
-                item_id: from_cid,
-                index: from_idx,
-            } => {
-                self.internal_remove_item_from_inventory_slot(to_pid, to_slot, exchange_id)?;
-                self.broadcast_player_inventory_slot(to_pid, to_slot, None);
-                self.container_add_thing(*from_cid, *from_idx, exchange_id)?;
-            }
-            Cylinder::Tile { pos } => {
-                // 7.72 swap (`cract.c` `TCreature::Move` catch): the worn object is a
-                // full `Move` to the source field: slot cleared, object on the map, then
-                // `NotifyCreature` with the new weight (`operate.c` `Move`).
-                self.internal_remove_item_from_inventory_slot(to_pid, to_slot, exchange_id)?;
-                self.send_player_inventory_slot(to_pid, to_slot, None);
-                let added = self.internal_add_item_to_tile(*pos, exchange_id, flags);
-                self.player_post_remove_notification(
-                    to_pid,
-                    exchange_id,
-                    to_slot,
-                    crate::cylinder::CylinderLink::Owner,
-                    crate::player_inventory_notifications::NotificationParent::Tile(*pos),
-                );
-                added?;
-            }
-        }
-
-        let move_count = self
-            .items
-            .get(moving_item_id)
-            .map_or(1, |i| u32::from(i.count));
-        let rv = self.player_query_add(to_pid, to_slot, moving_item_id, move_count, flags);
-        rv?;
-        Ok(())
     }
 }
 

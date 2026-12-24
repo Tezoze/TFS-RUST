@@ -1,0 +1,17 @@
+# Negative for the 8.55-8.60 reports (caps.name_reports, caps.statement_reports are off
+# before 8.55/8.56). On 8.0 a talk line carries statement id 0 (`LogListener`: only a
+# listener with the log-communication right gets an id), and the 8.0 client has no report
+# dialog, so no 0xF2 answer exists.
+name sim_800_chat_no_reports
+version 800
+seed 53
+beats 20
+arena 5
+player p1 0 0
+level p1 20
+player p2 1 0
+level p2 20
+at 4 p2 say buy cheap gold
+expect 4..5 p1 got 0xaa 00 00 00 00
+expect 4..5 not p1 got 0xaa 01 00 00 00
+expect 1..20 not p1 got 0xf2

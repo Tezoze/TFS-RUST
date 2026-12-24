@@ -44,6 +44,10 @@ fn span() -> SourceSpan {
     }
 }
 
+fn listed_spell_nr(name: &str) -> i32 {
+    crate::spell::learn::spell_nr_for_name(&Default::default(), name).unwrap_or(0)
+}
+
 fn load_quentin_db() -> Option<Arc<NpcDatabase>> {
     let root =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reference/cipsoft-772/runtime/npc");
@@ -142,6 +146,7 @@ fn eval_ctx<'a>(
         inventory_count: inv,
         quest_value: quest,
         spell_known: sk,
+        spell_nr: &listed_spell_nr,
         spell_level: sl,
         rng,
         game_hour: 10,
@@ -1319,6 +1324,7 @@ fn custom_predicate_host_selects_rule() {
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
+        spell_nr: &listed_spell_nr,
         spell_level: &spell_l,
         rng: &mut rng,
         game_hour: 12,
@@ -1488,6 +1494,7 @@ fn custom_action_host_records_mutate() {
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
+        spell_nr: &listed_spell_nr,
         spell_level: &spell_l,
         rng: &mut rng,
         game_hour: 12,
@@ -1733,7 +1740,8 @@ fn npc_immune_to_combat_damage_and_conditions() {
             timer_rounds_left: None,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         },
     );
     assert!(
@@ -2282,6 +2290,7 @@ fn format_time_pm() {
         inventory_count: &|_| 0,
         quest_value: &|_| -1,
         spell_known: &|_| 0,
+        spell_nr: &listed_spell_nr,
         spell_level: &|_| 0,
         rng: &mut |_, _| 0,
         game_hour: 13,
@@ -3731,4 +3740,223 @@ fn delete_at_creature_searches_nested_bag_first() {
             .get(backpack)
             .is_some_and(|c| c.items.contains(&sword_a))
     );
+}
+
+/// NPC channel (8.2): an NPC "Eva" that greets and says good bye, Hero (conn 1) talking to
+/// her and Bob (conn 2) standing next to them.
+fn npc_channel_world(
+    version: tfs_rust_common::ProtocolVersion,
+) -> (GameWorld, CreatureId, CreatureId, CreatureId) {
+    let sp = span();
+    let rules = vec![
+        DialogueRule {
+            predicates: vec![DialoguePredicate::Situation {
+                kind: DialogueSituation::Address,
+                span: sp.clone(),
+            }],
+            actions: vec![DialogueAction::Say {
+                text: "Welcome %N!".into(),
+                span: sp.clone(),
+            }],
+            span: sp.clone(),
+        },
+        DialogueRule {
+            predicates: vec![
+                DialoguePredicate::Situation {
+                    kind: DialogueSituation::Default,
+                    span: sp.clone(),
+                },
+                DialoguePredicate::Words {
+                    patterns: vec!["job".into()],
+                    span: sp.clone(),
+                },
+            ],
+            actions: vec![DialogueAction::Say {
+                text: "I am a test.".into(),
+                span: sp.clone(),
+            }],
+            span: sp,
+        },
+    ];
+    let mut world = npc5_world();
+    world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
+    register_named_npc(&mut world, pending_with_rules("Eva", rules));
+    world.clock.round_nr = 400;
+    world.clock.server_ms = 100_000;
+    let home = Position::new(100, 100, 7);
+    place_tiles(&mut world, home);
+    let npc = insert_npc_from_db(&mut world, "Eva", home);
+    let hero = crate::test_support::insert_spectator_player(
+        &mut world,
+        tfs_rust_common::ConnId(1),
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+    let bob = crate::test_support::insert_spectator_player(
+        &mut world,
+        tfs_rust_common::ConnId(2),
+        sim_hero_player("Bob", Position::new(100, 101, 7)),
+    );
+    world.sessions.outgoing.clear();
+    (world, npc, hero, bob)
+}
+
+/// `0xAA` packets an NPC named "Eva" sent to `conn`, as the 8.60 client gets them.
+fn eva_speech(world: &GameWorld, conn: u32) -> Vec<Vec<u8>> {
+    let packets: Vec<Vec<u8>> = world
+        .sessions
+        .outgoing
+        .get(&tfs_rust_common::ConnId(conn))
+        .map_or_default(|v| v.iter().map(|p| p.to_vec()).collect());
+    packets
+        .into_iter()
+        .filter(|p| p.first() == Some(&0xAA) && p.get(7..10) == Some(&b"Eva"[..]))
+        .map(|mut p| {
+            tfs_rust_net::talk_modes::to_840_in_place(&mut p);
+            p
+        })
+        .collect()
+}
+
+#[test]
+fn npc_channel_860_answers_only_the_player_as_talk_from_npc() {
+    let (mut world, npc, hero, _bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+
+    // `CLIENT_860_RECV.md` §2: 0xAA; u32 statement; str name; u16 level; mode 5
+    // TALK_FROM_NPC; position; text.
+    let mut expected = vec![
+        0xAA, 0, 0, 0, 0, 3, 0, b'E', b'v', b'a', 0, 0, 5, 100, 0, 100, 0, 7,
+    ];
+    expected.extend_from_slice(&13u16.to_le_bytes());
+    expected.extend_from_slice(b"Welcome Hero!");
+    assert_eq!(eva_speech(&world, 1), vec![expected]);
+    assert!(eva_speech(&world, 2).is_empty(), "Bob must not hear it");
+}
+
+#[test]
+fn npc_speech_800_stays_in_the_viewport() {
+    let (mut world, npc, hero, _bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V800);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    let hero_heard = world
+        .sessions
+        .outgoing
+        .get(&tfs_rust_common::ConnId(1))
+        .map_or(0, |v| v.iter().filter(|p| p.first() == Some(&0xAA)).count());
+    let bob_heard = world
+        .sessions
+        .outgoing
+        .get(&tfs_rust_common::ConnId(2))
+        .map_or(0, |v| v.iter().filter(|p| p.first() == Some(&0xAA)).count());
+    assert_eq!((hero_heard, bob_heard), (1, 1));
+}
+
+#[test]
+fn npc_channel_860_line_reaches_only_the_npc() {
+    let (mut world, npc, hero, _bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    // `0x96` mode 4 TALK_TO_NPC, parsed to the core mode.
+    world.player_say(
+        tfs_rust_common::ConnId(1),
+        hero,
+        tfs_rust_net::talk_modes::TALK_TO_NPC,
+        0,
+        "",
+        "hi",
+    );
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n)) if n.runtime.focus == Some(hero)
+    ));
+    let bob_heard = world
+        .sessions
+        .outgoing
+        .get(&tfs_rust_common::ConnId(2))
+        .map_or(0, |v| v.iter().filter(|p| p.first() == Some(&0xAA)).count());
+    assert_eq!(bob_heard, 0, "other players do not see NPC-channel lines");
+
+    // The 7.72 and 8.0 clients have no such mode: the line is dropped.
+    let (mut world, npc, hero, _) = npc_channel_world(tfs_rust_common::ProtocolVersion::V800);
+    world.player_say(
+        tfs_rust_common::ConnId(1),
+        hero,
+        tfs_rust_net::talk_modes::TALK_TO_NPC,
+        0,
+        "",
+        "hi",
+    );
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n)) if n.runtime.focus.is_none()
+    ));
+}
+
+#[test]
+fn closing_the_npc_channel_ends_the_conversation_silently() {
+    let (mut world, npc, hero, _bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    world.npc_talk_stimulus(npc, hero, "job", &mut t);
+    world.sessions.outgoing.clear();
+
+    world.player_close_npc_channel(hero);
+    assert!(matches!(
+        world.creatures.get(npc),
+        Some(CreatureKind::Npc(n))
+            if n.runtime.focus.is_none() && n.runtime.activity == NpcActivity::Idle
+    ));
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    assert!(
+        eva_speech(&world, 1).is_empty(),
+        "no answer after the channel closed"
+    );
+}
+
+/// 8.2: with the NPC channel an NPC talks to many players at once (TibiaWiki `Updates/8.2`,
+/// news 748). Bob is greeted while Hero's conversation goes on, and each gets their own
+/// answers; 8.0 keeps one partner and a wait queue.
+#[test]
+fn npc_channel_860_serves_many_players_at_once() {
+    let (mut world, npc, hero, bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    let mut t = DialogueTrace::default();
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    // Bob's greeting does not drop the answer still owed to Hero.
+    world.npc_talk_stimulus(npc, bob, "hi", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    world.npc_talk_stimulus(npc, hero, "job", &mut t);
+    world.clock.server_ms += 20_000;
+    crate::test_support::drain_todos_until_idle(&mut world);
+    let text = |p: &Vec<u8>| String::from_utf8_lossy(&p[20..]).into_owned();
+    let hero_heard: Vec<String> = eva_speech(&world, 1).iter().map(text).collect();
+    let bob_heard: Vec<String> = eva_speech(&world, 2).iter().map(text).collect();
+    assert_eq!(hero_heard, ["Welcome Hero!", "I am a test."]);
+    assert_eq!(bob_heard, ["Welcome Bob!"]);
+    let n = world.creatures.npc(npc).expect("npc");
+    assert!(n.runtime.queue.is_empty());
+    assert!(world.npc_talks_to(npc, hero) && world.npc_talks_to(npc, bob));
+
+    // Hero walks away: only Hero's conversation ends.
+    let far = Position::new(110, 100, 7);
+    place_tiles(&mut world, far);
+    if let Some(CreatureKind::Player(p)) = world.creatures.get_mut(hero) {
+        p.base.position = far;
+    }
+    world.npc_creature_move_stimulus(npc, hero, false, &mut t);
+    assert!(!world.npc_talks_to(npc, hero));
+    assert!(world.npc_talks_to(npc, bob));
+
+    // 8.0: the second player waits in the queue.
+    let (mut world, npc, hero, bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V800);
+    world.npc_talk_stimulus(npc, hero, "hi", &mut t);
+    world.npc_talk_stimulus(npc, bob, "hi", &mut t);
+    assert!(world.npc_talks_to(npc, hero));
+    assert!(!world.npc_talks_to(npc, bob));
 }

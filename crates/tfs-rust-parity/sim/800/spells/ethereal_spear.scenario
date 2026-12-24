@@ -1,0 +1,22 @@
+# 8.0 Ethereal Spear (exori con, Summer Update 2007; data/versions/800/scripts/spells):
+# paladins, level 23, a distance hit on the target up to 7 squares away for
+# (distance + 25) / 3 to distance + 25, plus level/5. 8.0 values: Berserk 120 mana (rev 120110, 2007-08-29), Ethereal Spear 35 (rev 124408).
+name sim_800_ethereal_spear
+version 800
+seed 19
+beats 6
+arena 5
+player p1 0 0
+premium p1
+vocation p1 paladin
+level p1 40
+hp p1 9000 9000
+mana p1 500 500
+skill p1 distance 100
+learn p1 exori con
+monster m1 yeti 4 0
+at 1 p1 attack m1
+at 2 p1 say exori con
+expect 2 p1 mana delta = -35
+expect 2 m1 hp delta < 0
+expect 2 m1 hp delta >= -133

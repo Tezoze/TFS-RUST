@@ -1,0 +1,13 @@
+# Moving a field, or a wall onto its own square is refused like any move of it
+# (operate.c CheckTopMoveObject, CheckMoveObject).
+name own_square_fixed
+seed 5
+beats 200
+arena 8
+player p1 0 0
+vocation p1 knight
+item 2127 1 0
+item 1949 0 1
+at 10 p1 move 2127 1 0 1 0
+at 50 p1 move 1949 0 1 0 1
+wire

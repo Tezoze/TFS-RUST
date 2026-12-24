@@ -203,3 +203,48 @@ async fn the_world_house_save_replaces_tiles_info_and_lists() {
     exec(&pool, "DELETE FROM houses WHERE id IN (9311, 9312)").await;
     exec(&pool, "DELETE FROM accounts WHERE id = 9311").await;
 }
+
+/// 7.72 takes the houses of free accounts at every start. With `freePremium = true` every
+/// account is premium, so only houses of deleted characters are taken.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs an empty scratch MariaDB"]
+async fn free_premium_keeps_the_houses_of_accounts_without_premium_time() {
+    let pool = scratch_pool().await;
+    exec(&pool, "DELETE FROM accounts WHERE id IN (9341, 9342)").await;
+    exec(
+        &pool,
+        "INSERT INTO accounts (id, name, password, premium_ends_at) \
+         VALUES (9341, 'freeacc', 'x', 0), (9342, 'paidacc', 'x', 4000000000)",
+    )
+    .await;
+    exec(
+        &pool,
+        "INSERT INTO players (id, name, account_id, conditions, deletion) VALUES \
+         (9341, 'Free', 9341, '', 0), (9342, 'Paid', 9342, '', 0), (9343, 'Gone', 9342, '', 1)",
+    )
+    .await;
+    let houses = HouseStore::new(&pool);
+    houses
+        .upsert_house_info(&[
+            house(9341, 9341, 1000, "Free"),
+            house(9342, 9342, 1000, "Paid"),
+            house(9343, 9343, 1000, "Gone"),
+        ])
+        .await
+        .expect("seed houses");
+
+    let evicted = async |free_premium| {
+        let mut ids: Vec<u32> = houses
+            .policy_eviction_rows(free_premium)
+            .await
+            .expect("rows")
+            .into_iter()
+            .map(|(id, _)| id)
+            .filter(|id| (9341..=9343).contains(id))
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(evicted(false).await, [9341, 9343]);
+    assert_eq!(evicted(true).await, [9343]);
+}

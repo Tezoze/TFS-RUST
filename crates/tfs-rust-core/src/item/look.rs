@@ -44,20 +44,15 @@ pub fn look_distance_tfs(player_pos: Position, thing_pos: Position) -> i32 {
     d
 }
 
-/// `Item::getWeightDescription` formatting — `item.cpp` ~1623–1643.
-fn format_weight_oz_tfs(weight: u32) -> String {
-    if weight < 10 {
-        format!("0.0{weight}")
-    } else if weight < 100 {
-        format!("0.{weight:02}")
-    } else {
-        let mut s = weight.to_string();
-        let len = s.len();
-        if len >= 2 {
-            s.insert(len - 2, '.');
-        }
-        s
+/// A weight in hundredths of an oz as text: "85.00" (7.72 `Look`, TFS
+/// `Item::getWeightDescription`), or "85.0" with `one_decimal`
+/// (`MechanicsProfile::old_item_text`). No weight in the 7.72 `objects.srv` has a second digit
+/// other than 0, so the short form loses nothing.
+pub(crate) fn format_weight_oz(weight: u32, one_decimal: bool) -> String {
+    if one_decimal {
+        return format!("{}.{}", weight / 100, weight % 100 / 10);
     }
+    format!("{}.{:02}", weight / 100, weight % 100)
 }
 
 fn weight_description_line(it: &ItemType, total_weight_hundredths: u32, count: u16) -> String {
@@ -66,7 +61,7 @@ fn weight_description_line(it: &ItemType, total_weight_hundredths: u32, count: u
     format!(
         "{}{} oz.",
         prefix,
-        format_weight_oz_tfs(total_weight_hundredths)
+        format_weight_oz(total_weight_hundredths, false)
     )
 }
 
@@ -242,28 +237,39 @@ fn weapon_suffix_non_ammo(item: &Item, it: &ItemType, classic_look: bool) -> Opt
 
 /// 7.72 `Look` (`operate.cc:1359-1370`): `WEAPON` (melee) and `THROW` objects show
 /// " (Atk:a Def:d)" with both values even when 0, a `SHIELD` " (Def:d)". Bows, wands and
-/// ammunition show nothing.
-fn weapon_suffix_classic(item: &Item, it: &ItemType) -> Option<String> {
+/// ammunition show nothing. The 8.0 defense modifier follows the defense, "Def:18 +1"
+/// (TibiaWiki "Defense Modifier" rev 128990, 2007-11); 7.72 items have none.
+/// `old_item_text`: a shield shows its attack too, " (Atk:0 Def:d)".
+fn weapon_suffix_classic(item: &Item, it: &ItemType, old_item_text: bool) -> Option<String> {
     use crate::inventory::{WEAPON_AXE, WEAPON_CLUB, WEAPON_SHIELD, WEAPON_SWORD};
     let melee = matches!(it.weapon_type, WEAPON_SWORD | WEAPON_CLUB | WEAPON_AXE);
     let throw = it.weapon_type == WEAPON_DISTANCE && it.ammo_type == 0;
-    if melee || throw {
+    let shield = it.weapon_type == WEAPON_SHIELD;
+    if melee || throw || (shield && old_item_text) {
         let attack = eff_attack(item, it);
         let defense = eff_defense(item, it);
-        Some(format!(" (Atk:{attack} Def:{defense})"))
-    } else if it.weapon_type == WEAPON_SHIELD {
+        match eff_extra_defense(item, it) {
+            0 => Some(format!(" (Atk:{attack} Def:{defense})")),
+            extra => Some(format!(" (Atk:{attack} Def:{defense} {extra:+})")),
+        }
+    } else if shield {
         Some(format!(" (Def:{})", eff_defense(item, it)))
     } else {
         None
     }
 }
 
-fn weapon_suffix(item: &Item, it: &ItemType, classic_look: bool) -> Option<String> {
+fn weapon_suffix(
+    item: &Item,
+    it: &ItemType,
+    classic_look: bool,
+    old_item_text: bool,
+) -> Option<String> {
     if it.weapon_type == WEAPON_NONE {
         return None;
     }
     if classic_look {
-        return weapon_suffix_classic(item, it);
+        return weapon_suffix_classic(item, it, old_item_text);
     }
     if it.weapon_type == WEAPON_AMMO {
         return None;
@@ -445,7 +451,12 @@ fn container_volume_suffix(
 /// distance: ".\nIt can only be wielded by sorcerers of level 7 or higher". Professions
 /// are listed from players without vocation down to knights, joined the way 7.72 joins
 /// them ("sorcerers and druids"); promoted names in the item data are not listed.
-fn classic_restrict_suffix(it: &ItemType) -> String {
+///
+/// From 8.0 (`wield_properly`) the line reads "It can only be wielded properly by ...":
+/// TibiaWiki as of 8.60 quotes it for weapons (Diamond Sceptre rev 281962, Dragonbone
+/// Staff rev 292715, Dreaded Cleaver rev 304439), shields (Shield of Corruption rev
+/// 321369) and armor (Speed Set rev 311498, "knights and paladins of level 100").
+fn classic_restrict_suffix(it: &ItemType, wield_properly: bool) -> String {
     const PROFESSIONS: [(&str, &str); 5] = [
         ("knight", "knights"),
         ("paladin", "paladins"),
@@ -477,7 +488,8 @@ fn classic_restrict_suffix(it: &ItemType) -> String {
     if count == 0 {
         list = "players".to_string();
     }
-    let mut out = format!(".\nIt can only be wielded by {list}");
+    let properly = if wield_properly { " properly" } else { "" };
+    let mut out = format!(".\nIt can only be wielded{properly} by {list}");
     if it.min_req_level > 0 {
         out.push_str(&format!(" of level {} or higher", it.min_req_level));
     }
@@ -563,8 +575,14 @@ fn allow_dist_read_suffix(item: &Item, it: &ItemType, look_distance: i32) -> Opt
 /// 7.72 `Look` TEXT arm (`operate.c`), after weight and description, for an object read
 /// from a distance (`FontSize > 1`, here `allowDistRead`): "Nothing is written on it.",
 /// "<Editor> has written: <text>", "You read: <text>", or "You are too far away to read
-/// it." beyond the font size (4 for the stock signs and blackboards).
-fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String {
+/// it." beyond the font size (4 for the stock signs and blackboards). `hide_last_editor`
+/// always says "You read".
+fn classic_text_suffix(
+    item: &Item,
+    it: &ItemType,
+    look_distance: i32,
+    hide_last_editor: bool,
+) -> String {
     if !it.allow_dist_read() {
         return String::new();
     }
@@ -575,8 +593,8 @@ fn classic_text_suffix(item: &Item, it: &ItemType, look_distance: i32) -> String
     if look_distance > 4 {
         return "\nYou are too far away to read it.".to_string();
     }
-    let writer = item.attributes.as_deref().map_or("", |a| a.get_writer());
-    if writer.is_empty() {
+    let writer = item.writer();
+    if writer.is_empty() || hide_last_editor {
         format!("\nYou read: {text}")
     } else {
         format!("\n{writer} has written: {text}")
@@ -596,12 +614,13 @@ fn format_date_short(unix_secs: i64) -> String {
 /// 7.72 `Look` rune arm (`operate.cc:1406-1418`): `GetMagicItemDescription` gives the
 /// spell words and the spell's `RuneLevel`, then ` for magic level N` (left out at 0),
 /// `. It's an "<words>"-spell` and the `CHARGES` as ` (Nx)`. No vocation or level text.
-/// A rune's count mirrors its charges here.
-fn classic_rune_suffix(it: &ItemType, item: &Item) -> String {
+/// A rune's count mirrors its charges here. `old_item_text` leaves out the word "magic".
+fn classic_rune_suffix(it: &ItemType, item: &Item, old_item_text: bool) -> String {
     use std::fmt::Write;
     let mut s = String::new();
     if it.rune_mag_level > 0 {
-        let _ = write!(s, " for magic level {}", it.rune_mag_level);
+        let magic = if old_item_text { "" } else { "magic " };
+        let _ = write!(s, " for {magic}level {}", it.rune_mag_level);
     }
     let _ = write!(
         s,
@@ -681,6 +700,9 @@ pub fn item_get_description_cpp(
 }
 
 /// Full look string. `classic_look` is 772: Arm/Atk/Def/Range only — no speed, skills, or absorb %.
+/// Live look goes through `item_look_description_with`.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub fn item_look_description(
     item: &Item,
     it: &ItemType,
@@ -691,6 +713,56 @@ pub fn item_look_description(
     rune_vocations: Option<&[String]>,
     fluid_type_name: Option<&str>,
     classic_look: bool,
+) -> String {
+    item_look_description_with(
+        item,
+        it,
+        total_weight_hundredths,
+        look_distance,
+        hydrated_container_capacity,
+        show_duration_ms,
+        rune_vocations,
+        fluid_type_name,
+        classic_look,
+        LookWording::default(),
+    )
+}
+
+/// Wording of a classic look that depends on the rules version.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LookWording {
+    /// The 8.0 weapon level rule: "It can only be wielded properly by knights of level 55 or
+    /// higher", since below the level the item is still used, only not properly.
+    pub wield_properly: bool,
+    /// `MechanicsProfile::old_item_text`.
+    pub old_item_text: bool,
+    /// `MechanicsProfile::hide_last_editor`.
+    pub hide_last_editor: bool,
+}
+
+impl LookWording {
+    pub fn of(profile: &crate::formulas::MechanicsProfile) -> Self {
+        Self {
+            wield_properly: profile.weapon_under_level_percent > 0,
+            old_item_text: profile.old_item_text,
+            hide_last_editor: profile.hide_last_editor,
+        }
+    }
+}
+
+/// The full look string in the wording of the rules version.
+#[allow(clippy::too_many_arguments)]
+pub fn item_look_description_with(
+    item: &Item,
+    it: &ItemType,
+    total_weight_hundredths: u32,
+    look_distance: i32,
+    hydrated_container_capacity: Option<u32>,
+    show_duration_ms: Option<i32>,
+    rune_vocations: Option<&[String]>,
+    fluid_type_name: Option<&str>,
+    classic_look: bool,
+    wording: LookWording,
 ) -> String {
     // 7.72 `GetName`: the type's name with its article through `Plural` with the amount
     // of a cumulative object (`info.c:28-51`).
@@ -705,12 +777,12 @@ pub fn item_look_description(
 
     let mut allow_dist_read_emitted = false;
     if classic_look && it.is_rune() {
-        s.push_str(&classic_rune_suffix(it, item));
+        s.push_str(&classic_rune_suffix(it, item, wording.old_item_text));
     } else if let Some(rune_sfx) = rune_description_suffix(it, item, rune_vocations.unwrap_or(&[]))
     {
         s.push_str(&rune_sfx);
     } else if it.weapon_type != WEAPON_NONE {
-        if let Some(w) = weapon_suffix(item, it, classic_look) {
+        if let Some(w) = weapon_suffix(item, it, classic_look, wording.old_item_text) {
             s.push_str(&w);
         }
     } else if let Some(st) = stats_and_abilities_suffix(item, it, classic_look) {
@@ -760,7 +832,7 @@ pub fn item_look_description(
     // `item.cpp` ~1500–1509 — skip trailing '.' when allowDistRead already printed
     // `.\nYou read: …` with non-empty text (period was included in that branch).
     if classic_look {
-        s.push_str(&classic_restrict_suffix(it));
+        s.push_str(&classic_restrict_suffix(it, wording.wield_properly));
         // 7.72 `operate.c` look: `BED` with a `TEXTSTRING` names the sleeper.
         if it.is_bed() && !item.text().is_empty() {
             s.push_str(&format!(". {} is sleeping there", item.text()));
@@ -778,7 +850,7 @@ pub fn item_look_description(
     // `corpsetype` rows with XML weight still show oz if OTB omitted `FLAG_PICKUPABLE`.
     if look_distance <= 1
         && total_weight_hundredths != 0
-        && (it.pickupable() || it.xml_attributes.contains_key("corpsetype"))
+        && (it.takeable() || it.xml_attributes.contains_key("corpsetype"))
     {
         s.push('\n');
         match &classic_name {
@@ -787,7 +859,10 @@ pub fn item_look_description(
                 let they =
                     it.stackable() && item.count > 1 && super::look_772::is_countable(single);
                 s.push_str(if they { "They weigh " } else { "It weighs " });
-                s.push_str(&format_weight_oz_tfs(total_weight_hundredths));
+                s.push_str(&format_weight_oz(
+                    total_weight_hundredths,
+                    wording.old_item_text,
+                ));
                 s.push_str(" oz.");
             }
             None => s.push_str(&weight_description_line(
@@ -821,7 +896,12 @@ pub fn item_look_description(
     }
 
     if classic_look {
-        s.push_str(&classic_text_suffix(item, it, look_distance));
+        s.push_str(&classic_text_suffix(
+            item,
+            it,
+            look_distance,
+            wording.hide_last_editor,
+        ));
     }
 
     // C++ `item.cpp` ~1564–1571 — paper message text after description.

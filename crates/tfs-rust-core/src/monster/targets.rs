@@ -163,7 +163,9 @@ impl GameWorld {
             Some(k) => k.position(),
             None => return,
         };
-        if !self.can_see_creature(monster_id, creature_id) {
+        if !self.can_see_creature(monster_id, creature_id)
+            || self.monster_ignores_other_floor(monster_id, creature_id)
+        {
             return;
         }
         if !monster_can_see(
@@ -178,9 +180,11 @@ impl GameWorld {
         if self.monster_is_friend(monster_id, creature_id) {
             self.monster_add_friend(monster_id, creature_id);
         }
-        if self.monster_is_opponent(monster_id, creature_id) {
-            self.monster_add_opponent(monster_id, creature_id, push_front);
+        // Only a player or a player's summon wakes a monster (`TMonster::CreatureMoveStimulus`).
+        if !self.monster_is_opponent(monster_id, creature_id) {
+            return;
         }
+        self.monster_add_opponent(monster_id, creature_id, push_front);
         if !self.monster_sleeps_until_damage(monster_id) {
             self.monster_update_idle_status(monster_id);
         }
@@ -345,7 +349,8 @@ impl GameWorld {
                 m.base.damage_map.clear();
                 m.opponent_ids.clear();
                 m.friend_ids.clear();
-                m.base.clear_targets();
+                // `Combat.AttackDest` stays (see `monster_idle_acquire_target`).
+                m.base.follow_target = None;
                 m.base.has_follow_path = false;
                 m.base.walk_queue.clear();
                 m.base.walk_destinations.clear();

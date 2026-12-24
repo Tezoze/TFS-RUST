@@ -301,7 +301,7 @@ fn white_skull_block_logout_uses_config_rounds() {
     let mut world = make_pvp_world(WorldType::Pvp);
     world.clock.round_nr = 50;
     let a = insert_player(&mut world, "alice");
-    world.player_block_logout_white_skull(a);
+    world.player_block_logout_white_skull(a, true);
     let Some(p) = world.creatures.player(a) else {
         panic!("missing");
     };

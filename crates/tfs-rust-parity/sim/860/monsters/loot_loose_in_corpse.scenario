@@ -1,0 +1,30 @@
+# 8.6 no loot bags (corpse_loot_loose, on for 860): "Loot no longer comes in bags. All loot is
+# visible directly when you open the corpse." (TibiaWiki "Updates/8.6" rev 320953;
+# docs/860/MONSTERS_860.md). An orc spearman drops its spear (a weapon, which the 7.72 spawn
+# inventory puts in a bag) loose in the corpse, and no bag (2853). 8.4 loot message: the corpse
+# owner gets "Loot of an orc spearman: ..." (TibiaWiki "Channels" rev 296717). The arena is two
+# tiles, so the orc dies on 1 0.
+name sim_860_loot_loose_in_corpse
+version 860
+seed 3
+beats 300
+arena 1
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole -1 1
+hole 0 1
+hole 1 1
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 90
+equip p1 right 3264
+monster m1 orc_spearman 1 0
+at 2 p1 attack m1
+expect 300 m1 dead
+expect 300 tile 1 0 holds 3277 1
+expect 300 tile 1 0 holds 2853 0
+expect 2..300 p1 hears msg Loot of an orc spearman: a spear

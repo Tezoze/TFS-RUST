@@ -1,0 +1,14 @@
+# The chase mode set while following still holds when the player attacks (crcombat.c SetChaseMode).
+name chase_mode_after_follow
+seed 5
+beats 160
+arena 9
+player p1 2 -3
+vocation p1 druid
+hp p1 2000 2000
+monster m1 hunter -3 1
+monster m2 orc_shaman -1 2
+at 31 p1 follow m1
+at 52 p1 tactics 2 1 0
+at 61 p1 attack m2
+wire

@@ -1,0 +1,11 @@
+# Runes reach 7 squares both ways; the magic level is checked after that (cract.c TCreature::Use).
+name rune_reach_seven
+seed 5
+beats 60
+arena 9
+player p1 0 2
+vocation p1 paladin
+equip p1 left 3197 2
+at 10 p1 usewith 3197 left 102 -3 -4
+at 40 p1 usewith 3197 left 102 -3 -6
+wire

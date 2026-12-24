@@ -441,7 +441,7 @@ mod tests {
             return;
         };
         let types = parse_all_types(&srv).expect("objects.srv");
-        let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/772/items.ron");
+        let ron = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/items/items.ron");
         let db = crate::items::ItemDatabase::load_ron(&ron).expect("772 items.ron");
         let mut wrong: Vec<u16> = db
             .items

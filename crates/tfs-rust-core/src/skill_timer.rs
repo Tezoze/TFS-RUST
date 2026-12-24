@@ -6,10 +6,6 @@
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_lua::ConditionApplySpec;
 
-/// Raw `CONDITION_PARAM_SPEED` at or above this selects the strong-haste timer.
-/// Corpus strong haste is percent 70 (`magic.cc:3501`); haste is 30.
-pub const STRONG_HASTE_SPEED_MIN: i32 = 60;
-
 /// 772 `TSkill` Cycle / Count / MaxCount (`crskill.cc:176-193`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SkillTimer {
@@ -27,14 +23,6 @@ pub enum TimerStep {
 }
 
 impl SkillTimer {
-    pub fn from_triple(t: SkillTimerTriple) -> Self {
-        Self {
-            cycle: t.cycle,
-            count: t.count,
-            max_count: t.max_count,
-        }
-    }
-
     /// `TSkill::Process` (`crskill.cc:176-193`).
     ///
     /// `Cycle == 0` at entry → Expired (CheckState / remove). Last Event leaves
@@ -69,77 +57,39 @@ impl SkillTimer {
     }
 }
 
-/// Corpus `SetTimer` triple. Fixed on the profile; formula files do not override it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SkillTimerTriple {
-    pub cycle: i32,
-    pub count: i32,
-    pub max_count: i32,
-}
+/// Mana shield and invisibility (`magic.cc:2288,2308`).
+const SHIELD_SECONDS: i32 = 200;
+/// Haste (`magic.cc:3431`) and paralysis (`magic.cc:4250`).
+const HASTE_SECONDS: i32 = 33;
+const PARALYZE_SECONDS: i32 = 11;
+/// `utevo lux` (`magic.cc:3511`).
+const LIGHT_SECONDS: i32 = 500;
+/// The Count of the go-strength timers.
+const SPEED_COUNT: i32 = 10;
 
-impl SkillTimerTriple {
-    pub const fn new(cycle: i32, count: i32, max_count: i32) -> Self {
-        Self {
-            cycle,
-            count,
-            max_count,
-        }
-    }
-}
-
-/// Corpus `SetTimer` literals (`magic.cc` haste/paralyze/light/invis/manashield).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SkillTimers {
-    pub haste: SkillTimerTriple,
-    pub strong_haste: SkillTimerTriple,
-    pub paralyze: SkillTimerTriple,
-    pub mana_shield: SkillTimerTriple,
-    pub invisible: SkillTimerTriple,
-    /// Utevo lux Duration (`Enlight(..., 6, 500)`).
-    pub light_6: i32,
-    /// Gran lux Duration (`..., 8, 1000`). Pack great_light level 7 aliases to 8.
-    pub light_8: i32,
-    /// Vis lux Duration (`..., 9, 2000`).
-    pub light_9: i32,
-}
-
-impl SkillTimers {
-    /// `magic.cc:2288,2308,2336,2349,3431,3501,4250`.
-    pub const fn classic_772() -> Self {
-        Self {
-            haste: SkillTimerTriple::new(3, 10, 10),
-            strong_haste: SkillTimerTriple::new(2, 10, 10),
-            paralyze: SkillTimerTriple::new(1, 10, 10),
-            mana_shield: SkillTimerTriple::new(1, 200, 200),
-            invisible: SkillTimerTriple::new(1, 200, 200),
-            light_6: 500,
-            light_8: 1000,
-            light_9: 2000,
-        }
-    }
-
-    pub fn light_duration(&self, radius: u8) -> i32 {
-        match map_light_radius(radius) {
-            8 => self.light_8,
-            9 => self.light_9,
-            _ => self.light_6,
-        }
-    }
-}
-
-/// Pack `great_light.lua` uses level 7; corpus gran lux is Radius 8.
-pub fn map_light_radius(radius: u8) -> u8 {
-    if radius == 7 { 8 } else { radius }
-}
-
-/// `SetTimer(SKILL_LIGHT, Radius, Duration/Radius, Duration/Radius)` (`magic.cc:2336`).
-pub fn light_timer(radius: u8, timers: &SkillTimers) -> SkillTimer {
-    let radius = map_light_radius(radius).max(1);
-    let duration = timers.light_duration(radius);
-    let r = i32::from(radius);
-    let count = duration / r;
+/// A go-strength timer of `seconds`: a timer of Cycle `c` and Count `n` lasts `c * (n + 1)`
+/// rounds. 7.72 uses a Count of 10 (haste 3, strong haste 2, paralyze 1); what does not fit
+/// runs as one long cycle.
+pub fn speed_timer(seconds: i32) -> SkillTimer {
+    let (cycle, count) = if seconds % (SPEED_COUNT + 1) == 0 {
+        (seconds / (SPEED_COUNT + 1), SPEED_COUNT)
+    } else {
+        (1, seconds - 1)
+    };
     SkillTimer {
-        cycle: r,
+        cycle,
+        count,
+        max_count: count,
+    }
+}
+
+/// `SetTimer(SKILL_LIGHT, Radius, Duration/Radius, Duration/Radius)` (`magic.cc:2336`): the
+/// light loses one square at a time.
+pub fn light_timer(radius: u8, seconds: i32) -> SkillTimer {
+    let cycle = i32::from(radius.max(1));
+    let count = seconds / cycle;
+    SkillTimer {
+        cycle,
         count,
         max_count: count,
     }
@@ -160,47 +110,56 @@ pub fn uses_skill_timer_process(ctype: ConditionType) -> bool {
     )
 }
 
-/// Arm haste / paralyze / light / invis / manashield from corpus triples.
-/// Returns `None` for types that keep pack `ceil(ms/1000)` duration.
-pub fn arm_from_spec(
-    ctype: ConditionType,
-    spec: &ConditionApplySpec,
-    timers: &SkillTimers,
-) -> Option<SkillTimer> {
+/// The timer of a haste, paralysis, light, invisibility or mana shield of a script, with the
+/// time the script gives (`CONDITION_PARAM_TICKS`) or the 7.72 time. `None`: another condition.
+pub fn arm_from_spec(ctype: ConditionType, spec: &ConditionApplySpec) -> Option<SkillTimer> {
+    let seconds = |default: i32| {
+        if spec.ticks > 0 {
+            spec.ticks.saturating_add(999) / 1000
+        } else {
+            default
+        }
+    };
     match ctype {
-        ConditionType::Haste => Some(SkillTimer::from_triple(
-            if spec.speed >= STRONG_HASTE_SPEED_MIN {
-                timers.strong_haste
-            } else {
-                timers.haste
-            },
-        )),
-        ConditionType::Paralyze => Some(SkillTimer::from_triple(timers.paralyze)),
-        ConditionType::ManaShield => Some(SkillTimer::from_triple(timers.mana_shield)),
-        ConditionType::Invisible => Some(SkillTimer::from_triple(timers.invisible)),
+        ConditionType::Haste => Some(speed_timer(seconds(HASTE_SECONDS))),
+        ConditionType::Paralyze => Some(speed_timer(seconds(PARALYZE_SECONDS))),
+        ConditionType::ManaShield | ConditionType::Invisible => {
+            let count = seconds(SHIELD_SECONDS);
+            Some(SkillTimer {
+                cycle: 1,
+                count,
+                max_count: count,
+            })
+        }
         ConditionType::Light => {
-            let level = spec.light_level.clamp(0, 255) as u8;
-            Some(light_timer(level, timers))
+            let radius = spec.light_level.clamp(0, 255) as u8;
+            Some(light_timer(radius, seconds(LIGHT_SECONDS)))
         }
         _ => None,
     }
 }
 
-/// Rebuild Cycle/Count/MaxCount from a TFS blob remaining-tick count.
-pub fn reconstruct_from_remaining(remaining: i32, triple: SkillTimerTriple) -> SkillTimer {
+/// The timer of a condition loaded with a character. The save only has the rounds left
+/// ([`SkillTimer::remaining_process_ticks`]); the timer made here ends after just as many.
+/// `light` is the radius the light still had.
+pub fn resume(ctype: ConditionType, remaining: i32, light: u8) -> SkillTimer {
     if remaining <= 0 {
-        return SkillTimer {
-            cycle: 0,
-            count: 0,
-            max_count: triple.max_count,
-        };
+        return SkillTimer::default();
     }
-    let period = (triple.max_count + 1).max(1);
-    let cycle = ((remaining - 1) / period).max(1);
+    // Rounds before the last cycle ends, and rounds of a whole cycle.
+    let rounds = (remaining - 2).max(0);
+    let period = match ctype {
+        ConditionType::Haste | ConditionType::Paralyze => SPEED_COUNT + 1,
+        ConditionType::Light => {
+            let radius = i32::from(light.max(1));
+            (rounds + radius) / radius
+        }
+        _ => rounds + 1,
+    };
     SkillTimer {
-        cycle,
-        count: triple.max_count,
-        max_count: triple.max_count,
+        cycle: rounds / period + 1,
+        count: rounds % period,
+        max_count: period - 1,
     }
 }
 
@@ -226,7 +185,7 @@ mod tests {
 
     #[test]
     fn haste_lasts_33_ticks() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().haste);
+        let t = speed_timer(33);
         let (last_event, expired) = run_until_expired(t);
         assert_eq!(last_event, 33);
         assert_eq!(expired, 34);
@@ -234,7 +193,7 @@ mod tests {
 
     #[test]
     fn strong_haste_lasts_22_ticks() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().strong_haste);
+        let t = speed_timer(22);
         let (last_event, expired) = run_until_expired(t);
         assert_eq!(last_event, 22);
         assert_eq!(expired, 23);
@@ -242,7 +201,7 @@ mod tests {
 
     #[test]
     fn paralyze_rune_11_ticks() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().paralyze);
+        let t = speed_timer(11);
         let (last_event, expired) = run_until_expired(t);
         assert_eq!(last_event, 11);
         assert_eq!(expired, 12);
@@ -250,7 +209,7 @@ mod tests {
 
     #[test]
     fn manashield_expires_at_202() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().mana_shield);
+        let t = scripted(ConditionType::ManaShield, 0);
         let (last_event, expired) = run_until_expired(t);
         assert_eq!(last_event, 201);
         assert_eq!(expired, 202);
@@ -258,7 +217,7 @@ mod tests {
 
     #[test]
     fn invisibility_last_event_at_201() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().invisible);
+        let t = scripted(ConditionType::Invisible, 0);
         let (last_event, expired) = run_until_expired(t);
         assert_eq!(last_event, 201);
         assert_eq!(expired, 202);
@@ -266,8 +225,7 @@ mod tests {
 
     #[test]
     fn utevo_lux_shrinks_every_84_total_504() {
-        let timers = SkillTimers::classic_772();
-        let mut t = light_timer(6, &timers);
+        let mut t = light_timer(6, 500);
         assert_eq!(t.cycle, 6);
         assert_eq!(t.count, 83);
         let mut shrinks = Vec::new();
@@ -309,16 +267,80 @@ mod tests {
 
     #[test]
     fn remaining_process_ticks_fresh_haste_is_34() {
-        let t = SkillTimer::from_triple(SkillTimers::classic_772().haste);
+        let t = speed_timer(33);
         assert_eq!(t.remaining_process_ticks(), 34);
     }
 
+    fn scripted(ctype: ConditionType, ticks: i32) -> SkillTimer {
+        let spec = ConditionApplySpec {
+            ticks,
+            light_level: 8,
+            ..Default::default()
+        };
+        arm_from_spec(ctype, &spec).expect("a timed condition")
+    }
+
     #[test]
-    fn pack_great_light_level_7_aliases_radius_8() {
-        let timers = SkillTimers::classic_772();
-        let t = light_timer(7, &timers);
-        assert_eq!(t.cycle, 8);
-        assert_eq!(t.count, 1000 / 8);
-        assert_eq!(t.max_count, 125);
+    fn a_speed_timer_lasts_its_seconds() {
+        let timer = |cycle, count| SkillTimer {
+            cycle,
+            count,
+            max_count: count,
+        };
+        assert_eq!(speed_timer(33), timer(3, 10), "haste");
+        assert_eq!(speed_timer(22), timer(2, 10), "strong haste");
+        assert_eq!(speed_timer(11), timer(1, 10), "paralyze");
+        assert_eq!(speed_timer(5), timer(1, 4), "charge");
+        for seconds in 1..200 {
+            assert_eq!(run_until_expired(speed_timer(seconds)).0, seconds);
+        }
+    }
+
+    #[test]
+    fn a_script_sets_the_time() {
+        for (ctype, seconds, rounds) in [
+            (ConditionType::Haste, 60, 60),
+            (ConditionType::Paralyze, 5, 5),
+            (ConditionType::ManaShield, 20, 21),
+            (ConditionType::Invisible, 600, 601),
+            (ConditionType::Light, 1000, 1008),
+        ] {
+            let (last_event, _) = run_until_expired(scripted(ctype, seconds * 1000));
+            assert_eq!(last_event, rounds, "{ctype:?}");
+        }
+    }
+
+    #[test]
+    fn a_loaded_timer_ends_when_the_saved_one_would() {
+        for (ctype, saved) in [
+            (ConditionType::Haste, speed_timer(33)),
+            (ConditionType::Haste, speed_timer(60)),
+            (ConditionType::Paralyze, speed_timer(11)),
+            (
+                ConditionType::ManaShield,
+                scripted(ConditionType::ManaShield, 0),
+            ),
+            (
+                ConditionType::Invisible,
+                scripted(ConditionType::Invisible, 20_000),
+            ),
+            (ConditionType::Light, light_timer(6, 500)),
+            (ConditionType::Light, light_timer(9, 2000)),
+        ] {
+            let mut saved = saved;
+            while saved.cycle > 0 {
+                let remaining = saved.remaining_process_ticks();
+                let loaded = resume(ctype, remaining, saved.cycle as u8);
+                assert_eq!(
+                    run_until_expired(loaded).1,
+                    remaining,
+                    "{ctype:?} {saved:?}"
+                );
+                if ctype == ConditionType::Light {
+                    assert_eq!(loaded.cycle, saved.cycle, "radius of {saved:?}");
+                }
+                saved.process();
+            }
+        }
     }
 }

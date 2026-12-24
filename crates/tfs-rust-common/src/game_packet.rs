@@ -181,11 +181,14 @@ pub enum GamePacket {
         /// OTClient v8 may send a 4th byte when `GamePVPMode` is enabled (`protocolgame.cpp` parseFightModes).
         raw_pvp_mode: u8,
     },
+    /// `sequence`: the 8.60 client's attack / follow counter (0 before 8.60).
     Attack {
         creature_id: u32,
+        sequence: u32,
     },
     Follow {
         creature_id: u32,
+        sequence: u32,
     },
     PartyInvite {
         target_id: u32,

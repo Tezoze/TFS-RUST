@@ -26,9 +26,10 @@ use super::{
 /// 772 `GetHeight >= 24` climb gate (`cract.cc:421,426`, `info.cc:689`).
 const CLIMB_ELEVATION: i32 = 24;
 
-/// Bank+`Waypoints==0` with OTB `blockSolid` cleared for player cliffs (lesson 171).
+/// A ground without a terrain cost (`Waypoints` 0) that is not solid itself.
 ///
-/// Monsters/NPCs must still treat these as 772 Unpass; players keep walking via cleared solid.
+/// Monsters and NPCs treat it as 772 Unpass. No 7.72 type is like this: there every
+/// ground without a cost is solid.
 fn ground_is_cleared_zero_waypoint_bank(world: &GameWorld, ground: Option<u16>) -> bool {
     let Some(ground_id) = ground else {
         return false;
@@ -115,7 +116,7 @@ fn tile_is_climb_air(world: &GameWorld, pos: Position) -> bool {
     !tile_has_bank(world, body) && !tile_has_unpass(world, body)
 }
 
-fn tile_get_height(world: &GameWorld, pos: Position) -> i32 {
+pub(crate) fn tile_get_height(world: &GameWorld, pos: Position) -> i32 {
     world.map.get_tile(pos).map_or(0, |t| {
         tile_elevation_sum(t.body(), world.items_db.as_ref(), &world.items)
     })

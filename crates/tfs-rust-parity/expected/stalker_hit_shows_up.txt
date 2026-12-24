@@ -1,0 +1,5 @@
+scenario stalker_hit_shows_up
+heap: match (25 lines)
+rng: match (32 lines)
+state: match (13 lines)
+wire: match (26 lines)

@@ -4,6 +4,10 @@
 //!   Tick: [`crate::game_world::tick`]. Lifecycle: [`crate::game_world::lifecycle`].
 //!   Spectators: [`crate::game_world::spectators`]. Items: [`crate::game_world::item_cylinder`], [`crate::game_world::item_move`].
 pub(crate) mod chat;
+#[cfg(test)]
+mod covered_tile_tests;
+#[cfg(test)]
+mod double_push_tests;
 pub(crate) mod inventory;
 pub(crate) mod item_cylinder;
 pub(crate) mod item_move;
@@ -142,6 +146,8 @@ pub struct GameWorld {
     pub native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry,
     /// Door/key sprite sets from `data/defs/doors.lua`.
     pub door_ids: crate::doors::DoorIdTables,
+    /// State of the 7.8-8.60 PvP rules (loot owners, attack delay, walk-through bumps).
+    pub(crate) pvp_state: crate::pvp_rules::PvpState,
     /// Tool / rope / scarab id tables from `data/defs/tools.lua`.
     pub tool_ids: crate::tool_use::ToolIdTables,
     /// StepOut/StepIn deferred until after move packets — see [`PendingCreatureStepEvent`].
@@ -179,6 +185,10 @@ pub struct GameWorld {
     pub next_monster_wire_id: u32,
     /// 772 global action scheduler (`crmain.cc` `MoveCreatures`).
     pub(crate) todo_queue: crate::todo_queue::ToDoQueue,
+    /// 7.4 pushes whose sender walked on (`kept_push_740`). Always empty from 7.5.
+    pub(crate) kept_pushes: Vec<crate::kept_push_740::KeptPush>,
+    /// Items that have just landed on a 7.4 rope spot, and when (`rope_spot_740`).
+    pub(crate) rope_spot_landings: Vec<(ItemId, u64)>,
     /// TFS `Game::ReleaseCreature` → `ToReleaseCreatures` (`src/game.cpp` ~4766–4768), drained in [`Self::cleanup`].
     pub(crate) creatures_pending_release: Vec<CreatureId>,
     /// TFS `Game::ReleaseItem` → `ToReleaseItems` (`src/game.cpp` ~4771–4773).
@@ -213,6 +223,8 @@ pub struct GameWorld {
     pub(crate) world_time_override: Option<i16>,
     /// Corpus recv-bandwidth lag (`communication.cc:141-229`) — not beat-stall.
     pub(crate) net_load: crate::net_load::NetLoad,
+    /// What server lists are told; `None` when they are not answered.
+    pub(crate) server_status: Option<Arc<tfs_rust_net::status::StatusService>>,
     /// `addEvent` / `stopEvent` scheduler — `None` in tests / when Lua is unavailable.
     /// Game-thread only (`Rc` → `!Send`); used by the game loop to `forget` fired timers.
     pub(crate) scheduler: Option<std::rc::Rc<crate::scheduler::Scheduler>>,
@@ -222,6 +234,9 @@ pub struct GameWorld {
     pub analytics: crate::analytics::Analytics,
     /// Ordered, acknowledged player saves and the relog gate (audit H1/H2).
     pub(crate) player_saves: crate::persistence::player_save_queue::PlayerSaveQueue,
+    /// The simulator (no database): when `Some`, player saves are kept here with their
+    /// reason (`"death"`, ...) instead of being written.
+    pub save_capture: Option<Vec<(&'static str, tfs_rust_db::player::PlayerSaveData)>>,
     /// Exhaust and mute timers kept from logout to the next login (`player_relog_carry`).
     pub(crate) relog_carry: crate::player::relog_carry::RelogCarry,
     /// Reusable game-thread buffers (`world/scratch.rs`). Never hold game state between calls.
@@ -232,6 +247,8 @@ pub struct GameWorld {
     pub settings: crate::world::settings::WorldSettings,
     /// Mail waiting for a DB ack, a login or a lookup (`mail/state.rs`).
     pub(crate) mail: crate::mail::state::MailState,
+    /// Bank transfers waiting for a name lookup, offline credits waiting for a write (`bank.rs`).
+    pub(crate) bank: crate::bank::BankState,
     /// Per-connection state: login, wire caches, outgoing queues, logout and death (`sessions.rs`).
     pub sessions: crate::sessions::Sessions,
     /// Lua script environment: generated UIDs, global storage, text windows (`script_env.rs`).
@@ -327,8 +344,9 @@ impl GameWorld {
 
     /// Apply `EarliestSpellTime` delay (`magic.cc:770–772` `CheckMana`).
     /// Skipped when the player has `HasNoExhaustion` / `NO_EXHAUSTION`.
+    /// With 8.1 spell groups the shared clock is not used: casts set their group clock.
     pub(crate) fn player_apply_spell_exhaust_ms(&mut self, cid: CreatureId, delay_ms: u64) {
-        if delay_ms == 0 {
+        if delay_ms == 0 || self.mechanics.profile.spell_groups {
             return;
         }
         if self.player_has_flag(cid, crate::player_flags::PLAYER_FLAG_HAS_NO_EXHAUSTION) {
@@ -356,14 +374,11 @@ impl GameWorld {
         codec: Codec,
         mechanics: crate::formulas::Mechanics,
     ) -> Self {
-        let monster_world_config = crate::config::MonsterWorldConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::MonsterWorldConfig::defaults());
-        let connection_config = crate::config::ConnectionConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::ConnectionConfig::defaults());
-        let chat_config = crate::config::ChatConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::ChatConfig::defaults());
-        let pvp_config = crate::config::PvpConfig::from_config(config.as_ref())
-            .unwrap_or_else(|_| crate::config::PvpConfig::defaults());
+        // `ConfigManager` refuses a file with a wrong value, so there is no default to fall back
+        // on: a mistake must never open PvP or move the daily save.
+        let checked = "ConfigManager checked every value of config.lua";
+        let settings =
+            crate::world::settings::WorldSettings::from_config(config.as_ref()).expect(checked);
         let mut world = Self {
             creatures: crate::creature::store::CreatureStore::new(),
             items,
@@ -384,20 +399,7 @@ impl GameWorld {
             server_save: crate::persistence::server_save::ServerSaveController::from_world_config(
                 config.as_ref(),
             )
-            .unwrap_or_else(|e| {
-                tracing::warn!(error = %e, "server save config; using 04:30 defaults");
-                crate::persistence::server_save::ServerSaveController::new(
-                    crate::persistence::server_save::ServerSaveConfig {
-                        hour: 4,
-                        minute: 30,
-                        second: 0,
-                        notify_minutes: 5,
-                        close: true,
-                        shutdown: true,
-                    },
-                    0,
-                )
-            }),
+            .expect(checked),
             guilds: GuildRegistry::default(),
             parties: HashMap::new(),
             next_party_id: 1,
@@ -419,6 +421,7 @@ impl GameWorld {
             aid_move_handlers: crate::aid_move_events::NativeAidMoveRegistry::default(),
             native_spell_combats: crate::native_spell_combat::NativeSpellCombatRegistry::default(),
             door_ids: crate::doors::DoorIdTables::default(),
+            pvp_state: crate::pvp_rules::PvpState::default(),
             tool_ids: crate::tool_use::ToolIdTables::default(),
             pending_creature_step_events: Vec::new(),
             flushing_step_creature: None,
@@ -435,6 +438,8 @@ impl GameWorld {
             next_statement_id: 0,
             next_monster_wire_id: 0x4000_0000,
             todo_queue: crate::todo_queue::ToDoQueue::default(),
+            kept_pushes: Vec::new(),
+            rope_spot_landings: Vec::new(),
             creatures_pending_release: Vec::new(),
             items_pending_release: Vec::new(),
             container_registry: ContainerRegistry::new(),
@@ -450,21 +455,19 @@ impl GameWorld {
             world_light_override: None,
             world_time_override: None,
             net_load: crate::net_load::NetLoad::default(),
+            server_status: None,
             scheduler: None,
             obs: crate::obs::GameObs::new(),
             analytics: crate::analytics::Analytics::disabled(),
             script_env: crate::script_env::ScriptEnv::default(),
             sessions: crate::sessions::Sessions::default(),
             mail: crate::mail::state::MailState::default(),
-            settings: crate::world::settings::WorldSettings {
-                monster_world: monster_world_config,
-                connection: connection_config,
-                chat: chat_config,
-                pvp: pvp_config,
-            },
+            bank: crate::bank::BankState::default(),
+            settings,
             clock: crate::world::clock::WorldClock::default(),
             scratch: crate::world::scratch::WorldScratch::default(),
             player_saves: Default::default(),
+            save_capture: None,
             relog_carry: Default::default(),
         };
         world.register_loaded_map_containers();

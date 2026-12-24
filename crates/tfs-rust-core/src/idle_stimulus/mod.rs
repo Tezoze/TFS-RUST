@@ -21,6 +21,7 @@ use crate::creature::{CreatureKind, MonsterState};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::monster::ai::{chebyshev, monsterhome_in_range};
+use crate::player::combat::AttackOrigin;
 use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
 
 /// 7.72 `TALK_ANIMAL_LOW` (`enums.hh:667`): monster speech, written raw on the wire.
@@ -157,7 +158,7 @@ impl GameWorld {
         }
         // `Combat.AttackDest` is set → `ToDoAttack(); ToDoStart();` (`crplayer.cc:392-395`).
         // The thrown `RESULT` catch lives in `player_execute_attack` (the `TDAttack` execute arm).
-        self.player_to_do_attack_start(cid, true);
+        self.player_to_do_attack_start(cid, AttackOrigin::Idle);
     }
 
     /// Request idle when the action queue is drained — sync or deferred to next wakeup.
@@ -168,6 +169,15 @@ impl GameWorld {
     /// returns true for monsters unconditionally.
     pub(crate) fn request_idle_stimulus(&mut self, cid: CreatureId) {
         if !self.creature_uses_todo_execute(cid) {
+            return;
+        }
+        // `TMonster::IdleStimulus` returns at once when `IsLoggingOut()`, with nothing queued:
+        // a monster on its way out has no more turns.
+        if self
+            .creatures
+            .monster(cid)
+            .is_some_and(|m| m.base.logging_out)
+        {
             return;
         }
         if !self
@@ -217,7 +227,7 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             if clear_target {
-                base.clear_targets(); // player-tile only (`crnonpl.cc:2237`)
+                base.follow_target = None; // player-tile only (`crnonpl.cc:2237`)
             }
             base.walk_queue.clear();
             base.walk_destinations.clear();
@@ -255,6 +265,33 @@ impl GameWorld {
             }
             _ => false,
         }
+    }
+
+    /// Whether a player on floor `player_z` keeps a monster on `monster_z` awake: 7.72
+    /// `Target->CanSeeFloor(this->posz)` (`crnonpl.cc:2504`), in 7.4 only on the same floor.
+    fn floor_keeps_monster_awake(&self, player_z: u8, monster_z: u8) -> bool {
+        if self.mechanics.profile.monsters_wake_on_own_floor_only {
+            player_z == monster_z
+        } else {
+            crate::visibility::can_see_floor(player_z, monster_z)
+        }
+    }
+
+    /// 7.4: a wild monster takes no notice of a creature on another floor
+    /// (`MechanicsProfile::monsters_wake_on_own_floor_only`).
+    pub(crate) fn monster_ignores_other_floor(
+        &self,
+        monster_id: CreatureId,
+        other_id: CreatureId,
+    ) -> bool {
+        self.mechanics.profile.monsters_wake_on_own_floor_only
+            && self
+                .creatures
+                .monster(monster_id)
+                .zip(self.creatures.get(other_id))
+                .is_some_and(|(m, other)| {
+                    !m.base.is_summon() && m.base.position.z != other.position().z
+                })
     }
 
     /// C++ `TMonster::CreatureMoveStimulus` sleep wake — `crnonpl.cc:2943-2982`.
@@ -295,6 +332,11 @@ impl GameWorld {
                 .is_some_and(|mid| self.creatures.player(mid).is_some()),
         };
         if !should_wake || self.player_ignored_by_monsters(moved_id) {
+            return;
+        }
+        // 7.4: a step on another floor wakes nothing. 7.72 wakes every spectator, and
+        // `IdleStimulus` puts it back to sleep if the floor does not count.
+        if self.monster_ignores_other_floor(monster_id, moved_id) {
             return;
         }
         if let Some(m) = self.creatures.monster_mut(monster_id) {
@@ -679,7 +721,7 @@ impl GameWorld {
             }
             let tp = target.position();
             // C++ `Target->CanSeeFloor(this->posz)` — `crnonpl.cc:2504`.
-            if crate::visibility::can_see_floor(tp.z, pos.z) {
+            if self.floor_keeps_monster_awake(tp.z, pos.z) {
                 should_sleep = false;
             }
 
@@ -756,7 +798,8 @@ impl GameWorld {
             if let Some(m) = self.creatures.monster_mut(cid) {
                 m.state = MonsterState::Sleeping;
                 m.is_idle = true;
-                m.base.clear_targets();
+                // `Target` is already 0. `Combat.AttackDest` stays, stale or not: a summon
+                // reads it from its master (`crnonpl.c` `IdleStimulus`).
                 m.base.todo.queue.clear();
                 m.base.todo.locked = false;
                 m.base.walk_queue.clear();
@@ -843,7 +886,9 @@ impl GameWorld {
         if self.monster_idle_summon_lifecycle(cid) {
             return;
         }
-        if self.monster_idle_outside_monsterhome(cid) {
+        if let Some(range) = self.mechanics.profile.overspawn_range {
+            self.overspawn_if_away(cid, range);
+        } else if self.monster_idle_outside_monsterhome(cid) {
             self.start_logout_despawn(cid);
             return;
         }
@@ -1098,5 +1143,7 @@ impl GameWorld {
     }
 }
 
+#[cfg(test)]
+mod monster_sleep_740_tests;
 #[cfg(test)]
 mod tests;

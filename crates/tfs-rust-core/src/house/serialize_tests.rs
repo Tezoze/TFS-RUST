@@ -59,7 +59,7 @@ fn tile_blob_roundtrip_nested_container() {
     w.write_u8(0);
     let blob = w.finish();
 
-    let tiles = decode_tile_store_blob(&blob, &db).expect("decode");
+    let tiles = decode_tile_store_blob(&blob).expect("decode");
     assert_eq!(tiles.len(), 1);
     assert_eq!(tiles[0].0, Position::new(100, 200, 7));
     assert_eq!(tiles[0].1.len(), 1);
@@ -165,7 +165,7 @@ fn open_door_tile_store_transforms_closed_map_door() {
         .internal_add_item_to_tile(pos, door_iid, CylinderFlags::NO_LIMIT)
         .expect("place closed door");
 
-    load_tile_store_into_world(&mut world2, &rows);
+    assert!(load_tile_store_into_world(&mut world2, &rows).is_empty());
 
     let tile = world2.map.get_tile(pos).expect("tile");
     let body = tile.body();
@@ -239,7 +239,7 @@ fn old_passthrough_save_does_not_become_closed_door() {
         .expect("place saved id");
     let rows = encode_house_tile_store(&saved);
 
-    load_tile_store_into_world(&mut world, &rows);
+    assert!(load_tile_store_into_world(&mut world, &rows).is_empty());
     let tile = world.map.get_tile(pos).expect("tile");
     let types: Vec<u16> = tile
         .body()
@@ -277,6 +277,7 @@ fn stationary_door_without_map_match_is_discarded() {
     let mut attrs = ItemAttributes::default();
     attrs.set_door_id(1);
     loaded.attributes = Some(Box::new(attrs));
+    let mut loss = HouseItemLoss::default();
     let placed = place_loaded_item(
         &mut world,
         pos,
@@ -285,8 +286,10 @@ fn stationary_door_without_map_match_is_discarded() {
             item: loaded,
             children: Vec::new(),
         },
+        &mut loss,
     );
     assert!(placed.is_none());
+    assert!(loss.is_empty(), "a door belongs to the map");
     let tile = world.map.get_tile(pos).unwrap();
     assert!(tile.body().down_items().is_empty());
     assert!(tile.body().top_items().is_empty());
@@ -351,7 +354,7 @@ fn moveable_chair_tile_store_does_not_stack_on_otbm() {
         .internal_add_item_to_tile(pos, iid2, CylinderFlags::NO_LIMIT)
         .expect("otbm chair again");
 
-    load_tile_store_into_world(&mut world2, &rows);
+    assert!(load_tile_store_into_world(&mut world2, &rows).is_empty());
 
     let tile = world2.map.get_tile(pos).expect("tile");
     let body = tile.body();
@@ -477,7 +480,7 @@ fn nested_house_items_reload_only_inside_their_containers() {
     let rows = encode_house_tile_store(&world);
 
     let mut world2 = furnished_house_world(5, pos);
-    load_tile_store_into_world(&mut world2, &rows);
+    assert!(load_tile_store_into_world(&mut world2, &rows).is_empty());
 
     let on_tile = tile_item_ids(&world2, pos);
     assert_eq!(
@@ -569,7 +572,7 @@ fn taken_map_item_does_not_return_after_house_save() {
     assert!(rows[0].data.is_empty());
 
     let (mut world2, _, chest2) = mapper_world(6);
-    load_tile_store_into_world(&mut world2, &rows);
+    assert!(load_tile_store_into_world(&mut world2, &rows).is_empty());
     assert!(tile_types(&world2, pos).is_empty(), "the chair stays taken");
     assert_eq!(
         tile_types(&world2, chest_pos),
@@ -595,11 +598,11 @@ fn unsaved_house_keeps_mapper_items() {
         .internal_add_item_to_tile(pos, chair, CylinderFlags::NO_LIMIT)
         .expect("map chair");
 
-    load_tile_store_into_world(&mut world, &[]);
+    assert!(load_tile_store_into_world(&mut world, &[]).is_empty());
     assert_eq!(tile_types(&world, pos), vec![CHAIR]);
 
     world.houses.ensure_houses([8]);
-    load_tile_store_into_world(&mut world, &[TileStoreRow::new(8, Vec::new())]);
+    assert!(load_tile_store_into_world(&mut world, &[TileStoreRow::new(8, Vec::new())]).is_empty());
     assert_eq!(
         tile_types(&world, pos),
         vec![CHAIR],
@@ -661,7 +664,7 @@ fn house_save_keeps_remaining_expire_time() {
 
     let mut world2 = with_candelabrum(furnished_house_world(9, pos));
     world2.clock.round_nr = 5000;
-    load_tile_store_into_world(&mut world2, &rows);
+    assert!(load_tile_store_into_world(&mut world2, &rows).is_empty());
 
     let mut candelabra: Vec<ItemId> = tile_item_ids(&world2, pos)
         .into_iter()
@@ -690,4 +693,103 @@ fn house_save_keeps_remaining_expire_time() {
             "the time left survives the restart"
         );
     }
+}
+
+/// A house with a bag of two gold stacks, a chair, and a chest of the map that holds a torch.
+fn house_with_things(pos: Position) -> crate::game_world::GameWorld {
+    use crate::cylinder::CylinderFlags;
+    let mut world = furnished_house_world(9, pos);
+    let chest = new_container(&mut world, CHEST);
+    let bag = new_container(&mut world, BAG);
+    let chair = world.items.insert(Item::new_single(CHAIR));
+    for id in [chest, chair, bag] {
+        world
+            .internal_add_item_to_tile(pos, id, CylinderFlags::NO_LIMIT)
+            .expect("place");
+    }
+    for (parent, kind, count) in [(bag, GOLD, 5), (bag, GOLD, 7), (chest, BURNT_TORCH, 1)] {
+        let child = world.items.insert(Item::new(kind, count));
+        add_child_to_container(&mut world, parent, child);
+    }
+    world
+}
+
+fn forget_types(world: &mut crate::game_world::GameWorld, types: &[u16]) {
+    let mut db = (*world.items_db).clone();
+    for &id in types {
+        db.items.remove(&ItemTypeId(id));
+    }
+    world.items_db = std::sync::Arc::new(db);
+}
+
+#[test]
+fn a_house_that_fits_loses_nothing() {
+    let pos = Position::new(70, 70, 7);
+    let rows = encode_house_tile_store(&house_with_things(pos));
+    let mut again = furnished_house_world(9, pos);
+    let chest = new_container(&mut again, CHEST);
+    again
+        .internal_add_item_to_tile(pos, chest, crate::cylinder::CylinderFlags::NO_LIMIT)
+        .expect("the map's chest");
+    assert!(load_tile_store_into_world(&mut again, &rows).is_empty());
+    assert_eq!(container_items(&again, chest).len(), 1);
+    // And the next save writes the same again.
+    let sizes = |rows: &[TileStoreRow]| rows.iter().map(|r| r.data.len()).collect::<Vec<_>>();
+    assert_eq!(sizes(&encode_house_tile_store(&again)), sizes(&rows));
+}
+
+/// A bag these rules do not have: it and its contents are counted, and the rest of the field
+/// is still read. It used to take the whole field with it.
+#[test]
+fn an_unknown_bag_is_counted_and_spares_its_neighbours() {
+    let pos = Position::new(70, 70, 7);
+    let rows = encode_house_tile_store(&house_with_things(pos));
+    let mut other = furnished_house_world(9, pos);
+    forget_types(&mut other, &[BAG]);
+    let loss = load_tile_store_into_world(&mut other, &rows);
+    // The chest is the map's, but this map has none, so its torch has no place either.
+    let expected = [(BAG, 1), (GOLD, 2), (BURNT_TORCH, 1)].into();
+    assert_eq!((loss.items, loss.unreadable_rows), (expected, 0));
+    assert_eq!(loss.houses, [9].into());
+    assert!(tile_types(&other, pos).contains(&CHAIR));
+}
+
+#[test]
+fn an_unknown_item_inside_a_known_bag_is_counted() {
+    let pos = Position::new(70, 70, 7);
+    let rows = encode_house_tile_store(&house_with_things(pos));
+    let mut other = furnished_house_world(9, pos);
+    forget_types(&mut other, &[GOLD, CHEST]);
+    let loss = load_tile_store_into_world(&mut other, &rows);
+    let expected = [(GOLD, 2), (BURNT_TORCH, 1), (CHEST, 1)].into();
+    assert_eq!(loss.items, expected);
+    assert!(tile_types(&other, pos).contains(&BAG));
+}
+
+/// Another map: the field is not part of a house, or does not exist. What lies there would be
+/// missing from the next save.
+#[test]
+fn things_on_a_field_that_is_no_house_here_are_counted() {
+    let pos = Position::new(70, 70, 7);
+    let rows = encode_house_tile_store(&house_with_things(pos));
+    for ground in [true, false] {
+        let mut other = furnished_house_world(9, Position::new(90, 90, 7));
+        if ground {
+            crate::test_world::support::ensure_walkable_tile(&mut other.map, pos, ItemTypeId(102));
+        }
+        let loss = load_tile_store_into_world(&mut other, &rows);
+        let expected = [(BAG, 1), (GOLD, 2), (CHAIR, 1), (BURNT_TORCH, 1)].into();
+        assert_eq!(loss.items, expected, "a field there: {ground}");
+    }
+}
+
+#[test]
+fn a_damaged_row_is_counted() {
+    let pos = Position::new(70, 70, 7);
+    let mut rows = encode_house_tile_store(&house_with_things(pos));
+    let half = rows[0].data.len() / 2;
+    rows[0].data.truncate(half);
+    let loss = load_tile_store_into_world(&mut furnished_house_world(9, pos), &rows);
+    assert_eq!((loss.unreadable_rows, loss.total()), (1, 1));
+    assert_eq!(loss.houses, [9].into());
 }

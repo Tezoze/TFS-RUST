@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 use slotmap::SlotMap;
@@ -101,7 +101,7 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
         lastip: 0,
         equipment_slots: std::array::from_fn(|_| None),
         inventory_weight: 0,
-        items_light: tfs_rust_core::LightInfo::default(),
+        items_light: tfs_rust_core::LightMix::default(),
         internal_light: tfs_rust_core::LightInfo::default(),
         inventory_abilities: [false; 11],
         dact_skills: [0; 7],
@@ -150,13 +150,12 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
         client_icons: 0,
         client_skills: None,
         talk_guard: Default::default(),
-        message_buffer_count: 0,
-        message_buffer_ticks: 0,
         blessings: 0,
         exact_lethal_blow: false,
         amulet_of_loss_saved: false,
         death_unjustified: Default::default(),
-        registered_creature_events: HashSet::new(),
+        registered_creature_events: Default::default(),
+        skill_rate_carry: Default::default(),
     }
 }
 

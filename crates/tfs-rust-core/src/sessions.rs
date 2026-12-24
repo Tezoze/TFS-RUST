@@ -55,4 +55,8 @@ pub struct Sessions {
     pub(crate) on_client: FxHashMap<ConnId, FxHashSet<u32>>,
     /// Reverse of [`Self::known_creatures`] — `AnnounceChangedCreature` knowers.
     pub(crate) conns_by_known_wire: FxHashMap<u32, FxHashSet<ConnId>>,
+    /// 8.60: the client's attack / follow counter, last value it sent with `0xA1` / `0xA2`.
+    /// `0xA3` echoes it, and the client clears its target only for 0 or its current counter
+    /// (`CLIENT_860_RECV.md` 0x4122d0), so a cancel never clears a newer pick.
+    pub(crate) attack_sequence: FxHashMap<ConnId, u32>,
 }

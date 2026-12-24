@@ -21,10 +21,14 @@ use crate::ids::{CreatureId, ItemId};
 use crate::inventory::InventorySlot;
 use crate::item::Item;
 use crate::item::constants::ITEM_DOCUMENT_RO;
-use crate::item::look::{classic_item_look, item_look_description, look_distance_tfs};
+use crate::item::look::{
+    LookWording, classic_item_look, item_look_description_with, look_distance_tfs,
+};
 use crate::return_value::ReturnValue;
+use crate::script_events::{creature_arg, item_arg, opt_creature_arg};
 use crate::thing::Thing;
 use crate::walk::are_in_range_1_1_0;
+use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
 const TRADE_MAX_OBJECTS: u32 = 100;
 const TRADE_DISTANCE: i32 = 2;
@@ -73,9 +77,12 @@ impl GameWorld {
             sprite_id,
             creature_id: None,
         };
-        self.player_todo_clear_with_snapback(conn_id, cid);
+        let snapback = self.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = self.enqueue_player_trade(cid, obj, partner_wire) {
+            self.snapback_on_no_way(cid, rv, snapback);
+            // `CTradeObject` catch: `SendResult`, `ToDoYield`.
             self.send_cancel_message(conn_id, rv);
+            self.creature_todo_yield(cid);
         } else {
             // `ToDoStart` with `CalculateDelay` (`cract.cc:1061-1075`).
             self.todo_start(cid);
@@ -164,12 +171,31 @@ impl GameWorld {
         let partner = self
             .creature_by_wire_id(partner_wire)
             .ok_or(ReturnValue::PlayerWithThisNameIsNotOnline)?;
+        if self.has_callback(CallbackKind::TradeRequest) {
+            self.check_start_trade(cid, partner, item_id, None)?;
+            let args = [creature_arg(cid), creature_arg(partner), item_arg(item_id)];
+            if self
+                .run_callback(CallbackKind::TradeRequest, &args)
+                .refuses()
+            {
+                return Ok(());
+            }
+            // `internal_start_trade` checks the rest again.
+            let still_tradeable = self
+                .items
+                .get(item_id)
+                .and_then(|i| self.items_db.items.get(&i.item_type))
+                .is_some_and(|it| it.moveable() && it.pickupable());
+            if !still_tradeable || !self.trade_item_accessible(cid, item_id) {
+                return Err(ReturnValue::NotPossible);
+            }
+        }
         self.internal_start_trade(cid, partner, item_id, None)
     }
 
-    /// Start or complete a counter-offer. `house_id` marks a house-transfer document.
-    pub(crate) fn internal_start_trade(
-        &mut self,
+    /// Whether [`Self::internal_start_trade`] may start.
+    fn check_start_trade(
+        &self,
         cid: CreatureId,
         partner: CreatureId,
         item_id: ItemId,
@@ -225,6 +251,18 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
         }
+        Ok(())
+    }
+
+    /// Start or complete a counter-offer. `house_id` marks a house-transfer document.
+    pub(crate) fn internal_start_trade(
+        &mut self,
+        cid: CreatureId,
+        partner: CreatureId,
+        item_id: ItemId,
+        house_id: Option<u32>,
+    ) -> Result<(), ReturnValue> {
+        self.check_start_trade(cid, partner, item_id, house_id)?;
         let name = self
             .creatures
             .get(cid)
@@ -302,7 +340,7 @@ impl GameWorld {
             .spells
             .get_rune(item.item_type.get())
             .map(|r| r.vocations.as_slice());
-        let desc = item_look_description(
+        let desc = item_look_description_with(
             item,
             it,
             it.weight,
@@ -312,8 +350,20 @@ impl GameWorld {
             rune_vocs,
             None,
             classic_item_look(&self.codec),
+            LookWording::of(&self.mechanics.profile),
         );
         let msg = format!("You see {desc}");
+        let partner = self.trades.sides.get(&cid).map(|s| s.partner);
+        let args = [
+            creature_arg(cid),
+            opt_creature_arg(partner),
+            item_arg(item_id),
+            EventArg::int(look_d),
+            EventArg::Text(msg.clone()),
+        ];
+        let Some(msg) = self.script_look_text(CallbackKind::LookInTrade, &args, msg) else {
+            return;
+        };
         self.enqueue_outgoing(
             conn_id,
             send_text_message_simple(MESSAGE_INFO_DESCR, &msg).into_bytes(),
@@ -377,7 +427,32 @@ impl GameWorld {
         let b = side.partner;
         let item_a = side.item;
         let item_b = partner_side.item;
-        if let Some(house_id) = side.house_id.or(partner_side.house_id) {
+        let house = side.house_id.or(partner_side.house_id);
+        if self.has_callback(CallbackKind::TradeAccept) {
+            let allowed = !self
+                .run_callback(CallbackKind::TradeAccept, &trade_args(a, b, item_a, item_b))
+                .refuses();
+            // The script may have ended this trade itself.
+            let same = |world: &Self, who, partner, item| {
+                world
+                    .trades
+                    .sides
+                    .get(&who)
+                    .is_some_and(|s| s.partner == partner && s.item == item && s.accepted)
+            };
+            if !same(self, a, b, item_a) || !same(self, b, a, item_b) {
+                return;
+            }
+            if !allowed {
+                self.close_trade_pair(a, b, false);
+                if house.is_some() {
+                    self.items.remove(item_a);
+                    self.items.remove(item_b);
+                }
+                return;
+            }
+        }
+        if let Some(house_id) = house {
             let buyer = if side.house_id.is_some() {
                 side.partner
             } else {
@@ -385,9 +460,10 @@ impl GameWorld {
             };
             let seller = if buyer == a { b } else { a };
             if !self.house_trade_still_allowed(house_id, seller, buyer) {
+                self.close_trade_pair(a, b, true);
+                self.script_trade_completed(a, b, item_a, item_b, false);
                 self.items.remove(item_a);
                 self.items.remove(item_b);
-                self.close_trade_pair(a, b, true);
                 return;
             }
             let buyer_guid = match self.creatures.get(buyer) {
@@ -398,19 +474,23 @@ impl GameWorld {
                 }
             };
             self.house_change_owner_by_trade(house_id, buyer_guid);
+            self.close_trade_pair(a, b, false);
+            self.script_trade_completed(a, b, item_a, item_b, true);
             self.items.remove(item_a);
             self.items.remove(item_b);
-            self.close_trade_pair(a, b, false);
             return;
         }
         // Both sides are checked and both destinations found before anything moves.
-        let dest_a = match self.check_trade_side(a, b, item_a, item_b) {
-            Ok(dest) => dest,
-            Err(fail) => return self.fail_trade_accept(a, b, fail),
-        };
-        let dest_b = match self.check_trade_side(b, a, item_b, item_a) {
-            Ok(dest) => dest,
-            Err(fail) => return self.fail_trade_accept(a, b, fail),
+        let checked = self
+            .check_trade_side(a, b, item_a, item_b)
+            .and_then(|dest_a| Ok((dest_a, self.check_trade_side(b, a, item_b, item_a)?)));
+        let (dest_a, dest_b) = match checked {
+            Ok(dests) => dests,
+            Err(fail) => {
+                self.fail_trade_accept(a, b, fail);
+                self.script_trade_completed(a, b, item_a, item_b, false);
+                return;
+            }
         };
         let trade_snapshot = crate::analytics::economy::snapshot_trade(self, a, b, item_a, item_b);
         self.trades.sides.remove(&a);
@@ -434,8 +514,10 @@ impl GameWorld {
             (0, Some(tile_b), dest_a),
             (1, Some(tile_a), dest_b),
         ];
+        let mut success = true;
         for (side, from, to) in moves {
             let Some(from) = from else {
+                success = false;
                 break;
             };
             match self.internal_move_item(
@@ -451,6 +533,7 @@ impl GameWorld {
                 Ok(moved) => cur[side] = moved,
                 Err(rv) => {
                     tracing::warn!(?rv, "trade move failed; later trade moves skipped");
+                    success = false;
                     break;
                 }
             }
@@ -458,6 +541,23 @@ impl GameWorld {
         crate::analytics::economy::record_trade(self, trade_snapshot);
         // Persistence only, no 772 counterpart: both sides in one transaction.
         self.queue_trade_pair_save(a, b);
+        self.script_trade_completed(a, b, cur[0], cur[1], success);
+    }
+
+    /// `onTradeCompleted(player, target, item, targetItem, isSuccess)`.
+    fn script_trade_completed(
+        &mut self,
+        a: CreatureId,
+        b: CreatureId,
+        item_a: ItemId,
+        item_b: ItemId,
+        success: bool,
+    ) {
+        let [player, target, item, target_item] = trade_args(a, b, item_a, item_b);
+        self.run_callback(
+            CallbackKind::TradeCompleted,
+            &[player, target, item, target_item, EventArg::Bool(success)],
+        );
     }
 
     /// One side of `TPlayer::AcceptTrade` (`crplayer.cc:868-958`): `cur` gives `obj` to `other`.
@@ -848,6 +948,16 @@ impl GameWorld {
             send_text_message_simple(MESSAGE_INFO_DESCR, text).into_bytes(),
         );
     }
+}
+
+/// `a` accepted last and gives `item_a`; `b` gives `item_b`.
+fn trade_args(a: CreatureId, b: CreatureId, item_a: ItemId, item_b: ItemId) -> [EventArg; 4] {
+    [
+        creature_arg(a),
+        creature_arg(b),
+        item_arg(item_a),
+        item_arg(item_b),
+    ]
 }
 
 #[cfg(test)]

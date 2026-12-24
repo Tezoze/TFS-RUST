@@ -4,25 +4,38 @@
 //! / `Game::checkPlayersRecord` (`globalevent.cpp`, `game.cpp`).
 //! Reload stance (a): the name map is replaced wholesale on each scripts-interface scan.
 //!
-//! Dispatched types: startup, shutdown, record.
-//! `:time` / `:interval` / `onTime` / `onThink` are **not** dispatched — daily save is engine.
+//! Kinds: startup, shutdown, record, `onThink` with `:interval(ms)` and `onTime` with
+//! `:time("HH:MM[:SS]")`. The server's own daily save is not a script.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use mlua::{Function, Table, Value};
 
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime};
 
-/// GlobalEvent kinds this phase actually fires.
+/// GlobalEvent kinds the server calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalEventKind {
     Startup,
     Shutdown,
     Record,
+    /// `onThink`, every so many milliseconds.
+    Think {
+        interval_ms: u64,
+    },
+    /// `onTime`, every day this many seconds after midnight.
+    Time {
+        second_of_day: i64,
+    },
 }
+
+const DAY_SECONDS: i64 = 24 * 60 * 60;
 
 pub struct RegisteredGlobalEvent {
     pub kind: GlobalEventKind,
+    /// `Think`: when it runs next. `Time`: the local time it was last looked at.
+    clock: Cell<Option<i64>>,
     pub callback: CallbackRef,
 }
 
@@ -41,7 +54,7 @@ impl LuaRuntime {
         for i in 1..=len {
             let table: Table = pending.get(i)?;
             let name: String = table.get("name")?;
-            match classify_global_event(&table, &name)? {
+            match classify_global_event(&table)? {
                 Classify::Dispatch(kind, field) => {
                     let func: Function = table.get(field)?;
                     let key = self.lua.create_registry_value(func)?;
@@ -49,20 +62,22 @@ impl LuaRuntime {
                         name,
                         RegisteredGlobalEvent {
                             kind,
+                            clock: Cell::new(None),
                             callback: CallbackRef::from_registry_key(key),
                         },
                     );
                 }
-                Classify::TimerUnsupported => {
+                Classify::BadTimer => {
                     tracing::warn!(
                         name = %name,
-                        "GlobalEvent :time/:interval/onTime/onThink has no dispatch site; save is engine"
+                        "GlobalEvent never runs: onThink needs :interval(milliseconds), \
+                         onTime needs :time(\"HH:MM\") or :time(\"HH:MM:SS\")"
                     );
                 }
                 Classify::Unknown => {
                     tracing::warn!(
                         name = %name,
-                        "GlobalEvent has no onStartup/onShutdown/onRecord (and is not a timer)"
+                        "GlobalEvent has no onStartup/onShutdown/onRecord/onThink/onTime"
                     );
                 }
             }
@@ -117,37 +132,140 @@ impl LuaRuntime {
         }
         Ok(())
     }
+
+    /// Whether [`Self::due_global_events`] can ever return anything.
+    pub fn has_timed_global_events(&self) -> bool {
+        self.global_events.borrow().values().any(|ev| {
+            matches!(
+                ev.kind,
+                GlobalEventKind::Think { .. } | GlobalEventKind::Time { .. }
+            )
+        })
+    }
+
+    /// The `onThink` and `onTime` events to run now, in the order of their names.
+    ///
+    /// `now_ms` only ever grows; `local_seconds` is the local wall clock (days included). An
+    /// `onTime` runs when the clock passes its time, so once even when a second is missed. When
+    /// the clock is set back (end of summer time) it does not run a second time.
+    pub fn due_global_events(&self, now_ms: u64, local_seconds: i64) -> Vec<String> {
+        let now_ms = now_ms.cast_signed();
+        let mut due: Vec<String> = self
+            .global_events
+            .borrow()
+            .iter()
+            .filter(|(_, ev)| match ev.kind {
+                GlobalEventKind::Think { interval_ms } => {
+                    let next = now_ms.saturating_add_unsigned(interval_ms);
+                    match ev.clock.get() {
+                        Some(at) if now_ms < at => false,
+                        before => {
+                            ev.clock.set(Some(next));
+                            before.is_some()
+                        }
+                    }
+                }
+                GlobalEventKind::Time { second_of_day } => {
+                    let days = |clock: i64| (clock - second_of_day).div_euclid(DAY_SECONDS);
+                    match ev.clock.get() {
+                        Some(last) if (0..DAY_SECONDS).contains(&(last - local_seconds)) => false,
+                        last => {
+                            ev.clock.set(Some(local_seconds));
+                            last.is_some_and(|last| days(last) < days(local_seconds))
+                        }
+                    }
+                }
+                _ => false,
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        due.sort_unstable();
+        due
+    }
+
+    /// Run one event [`Self::due_global_events`] named. As in TFS an `onTime` that returns
+    /// `false` does not run again; here only an explicit `false` counts.
+    pub fn fire_timed_global_event(&self, name: &str) -> Result<(), LuaError> {
+        let (function, kind) = {
+            let events = self.global_events.borrow();
+            let Some(ev) = events.get(name) else {
+                return Ok(());
+            };
+            let function: Function = self
+                .lua
+                .registry_value(ev.callback.registry_key())
+                .map_err(LuaError::Init)?;
+            (function, ev.kind)
+        };
+        let interval = match kind {
+            GlobalEventKind::Think { interval_ms } => interval_ms as f64,
+            // TFS packs the time of day into the argument (`globalevent.cpp` `configureEvent`).
+            GlobalEventKind::Time { second_of_day: s } => {
+                (((s / 3600) << 16) | ((s / 60 % 60) << 8) | (s % 60)) as f64
+            }
+            _ => return Ok(()),
+        };
+        let answer: Value = self.call_lua(&function, interval)?;
+        if matches!(kind, GlobalEventKind::Time { .. }) && answer == Value::Boolean(false) {
+            self.global_events.borrow_mut().remove(name);
+        }
+        Ok(())
+    }
 }
 
 enum Classify {
     Dispatch(GlobalEventKind, &'static str),
-    TimerUnsupported,
+    BadTimer,
     Unknown,
 }
 
-fn classify_global_event(table: &Table, _name: &str) -> Result<Classify, LuaError> {
-    let type_name: Option<String> = table.get("_type")?;
-    let time: Option<String> = table.get("_time")?;
-    let interval: Option<u32> = table.get("_interval")?;
-    let on_time: Option<Function> = table.get("onTime")?;
-    let on_think: Option<Function> = table.get("onThink")?;
-    let on_startup: Option<Function> = table.get("onStartup")?;
-    let on_shutdown: Option<Function> = table.get("onShutdown")?;
-    let on_record: Option<Function> = table.get("onRecord")?;
+/// Seconds after midnight of `HH:MM` or `HH:MM:SS`.
+fn second_of_day(text: &str) -> Option<i64> {
+    let parts: Vec<i64> = text
+        .split(':')
+        .map(|part| part.trim().parse::<u8>().ok().map(i64::from))
+        .collect::<Option<_>>()?;
+    let (hour, minute, second) = match parts[..] {
+        [hour, minute] => (hour, minute, 0),
+        [hour, minute, second] => (hour, minute, second),
+        _ => return None,
+    };
+    (hour < 24 && minute < 60 && second < 60).then_some(hour * 3600 + minute * 60 + second)
+}
 
-    if time.is_some() || interval.is_some() || on_time.is_some() || on_think.is_some() {
-        return Ok(Classify::TimerUnsupported);
+fn classify_global_event(table: &Table) -> Result<Classify, LuaError> {
+    let has = |field: &str| -> Result<bool, LuaError> {
+        Ok(matches!(table.get::<Value>(field)?, Value::Function(_)))
+    };
+    if has("onThink")? {
+        let interval: Option<u32> = table.get("_interval")?;
+        return Ok(match interval {
+            Some(ms @ 1..) => Classify::Dispatch(
+                GlobalEventKind::Think {
+                    interval_ms: ms.into(),
+                },
+                "onThink",
+            ),
+            _ => Classify::BadTimer,
+        });
     }
-
-    let lowered = type_name.as_deref().map_or_default(str::to_ascii_lowercase);
-    if lowered == "startup" || on_startup.is_some() {
-        return Ok(Classify::Dispatch(GlobalEventKind::Startup, "onStartup"));
+    if has("onTime")? {
+        let time: Option<String> = table.get("_time")?;
+        return Ok(match time.as_deref().and_then(second_of_day) {
+            Some(second_of_day) => {
+                Classify::Dispatch(GlobalEventKind::Time { second_of_day }, "onTime")
+            }
+            None => Classify::BadTimer,
+        });
     }
-    if lowered == "shutdown" || on_shutdown.is_some() {
-        return Ok(Classify::Dispatch(GlobalEventKind::Shutdown, "onShutdown"));
-    }
-    if lowered == "record" || on_record.is_some() {
-        return Ok(Classify::Dispatch(GlobalEventKind::Record, "onRecord"));
+    for (kind, field) in [
+        (GlobalEventKind::Startup, "onStartup"),
+        (GlobalEventKind::Shutdown, "onShutdown"),
+        (GlobalEventKind::Record, "onRecord"),
+    ] {
+        if has(field)? {
+            return Ok(Classify::Dispatch(kind, field));
+        }
     }
     Ok(Classify::Unknown)
 }
@@ -176,17 +294,100 @@ mod tests {
         assert!(runtime.has_global_event("PlayerRecord"));
     }
 
+    const DAY: i64 = DAY_SECONDS;
+    const AT_0430: i64 = 4 * 3600 + 30 * 60;
+
     #[test]
-    fn timer_type_is_not_registered() {
+    fn on_think_runs_every_interval_after_the_first() {
         let runtime = runtime_with(
             r#"
-            local e = GlobalEvent("ServerSave")
+            local e = GlobalEvent("Tick")
+            function e.onThink(interval) SEEN = interval end
+            e:interval(2000)
+            e:register()
+            "#,
+        );
+        assert!(runtime.has_timed_global_events());
+        let runs: Vec<u64> = (0..=7)
+            .map(|s| s * 1000)
+            .filter(|&ms| !runtime.due_global_events(ms, 0).is_empty())
+            .collect();
+        assert_eq!(runs, [2000, 4000, 6000]);
+        runtime.fire_timed_global_event("Tick").expect("fire");
+        assert_eq!(
+            runtime.lua.globals().get::<i64>("SEEN").expect("SEEN"),
+            2000
+        );
+    }
+
+    #[test]
+    fn on_time_runs_once_a_day_when_the_clock_passes_it() {
+        let runtime = runtime_with(
+            r#"
+            local e = GlobalEvent("Save")
             function e.onTime(interval) return true end
             e:time("04:30:00")
             e:register()
             "#,
         );
-        assert!(!runtime.has_global_event("ServerSave"));
+        let due = |clock: i64| !runtime.due_global_events(0, clock).is_empty();
+        assert!(
+            !due(DAY + AT_0430 - 5),
+            "the first look only sets the clock"
+        );
+        assert!(
+            due(DAY + AT_0430 + 1),
+            "a missed second does not lose the event"
+        );
+        assert!(!due(DAY + AT_0430 + 2));
+        assert!(!due(DAY + AT_0430 - 1800), "the clock was set back");
+        assert!(!due(DAY + AT_0430 + 1));
+        assert!(!due(2 * DAY + AT_0430 - 1));
+        assert!(due(2 * DAY + AT_0430));
+    }
+
+    #[test]
+    fn on_time_that_returns_false_does_not_run_again() {
+        let runtime = runtime_with(
+            r#"
+            local once = GlobalEvent("Once")
+            function once.onTime() return false end
+            once:time("10:00")
+            once:register()
+            local daily = GlobalEvent("Daily")
+            function daily.onTime() end
+            daily:time("10:00")
+            daily:register()
+            "#,
+        );
+        for name in ["Once", "Daily"] {
+            runtime.fire_timed_global_event(name).expect("fire");
+        }
+        assert!(!runtime.has_global_event("Once"));
+        assert!(runtime.has_global_event("Daily"));
+    }
+
+    #[test]
+    fn a_timer_without_a_usable_time_is_left_out() {
+        let runtime = runtime_with(
+            r#"
+            for i, time in ipairs({"24:00", "4", "", "04:61", "a:b"}) do
+                local e = GlobalEvent("Bad" .. i)
+                function e.onTime() end
+                e:time(time)
+                e:register()
+            end
+            local e = GlobalEvent("NoInterval")
+            function e.onThink() end
+            e:register()
+            local ok = GlobalEvent("Good")
+            function ok.onTime() end
+            ok:time("23:59:59")
+            ok:register()
+            "#,
+        );
+        assert_eq!(runtime.global_events.borrow().len(), 1);
+        assert!(runtime.has_global_event("Good"));
     }
 
     #[test]

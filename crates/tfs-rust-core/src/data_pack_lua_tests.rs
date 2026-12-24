@@ -118,10 +118,12 @@ fn rat_with_loot() -> MonsterType {
             immunity_physical: false,
             immunity_paralyze: false,
             immunity_outfit: false,
+            ..MonsterDefenses::default()
         },
         max_summons: 0,
         summons: Vec::new(),
         talk_texts: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -400,23 +402,18 @@ fn tile_has_corpse_type(world: &GameWorld, pos: Position, corpse_type: ItemTypeI
     })
 }
 
-fn attach_playerdeath_lua(world: &mut GameWorld) -> bool {
+/// An `onDeath` script that a player has registered.
+fn attach_death_script(world: &mut GameWorld) -> bool {
     register_lua_mutation_hooks();
-    let Some((runtime, root)) = try_lua_runtime() else {
+    let Some((runtime, _)) = try_lua_runtime() else {
         return false;
     };
-    let path = root.join("scripts/creaturescripts/playerdeath.lua");
-    let src = match std::fs::read_to_string(&path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("playerdeath.lua missing — skipping: {e}");
-            return false;
-        }
-    };
-    if let Err(e) = runtime.exec_chunk("playerdeath", &src) {
-        eprintln!("playerdeath.lua exec failed — skipping: {e}");
-        return false;
-    }
+    runtime
+        .exec_chunk(
+            "on_death",
+            "local e = CreatureEvent('PlayerDeath')\nfunction e.onDeath() end\ne:register()",
+        )
+        .expect("onDeath script");
     if let Err(e) = runtime.install_pending_creature_events() {
         eprintln!("install_pending_creature_events failed — skipping: {e}");
         return false;
@@ -510,7 +507,7 @@ fn player_death_overkill_hit_consumes_aol_and_keeps_inventory() {
 
 fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
     let mut world = loot_world(version);
-    if with_lua && !attach_playerdeath_lua(&mut world) {
+    if with_lua && !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);
@@ -544,7 +541,7 @@ fn player_death_aol(version: ProtocolVersion, with_lua: bool) {
 
 fn player_death_red_skull_lua(version: ProtocolVersion) {
     let mut world = loot_world(version);
-    if !attach_playerdeath_lua(&mut world) {
+    if !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);
@@ -574,7 +571,7 @@ fn player_death_red_skull_lua(version: ProtocolVersion) {
 
 fn player_death_some_lua(version: ProtocolVersion) {
     let mut world = loot_world(version);
-    if !attach_playerdeath_lua(&mut world) {
+    if !attach_death_script(&mut world) {
         return;
     }
     let pos = Position::new(100, 100, 7);
@@ -691,4 +688,61 @@ e:register()
         110,
         "onDeath must see the corpse and lastHitUnjustified (most damage = last hit)"
     );
+}
+
+const SWORD: ItemTypeId = ItemTypeId(3264);
+
+/// A rat whose loot is a sword (bag-bound, `crnonpl.cc:2071`) and gold.
+fn rat_with_sword() -> MonsterType {
+    let mut m = rat_with_loot();
+    m.loot.push(LootBlock {
+        id: u32::from(SWORD),
+        countmax: 1,
+        chance: MAX_LOOTCHANCE,
+        sub_type: 0,
+        action_id: 0,
+        text: String::new(),
+        child_loot: Vec::new(),
+    });
+    m
+}
+
+/// Corpse contents after a rat with a sword dies: (item types in the corpse, bag left?).
+fn sword_rat_corpse(version: ProtocolVersion) -> (Vec<ItemTypeId>, bool) {
+    let mut world = loot_world(version);
+    let mut items = (*world.items_db).clone();
+    let mut sword = pickup_item_type(SWORD);
+    sword.weapon_type = crate::inventory::WEAPON_SWORD;
+    items.items.insert(SWORD, sword);
+    world.items_db = Arc::new(items);
+    let pos = Position::new(100, 100, 7);
+    let cid = insert_rat(&mut world, pos);
+    world.roll_monster_spawn_loot(cid, &rat_with_sword().loot);
+    let inventory = monster_inventory(&world, cid);
+    let bag = inventory.bag().expect("the sword goes into the spawn bag");
+    world.drop_monster_corpse(pos, RAT_CORPSE, BloodType::Blood, &inventory);
+    let (_corpse, ids) = corpse_container_ids(&mut world, pos, RAT_CORPSE);
+    let types = ids
+        .iter()
+        .filter_map(|&id| world.items.get(id).map(|i| i.item_type))
+        .collect();
+    (types, world.items.get(bag).is_some())
+}
+
+/// 7.72: the sword stays in the spawn bag inside the corpse.
+#[test]
+fn loot_in_a_bag_v772() {
+    let (types, bag_left) = sword_rat_corpse(ProtocolVersion::V772);
+    assert!(bag_left);
+    assert!(types.contains(&BAG) && !types.contains(&SWORD), "{types:?}");
+}
+
+/// 8.6 (TibiaWiki Updates/8.6, "Loot no longer comes in bags"): the sword lies loose in the
+/// corpse and the bag is gone.
+#[test]
+fn loot_loose_in_the_corpse_v860() {
+    let (types, bag_left) = sword_rat_corpse(ProtocolVersion::V860);
+    assert!(!bag_left, "the emptied spawn bag is deleted");
+    assert!(types.contains(&SWORD) && !types.contains(&BAG), "{types:?}");
+    assert!(types.contains(&GOLD), "{types:?}");
 }

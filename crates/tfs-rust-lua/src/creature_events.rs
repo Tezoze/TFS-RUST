@@ -7,23 +7,49 @@
 use std::collections::HashMap;
 
 use mlua::{Function, Table, Value};
+use tfs_rust_common::script_event::CreatureHook;
 
 use crate::context::CreatureRef;
 use crate::runtime::{CallbackRef, LuaError, LuaRuntime};
 
-/// Event kinds this phase dispatches. Other TFS types (think, prepareDeath, …) are ignored.
+/// Event kinds the server calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreatureEventKind {
     Login,
     Logout,
     Death,
     Kill,
-    /// OTClient extended opcode (`0x32`). Pack: `onExtendedOpcode`.
-    ExtendedOpcode,
+    Hook(CreatureHook),
 }
 
+/// The function a script writes for each kind. It decides the kind; `:type("..")` is not needed.
+const KINDS: &[(CreatureEventKind, &str)] = &[
+    (CreatureEventKind::Login, "onLogin"),
+    (CreatureEventKind::Logout, "onLogout"),
+    (CreatureEventKind::Death, "onDeath"),
+    (CreatureEventKind::Kill, "onKill"),
+    (CreatureEventKind::Hook(CreatureHook::Advance), "onAdvance"),
+    (CreatureEventKind::Hook(CreatureHook::Think), "onThink"),
+    (
+        CreatureEventKind::Hook(CreatureHook::PrepareDeath),
+        "onPrepareDeath",
+    ),
+    (
+        CreatureEventKind::Hook(CreatureHook::TextEdit),
+        "onTextEdit",
+    ),
+    (
+        CreatureEventKind::Hook(CreatureHook::HealthChange),
+        "onHealthChange",
+    ),
+    (
+        CreatureEventKind::Hook(CreatureHook::ExtendedOpcode),
+        "onExtendedOpcode",
+    ),
+];
+
 /// Names that must never enter the registry (Phase 2.4).
-/// `login.lua` still calls `registerEvent("DropLoot")` — warn-and-ignore.
+/// Old scripts may call `registerEvent("DropLoot")`: warned about and ignored.
 const BLOCKED_CREATURE_EVENT_NAMES: &[&str] = &["DropLoot", "RegenerateStamina"];
 
 pub fn is_blocked_creature_event_name(name: &str) -> bool {
@@ -36,6 +62,8 @@ pub fn is_blocked_creature_event_name(name: &str) -> bool {
 pub struct DeathEventArgs {
     /// The corpse item on the death tile, when one was laid.
     pub corpse: Option<crate::context::ItemId>,
+    /// The creature that did the most damage.
+    pub most_damage_killer: Option<crate::context::CreatureId>,
     pub last_hit_unjustified: bool,
     pub most_damage_unjustified: bool,
 }
@@ -70,7 +98,7 @@ impl LuaRuntime {
             let Some(kind) = infer_creature_event_kind(&table)? else {
                 tracing::warn!(
                     name = %name,
-                    "CreatureEvent has no onLogin/onLogout/onDeath/onKill/onExtendedOpcode"
+                    "CreatureEvent has none of the functions the server calls (docs/OWN_CONTENT.md)"
                 );
                 continue;
             };
@@ -91,8 +119,53 @@ impl LuaRuntime {
             names.set(name.as_str(), true)?;
         }
         self.lua.globals().set("_creature_event_registry", names)?;
+        self.creature_hooks.set(
+            map.values()
+                .filter_map(|ev| match ev.kind {
+                    CreatureEventKind::Hook(hook) => Some(1 << hook as u8),
+                    _ => None,
+                })
+                .fold(0, |all, bit| all | bit),
+        );
         *self.creature_events.borrow_mut() = map;
         Ok(())
+    }
+
+    /// Whether any script has a `hook` event: the cheap question to ask before a call.
+    pub fn has_creature_hook(&self, hook: CreatureHook) -> bool {
+        self.creature_hooks.get() & (1 << hook as u8) != 0
+    }
+
+    /// The scripts of `hook`: those in `names`, in that order, or all in the order of names.
+    pub(crate) fn creature_hook_functions(
+        &self,
+        hook: CreatureHook,
+        names: Option<&[String]>,
+    ) -> Result<Vec<Function>, LuaError> {
+        if !self.has_creature_hook(hook) {
+            return Ok(Vec::new());
+        }
+        let events = self.creature_events.borrow();
+        let kind = CreatureEventKind::Hook(hook);
+        let mut found: Vec<(&String, &RegisteredCreatureEvent)> = match names {
+            Some(names) => names
+                .iter()
+                .filter_map(|n| events.get_key_value(n))
+                .collect(),
+            None => events.iter().collect(),
+        };
+        found.retain(|(_, ev)| ev.kind == kind);
+        if names.is_none() {
+            found.sort_unstable_by_key(|(name, _)| *name);
+        }
+        found
+            .into_iter()
+            .map(|(_, ev)| {
+                self.lua
+                    .registry_value(ev.callback.registry_key())
+                    .map_err(LuaError::Init)
+            })
+            .collect()
     }
 
     /// Every registered event of `kind` — TFS `CreatureEvents::playerLogin` / `playerLogout`
@@ -149,28 +222,16 @@ impl LuaRuntime {
         other: Option<crate::context::CreatureId>,
         death: Option<DeathEventArgs>,
     ) -> Result<bool, LuaError> {
-        let map = self.creature_events.borrow();
-        let Some(ev) = map.get(name) else {
-            return Ok(true);
+        // The borrow ends before the call: a script may ask for a reload.
+        let function: Function = {
+            let map = self.creature_events.borrow();
+            let Some(ev) = map.get(name).filter(|ev| ev.kind == kind) else {
+                return Ok(true);
+            };
+            self.lua
+                .registry_value(ev.callback.registry_key())
+                .map_err(LuaError::Init)?
         };
-        if ev.kind != kind {
-            return Ok(true);
-        }
-        self.call_creature_event_callback(&ev.callback, kind, creature, other, death)
-    }
-
-    fn call_creature_event_callback(
-        &self,
-        callback: &CallbackRef,
-        kind: CreatureEventKind,
-        creature: crate::context::CreatureId,
-        other: Option<crate::context::CreatureId>,
-        death: Option<DeathEventArgs>,
-    ) -> Result<bool, LuaError> {
-        let function: Function = self
-            .lua
-            .registry_value(callback.registry_key())
-            .map_err(LuaError::Init)?;
         let actor = self
             .lua
             .create_userdata(CreatureRef(creature))
@@ -207,22 +268,28 @@ impl LuaRuntime {
                         .map_err(LuaError::Init)?,
                     None => Value::Nil,
                 };
+                let most_damage_killer = match death.most_damage_killer {
+                    Some(id) => Value::UserData(
+                        self.lua
+                            .create_userdata(CreatureRef(id))
+                            .map_err(LuaError::Init)?,
+                    ),
+                    None => Value::Nil,
+                };
                 self.call_lua(
                     &function,
                     (
                         actor,
                         corpse,
                         killer,
-                        Value::Nil,
+                        most_damage_killer,
                         death.last_hit_unjustified,
                         death.most_damage_unjustified,
                     ),
                 )?
             }
-            CreatureEventKind::ExtendedOpcode => {
-                // Wired at packet time later; install-time only needs a valid arm.
-                self.call_lua(&function, (actor, 0u8, ""))?
-            }
+            // `call_creature_hook` runs these.
+            CreatureEventKind::Hook(_) => return Ok(true),
         };
         Ok(lua_truthy(value))
     }
@@ -235,26 +302,12 @@ fn lua_truthy(value: Value) -> bool {
 }
 
 fn infer_creature_event_kind(table: &Table) -> Result<Option<CreatureEventKind>, LuaError> {
-    if has_function(table, "onLogin")? {
-        return Ok(Some(CreatureEventKind::Login));
+    for (kind, field) in KINDS {
+        if has_function(table, field)? {
+            return Ok(Some(*kind));
+        }
     }
-    if has_function(table, "onLogout")? {
-        return Ok(Some(CreatureEventKind::Logout));
-    }
-    if has_function(table, "onDeath")? {
-        return Ok(Some(CreatureEventKind::Death));
-    }
-    if has_function(table, "onKill")? {
-        return Ok(Some(CreatureEventKind::Kill));
-    }
-    if has_function(table, "onExtendedOpcode")? {
-        return Ok(Some(CreatureEventKind::ExtendedOpcode));
-    }
-    let type_name: Option<String> = match table.get::<Value>("_type")? {
-        Value::String(s) => Some(s.to_str()?.to_owned()),
-        _ => None,
-    };
-    Ok(type_name.as_deref().and_then(kind_from_type_name))
+    Ok(None)
 }
 
 fn has_function(table: &Table, key: &str) -> Result<bool, LuaError> {
@@ -264,26 +317,12 @@ fn has_function(table: &Table, key: &str) -> Result<bool, LuaError> {
     }
 }
 
-fn kind_from_type_name(name: &str) -> Option<CreatureEventKind> {
-    match name.to_ascii_lowercase().as_str() {
-        "login" => Some(CreatureEventKind::Login),
-        "logout" => Some(CreatureEventKind::Logout),
-        "death" => Some(CreatureEventKind::Death),
-        "kill" => Some(CreatureEventKind::Kill),
-        "extendedopcode" => Some(CreatureEventKind::ExtendedOpcode),
-        _ => None,
-    }
-}
-
 impl CreatureEventKind {
     fn lua_field(self) -> &'static str {
-        match self {
-            Self::Login => "onLogin",
-            Self::Logout => "onLogout",
-            Self::Death => "onDeath",
-            Self::Kill => "onKill",
-            Self::ExtendedOpcode => "onExtendedOpcode",
-        }
+        KINDS
+            .iter()
+            .find(|(kind, _)| *kind == self)
+            .map_or("", |(_, field)| field)
     }
 }
 
@@ -471,6 +510,7 @@ mod tests {
                 &["PlayerDeath".into()],
                 Some(DeathEventArgs {
                     corpse: Some(9),
+                    most_damage_killer: None,
                     last_hit_unjustified: true,
                     most_damage_unjustified: false,
                 }),

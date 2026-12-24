@@ -1,0 +1,21 @@
+# Coin change at the banker (7.72 catalog gen-bank, kept on 8.60 after the bank-800 lines;
+# "Bank Account" rev 211905): "change gold", 2, yes turns 200 gold coins into 2 platinum.
+name sim_860_bank_coin_change
+version 860
+seed 11
+beats 400
+arena 5
+player p1 0 0
+vocation p1 knight
+level p1 20
+equip p1 bag 2854
+equip p1 left 3031 250
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay change gold
+at 200 p1 npcsay 2
+at 300 p1 npcsay yes
+expect 100..199 p1 hears from:n1 How many platinum coins do you want to get?
+expect 200..299 p1 hears from:n1 So I should change 200 of your gold coins to 2 platinum coins for you?
+expect 399 p1 carries 3031 = 50
+expect 399 p1 carries 3035 = 2

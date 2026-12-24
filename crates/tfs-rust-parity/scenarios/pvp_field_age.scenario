@@ -1,0 +1,30 @@
+# The caster counts only while the field is under 5 seconds old (moveuse.c DAMAGE): p2
+# steps onto a young fire field and is hit for half, p3 onto an old one and is hit in full.
+name pvp_field_age
+seed 317
+beats 700
+arena 7
+player p1 0 0
+vocation p1 sorcerer
+level p1 50
+skill p1 magic 40
+mana p1 900 900
+hp p1 2000 2000
+equip p1 right 3188 1
+equip p1 left 3188 1
+player p2 3 0
+vocation p2 knight
+level p2 50
+hp p2 2000 2000
+player p3 -3 0
+vocation p3 knight
+level p3 50
+hp p3 2000 2000
+at 3 p1 tactics 1 0 0
+at 10 p1 usewith 3188 right 102 2 0
+at 60 p1 usewith 3188 left 102 -2 0
+at 70 p2 go w
+at 85 p2 go w
+at 200 p3 go e
+at 215 p3 go e
+wire

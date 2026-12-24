@@ -362,7 +362,18 @@ impl GameWorld {
             Some(CreatureKind::Player(p)) => (p.level, p.vocation_id),
             _ => return false,
         };
-        if it.min_req_level > 0 && (level as u32) < it.min_req_level {
+        // From 8.0 a weapon or ammunition below its level is still used, weaker
+        // (`weapon_under_level_percent`, applied to its attack value).
+        let wielded_under_level = self.mechanics.profile.weapon_under_level_percent > 0
+            && matches!(
+                crate::player::combat::values::classify_weapon(it.weapon_type, it.ammo_type),
+                Some(
+                    crate::player::combat::values::HandWeapon::Close
+                        | crate::player::combat::values::HandWeapon::Missile
+                        | crate::player::combat::values::HandWeapon::Throw
+                )
+            );
+        if it.min_req_level > 0 && (level as u32) < it.min_req_level && !wielded_under_level {
             return false;
         }
         if !it.voc_equip_names.is_empty() {

@@ -1,0 +1,12 @@
+# 7.72 side of the 7.9 quest log (TibiaWiki `Updates/7.9` rev 257208): 7.72 has no quest
+# log, so starting the example quest (storage 1001) tells the player nothing
+# (npc/host.rs `questlog_toast` is gated `< 790`). The 8.0 server does tell (next file).
+name sim_772_quests_questlog_update
+version 772
+seed 1
+beats 6
+arena 3
+player p1 0 0
+at 2 world lua Player($p1):setStorageValue(1001, 1)
+expect 2 p1 storage 1001 = 1
+expect 2..4 p1 not hears questlog

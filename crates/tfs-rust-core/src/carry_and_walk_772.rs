@@ -26,6 +26,7 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
 use crate::thing::Thing;
+use crate::todo_engine::Snapback;
 use std::time::Instant;
 use tfs_rust_common::Position;
 
@@ -115,8 +116,26 @@ impl GameWorld {
         Ok(())
     }
 
+    /// `ToDoGo` found no path: `ToDoClear(); SendSnapback(); throw NOWAY;` (`cract.c`
+    /// `ToDoGo`), whether or not a step was pending. `earlier` is the snapback of a clear
+    /// that the original does not do before `ToDoGo`: both make one.
+    pub(crate) fn snapback_on_no_way(
+        &mut self,
+        cid: CreatureId,
+        rv: ReturnValue,
+        earlier: Snapback,
+    ) {
+        if rv != ReturnValue::ThereIsNoWay {
+            return;
+        }
+        self.creature_todo_clear(cid);
+        if earlier == Snapback::NotSent {
+            self.send_snapback_772(cid);
+        }
+    }
+
     /// `SendSnapback` (0xB5 with the player's facing).
-    fn send_snapback_772(&mut self, cid: CreatureId) {
+    pub(crate) fn send_snapback_772(&mut self, cid: CreatureId) {
         let Some(conn) = self.conn_for_creature(cid) else {
             return;
         };

@@ -16,13 +16,6 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 
-fn field_combat_params() -> CombatParams {
-    CombatParams {
-        skip_pvp_half: true,
-        ..CombatParams::default()
-    }
-}
-
 impl GameWorld {
     /// TFS `MoveEvent::AddItemField` — apply a newly placed magic field to every creature
     /// already on the tile (`movement.cpp:672-680`).
@@ -42,13 +35,58 @@ impl GameWorld {
         {
             return;
         }
-        let targets: Vec<CreatureId> = self
-            .map
-            .get_tile(pos)
-            .map_or_default(|t| t.body().creatures().to_vec());
+        let Some((under, targets, above)) = self.map.get_tile(pos).map(|t| {
+            let body = t.body();
+            (
+                usize::from(body.ground.is_some()) + body.top_items().len(),
+                body.creatures().to_vec(),
+                body.down_items()
+                    .iter()
+                    .filter(|&&i| i != field_item_id)
+                    .count(),
+            )
+        }) else {
+            return;
+        };
+        // `CollisionEvent(Obj, Con)` meets every object of the square in its order: a harmless
+        // field puffs on each that it does not hurt.
+        let puffs = self.field_is_harmless(server_id);
+        if puffs {
+            self.puff_on(pos, under);
+        }
         for cid in targets {
             self.apply_magic_field_to_creature(cid, server_id.get(), Some(field_item_id));
         }
+        if puffs {
+            self.puff_on(pos, above);
+        }
+    }
+
+    fn puff_on(&mut self, pos: Position, times: usize) {
+        for _ in 0..times {
+            self.broadcast_magic_effect(pos, 3); // CONST_ME_POFF
+        }
+    }
+
+    /// A field a peaceful creature laid on a non-PvP world: `Collision, IsType (Obj1,2131) ->
+    /// Effect(Obj2,3)` after the rule that hurts wild monsters (`moveuse.dat`). Marked
+    /// `field.skippeaceful` in the item data.
+    fn field_is_harmless(&self, field: ItemTypeId) -> bool {
+        self.items_db
+            .items
+            .get(&field)
+            .and_then(|t| t.xml_attributes.get("field.skippeaceful"))
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    }
+
+    /// An object that lands on a square with harmless fields: each puffs.
+    pub(crate) fn harmless_fields_puff_at(&mut self, pos: Position, arrived: ItemId) {
+        let fields = self
+            .tile_move_event_items(pos)
+            .into_iter()
+            .filter(|t| t.item_id != arrived && self.field_is_harmless(t.item_type))
+            .count();
+        self.puff_on(pos, fields);
     }
 
     /// Apply every magic field on `pos` to `cid` — TFS `StepInField` after a walk lands.
@@ -83,10 +121,7 @@ impl GameWorld {
     fn field_owner_attacker(&self, field_item_id: Option<ItemId>) -> Option<CreatureId> {
         let iid = field_item_id?;
         let item = self.items.get(iid)?;
-        let owner_wire = item.attributes.as_ref()?.get_owner();
-        if owner_wire == 0 {
-            return None;
-        }
+        let owner = self.field_owner(iid)?;
         let total_s = self
             .items_db
             .items
@@ -102,7 +137,15 @@ impl GameWorld {
         if total_s - cur_s >= 5 {
             return None;
         }
-        self.creature_by_wire_id(owner_wire)
+        Some(owner)
+    }
+
+    /// Who laid the field, while still in the game, however old the field is.
+    pub(crate) fn field_owner(&self, field: ItemId) -> Option<CreatureId> {
+        let owner_wire = self.items.get(field)?.attributes.as_ref()?.get_owner();
+        (owner_wire != 0)
+            .then(|| self.creature_by_wire_id(owner_wire))
+            .flatten()
     }
 
     /// TFS `MagicField::onStepInField` — `combat.cpp:1443`.
@@ -121,13 +164,10 @@ impl GameWorld {
         // Meaning-harmless Trap Damage: `!IsPeaceful` else Effect poff (`moveuse.dat`;
         // `crmain.cc:900`, `crnonpl.cc:2295`). `field.skippeaceful` — not hardcoded IDs.
         // Check before race immunity so players/NPCs/summons get poff, not a silent skip.
-        let skip_peaceful = self
-            .items_db
-            .items
-            .get(&ItemTypeId(field_server_id))
-            .and_then(|t| t.xml_attributes.get("field.skippeaceful"))
-            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-        if skip_peaceful && self.creature_is_peaceful(target) {
+        // A field of a player who may not harm `target` puffs the same way.
+        if self.field_is_harmless(ItemTypeId(field_server_id)) && self.creature_is_peaceful(target)
+            || self.field_blocked_by_protection_level(target, field_item_id)
+        {
             if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
                 self.broadcast_magic_effect(pos, 3); // CONST_ME_POFF
             }
@@ -141,11 +181,7 @@ impl GameWorld {
             .get(target)
             .is_some_and(|k| k.base().is_dead || matches!(k, CreatureKind::Npc(_)));
         if inert {
-            if field_kind == FieldDamageType::Poison
-                && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
-            {
-                self.broadcast_magic_effect(pos, 9);
-            }
+            self.show_field_animation(target, field_kind);
             return;
         }
         let attrs = self
@@ -163,13 +199,14 @@ impl GameWorld {
             // `Damage` returns 0 silently (`crmain.cc:582-613`), the poison rings
             // `Effect(Obj2,9)` still show, and the instant hit shows EFFECT_BLOCK_HIT
             // (`crmain.cc:616-621`).
-            if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
-                if field_kind == FieldDamageType::Poison {
-                    self.broadcast_magic_effect(pos, 9);
-                } else if init_damage > 0 {
-                    self.broadcast_magic_effect(pos, 4); // EFFECT_BLOCK_HIT
-                }
+            if field_kind != FieldDamageType::Poison
+                && init_damage > 0
+                && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
+            {
+                self.broadcast_magic_effect(pos, 4); // EFFECT_BLOCK_HIT
             }
+            // After the spark: the client draws the later effect below the earlier one.
+            self.show_field_animation(target, field_kind);
             return;
         }
         let cycles = attrs
@@ -214,6 +251,11 @@ impl GameWorld {
                 (CombatType::PoisonPeriodic, rank.max(1))
             }
         };
+        let params = CombatParams {
+            origin: crate::combat::HitOrigin::Condition,
+            full_player_damage: self.mechanics.profile.fields_hit_players_in_full,
+            ..Default::default()
+        };
         let attacker = self.field_owner_attacker(field_item_id);
         let _ = self.combat_execute_with_stimulus(
             attacker,
@@ -222,7 +264,7 @@ impl GameWorld {
                 primary: (periodic, -strength),
                 secondary: (CombatType::Undefined, 0),
             },
-            &field_combat_params(),
+            &params,
         );
 
         // `moveuse.dat` "Trap Damage" collisions run the periodic `Damage` first
@@ -233,18 +275,37 @@ impl GameWorld {
         }
         // Poison fields 2121/2127/2134: `Damage(Obj1,Obj2,32,100), Effect(Obj2,9)`
         // (`moveuse.dat` "Trap Damage"): the green rings follow the poison pool.
-        if field_kind == FieldDamageType::Poison
-            && let Some(pos) = self.creatures.get(target).map(|c| c.base().position)
-        {
-            self.broadcast_magic_effect(pos, 9);
+        if field_kind == FieldDamageType::Poison {
+            self.show_field_animation(target, field_kind);
         }
+        let health = |world: &Self| world.creatures.get(target).map(|k| k.base().health);
+        let before = health(self);
         if init_damage > 0 {
             let attacker = self.field_owner_attacker(field_item_id);
             let damage = CombatDamage {
                 primary: (instant_combat, -(init_damage)),
                 secondary: (CombatType::Undefined, 0),
             };
-            self.combat_execute_with_stimulus(attacker, target, &damage, &field_combat_params());
+            self.combat_execute_with_stimulus(attacker, target, &damage, &params);
+        }
+        // A hit that takes health shows the animation itself (`crmain.cc:744-754`).
+        if field_kind != FieldDamageType::Poison && health(self) == before {
+            self.show_field_animation(target, field_kind);
+        }
+    }
+
+    /// The field's animation on `target`. Poison fields show it at every step
+    /// (`Effect(Obj2,9)`), fire and energy fields only up to 7.5
+    /// (`MechanicsProfile::fields_always_animate`).
+    fn show_field_animation(&mut self, target: CreatureId, kind: FieldDamageType) {
+        let effect = match kind {
+            FieldDamageType::Poison => 9,
+            _ if !self.mechanics.profile.fields_always_animate => return,
+            FieldDamageType::Fire => 16,
+            FieldDamageType::Energy => 12,
+        };
+        if let Some(pos) = self.creatures.get(target).map(|c| c.base().position) {
+            self.broadcast_magic_effect(pos, effect);
         }
     }
 
@@ -325,6 +386,7 @@ impl GameWorld {
 mod tests {
     use super::*;
 
+    use crate::creature::Monster;
     use crate::cylinder::CylinderFlags;
     use crate::game_world::GameWorld;
     use crate::item::Item;
@@ -382,14 +444,34 @@ mod tests {
         world.creatures.get(cid).unwrap().base().health
     }
 
-    /// Field init + burning ticks skip PvP `(d+1)/2` even when the field owner is a player.
-    #[test]
-    fn fire_field_pvp_init_not_halved() {
+    /// Damage a player takes from another player's field: `(first hit, first tick)`.
+    /// `age_s` is how long ago the field was cast.
+    fn pvp_field_damage(kind: &str, init: &str, cycles: &str, age_s: u32) -> (i32, i32) {
+        pvp_field_damage_in(kind, init, cycles, age_s, false).0
+    }
+
+    /// The same with the 7.4 rule on or off, and whether the caster got the credit for the tick.
+    fn pvp_field_damage_in(
+        kind: &str,
+        init: &str,
+        cycles: &str,
+        age_s: u32,
+        in_full: bool,
+    ) -> ((i32, i32), bool) {
         use crate::item::attributes::ItemAttributes;
         use crate::login_out::creature_wire_id;
 
+        const FIELD: ItemTypeId = ItemTypeId(1487);
         let mut world = beat_driven_test_world();
-        register_fire_field(&mut world, ItemTypeId(1487), "20", "70", None);
+        world.mechanics.profile.fields_hit_players_in_full = in_full;
+        register_fire_field(&mut world, FIELD, init, cycles, None);
+        let mut db = (*world.items_db).clone();
+        let it = db.items.get_mut(&FIELD).expect("field type");
+        it.xml_attributes.insert("field".into(), kind.into());
+        // The item below is outside the decay table, so `CronInfo` answers 0 and the
+        // field's age is its whole duration.
+        it.decay_time = age_s;
+        world.items_db = Arc::new(db);
 
         let vpos = Position::new(100, 100, 7);
         let apos = Position::new(101, 100, 7);
@@ -402,7 +484,7 @@ mod tests {
         victim_p.base.max_health = 500;
         let victim = insert_player(&mut world, victim_p);
 
-        let mut item = Item::new_single(1487);
+        let mut item = Item::new_single(FIELD);
         if let Some(kind) = world.creatures.get(attacker) {
             item.attributes
                 .get_or_insert_with(|| Box::new(ItemAttributes::new()))
@@ -410,14 +492,197 @@ mod tests {
         }
         let iid = world.items.insert(item);
 
-        let hp_before = hp(&world, victim);
-        world.apply_magic_field_to_creature(victim, 1487, Some(iid));
-        let hp_after = hp(&world, victim);
+        world.apply_magic_field_to_creature(victim, FIELD.get(), Some(iid));
+        let after_hit = hp(&world, victim);
+        let tick = (0..20)
+            .find_map(|_| {
+                world.process_skills();
+                let lost = after_hit - hp(&world, victim);
+                (lost > 0).then_some(lost)
+            })
+            .expect("the field's condition must tick");
+        let credited = world.creatures.get(victim).unwrap().base().last_hit_by == Some(attacker);
+        ((500 - after_hit, tick), credited)
+    }
+
+    /// A field under 5 seconds old acts for its caster (`moveuse.cc:1118-1123`), so between
+    /// players the instant hit and the ticks are halved, rounded up (`crmain.cc:497-501`,
+    /// `crskill.cc:1031,1064,1090`). Checked against the original 7.72 binary.
+    #[test]
+    fn fresh_field_damage_is_halved_between_players() {
+        assert_eq!(pvp_field_damage("fire", "20", "70", 4), (10, 5));
+        assert_eq!(pvp_field_damage("energy", "30", "25", 4), (15, 13));
+    }
+
+    /// From 5 seconds on the field has no attacker: full damage.
+    #[test]
+    fn old_field_damage_is_full_between_players() {
+        assert_eq!(pvp_field_damage("fire", "20", "70", 5), (20, 10));
+        assert_eq!(pvp_field_damage("energy", "30", "25", 5), (30, 25));
+    }
+
+    /// Poison has no instant hit; its ticks are halved the same way.
+    #[test]
+    fn poison_field_ticks_are_halved_between_players_only_while_fresh() {
+        let (hit, full) = pvp_field_damage("poison", "0", "100", 5);
+        assert_eq!(hit, 0);
+        assert!(full > 1, "the pool of 100 must tick for more than 1");
         assert_eq!(
-            hp_before - hp_after,
-            20,
-            "772 field initdamage 20 must not PvP-half between players"
+            pvp_field_damage("poison", "0", "100", 4),
+            (0, (full + 1) / 2)
         );
+    }
+
+    /// 7.4: a fresh field hurts players in full, and so do its ticks. The caster still counts
+    /// as the attacker.
+    #[test]
+    fn a_7_4_field_hits_players_in_full_and_credits_the_caster() {
+        for (kind, init, cycles) in [
+            ("fire", "20", "70"),
+            ("energy", "30", "25"),
+            ("poison", "0", "100"),
+        ] {
+            let old = pvp_field_damage(kind, init, cycles, 5);
+            assert_eq!(
+                pvp_field_damage_in(kind, init, cycles, 4, true),
+                (old, true),
+                "{kind}"
+            );
+        }
+    }
+
+    /// 7.4: only fields hurt in full. A burn from a player that is no field, as from the soulfire
+    /// rune, stays halved, even when it replaces the burn of a field.
+    #[test]
+    fn a_7_4_burn_without_a_field_stays_halved() {
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.fields_hit_players_in_full = true;
+        let vpos = Position::new(100, 100, 7);
+        let apos = Position::new(101, 100, 7);
+        ensure_walkable_tile(&mut world.map, vpos, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, apos, TEST_SYNTHETIC_GROUND_WP);
+        let attacker = insert_player(&mut world, test_player("Caster", apos));
+        let mut victim_p = test_player("Victim", vpos);
+        victim_p.base.health = 500;
+        victim_p.base.max_health = 500;
+        let victim = insert_player(&mut world, victim_p);
+        for full_player_damage in [true, false] {
+            world.combat_execute_with_stimulus(
+                Some(attacker),
+                victim,
+                &CombatDamage {
+                    primary: (CombatType::FirePeriodic, -70),
+                    secondary: (CombatType::Undefined, 0),
+                },
+                &CombatParams {
+                    full_player_damage,
+                    ..Default::default()
+                },
+            );
+        }
+        for _ in 0..9 {
+            world.process_skills();
+        }
+        assert_eq!(hp(&world, victim), 495);
+    }
+
+    /// The effects a watching player sees when `victim` steps on a field of `kind`.
+    fn step_effects(rule: bool, kind: &str, prepare: impl Fn(&mut Monster)) -> Vec<u8> {
+        const FIELD: ItemTypeId = ItemTypeId(1487);
+        let mut world = beat_driven_test_world();
+        world.mechanics.profile.fields_always_animate = rule;
+        register_fire_field(&mut world, FIELD, "20", "70", None);
+        let mut db = (*world.items_db).clone();
+        let it = db.items.get_mut(&FIELD).expect("field type");
+        it.xml_attributes.insert("field".into(), kind.into());
+        if kind == "poison" {
+            it.xml_attributes
+                .insert("field.initdamage".into(), "0".into());
+        }
+        world.items_db = Arc::new(db);
+
+        let pos = Position::new(100, 100, 7);
+        let watcher_pos = Position::new(102, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, TEST_SYNTHETIC_GROUND_WP);
+        ensure_walkable_tile(&mut world.map, watcher_pos, TEST_SYNTHETIC_GROUND_WP);
+        let monster = insert_monster(&mut world, "Rat", pos, 200);
+        prepare(world.creatures.monster_mut(monster).unwrap());
+        world.map.register_creature_at(pos, monster);
+        let conn = tfs_rust_common::ConnId(1);
+        let watcher = test_player("Watcher", watcher_pos);
+        crate::test_support::insert_spectator_player(&mut world, conn, watcher);
+        world.sessions.outgoing.clear();
+
+        world.apply_magic_field_to_creature(monster, FIELD.get(), None);
+        world.sessions.outgoing[&conn]
+            .iter()
+            .filter(|p| p.len() == 7 && p[0] == 0x83)
+            .map(|p| p[6])
+            .collect()
+    }
+
+    /// kay: up to 7.5 fire and energy fields show their animation "on step, regardless of damage";
+    /// the spark of an immune monster stays (docs/740.md).
+    #[test]
+    fn a_7_4_field_animates_under_an_immune_monster() {
+        let immune = |m: &mut Monster| {
+            m.immunity_fire = true;
+            m.immunity_energy = true;
+            m.immunity_poison = true;
+        };
+        assert_eq!(step_effects(true, "fire", immune), [4, 16]);
+        assert_eq!(step_effects(true, "energy", immune), [4, 12]);
+        assert_eq!(step_effects(false, "fire", immune), [4]);
+        assert_eq!(step_effects(false, "energy", immune), [4]);
+        for rule in [true, false] {
+            assert_eq!(step_effects(rule, "poison", immune), [9]);
+        }
+    }
+
+    /// A mana shield takes the damage and shows its own effect; the animation comes with it.
+    #[test]
+    fn a_7_4_field_animates_under_a_mana_shield() {
+        use crate::condition::{ActiveCondition, ConditionData};
+
+        const FIELD: ItemTypeId = ItemTypeId(1487);
+        for (rule, animations) in [(true, 1), (false, 0)] {
+            let mut world = beat_driven_test_world();
+            world.mechanics.profile.fields_always_animate = rule;
+            register_fire_field(&mut world, FIELD, "20", "70", None);
+            let mut hero = test_player("Hero", Position::new(100, 100, 7));
+            hero.mana = 100;
+            hero.max_mana = 100;
+            hero.base.active_conditions.push(
+                ActiveCondition::new(
+                    0,
+                    0,
+                    ConditionType::ManaShield,
+                    ConditionData::Generic { ticks: 0 },
+                    Some(1),
+                )
+                .with_skill_timer(200, 200),
+            );
+            let conn = tfs_rust_common::ConnId(1);
+            let hero = crate::test_support::insert_spectator_player(&mut world, conn, hero);
+            let before = hp(&world, hero);
+            world.sessions.outgoing.clear();
+            world.apply_magic_field_to_creature(hero, FIELD.get(), None);
+            assert_eq!(hp(&world, hero), before, "the shield takes it");
+            let shown = world.sessions.outgoing[&conn]
+                .iter()
+                .filter(|p| p.len() == 7 && p[0] == 0x83 && p[6] == 16)
+                .count();
+            assert_eq!(shown, animations);
+        }
+    }
+
+    /// A hit that takes health already shows the animation: it is not shown twice.
+    #[test]
+    fn a_7_4_field_that_hurts_animates_once() {
+        for rule in [true, false] {
+            assert_eq!(step_effects(rule, "fire", |_| {}), [16]);
+            assert_eq!(step_effects(rule, "energy", |_| {}), [12]);
+        }
     }
 
     /// Opt-in skip: a 1487-style field without skippeaceful still hits a player.

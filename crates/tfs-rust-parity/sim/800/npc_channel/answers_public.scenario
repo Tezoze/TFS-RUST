@@ -1,0 +1,14 @@
+# 8.0 has no NPC channel (8.2): NPC answers are spoken in the open (7.72 TALK_SAY), so a
+# player standing next to the conversation hears the NPC greet p1. Negative case of
+# sim/860/npc_channel/answers_private.
+name sim_800_npc_answers_public
+version 800
+seed 5
+beats 200
+arena 5
+player p1 0 0
+player p2 0 1
+npc n1 rachel 1 0
+at 2 p1 say hi
+expect 2..99 p1 hears from:n1 Welcome Parity p1!
+expect 2..99 p2 hears from:n1 Welcome Parity p1!

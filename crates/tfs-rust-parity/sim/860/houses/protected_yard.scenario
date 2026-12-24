@@ -1,0 +1,20 @@
+# 8.5 protected house yards (TibiaWiki "Updates/8.50" rev 320162; house_items_need_invite
+# from 850): only a player invited to the house may put items on its squares. p2, not
+# invited, cannot throw a sword onto the house square next to him ("You are not
+# invited."); the owner p1 can. See sim/800/houses/open_yard for 8.0.
+name sim_860_house_protected_yard
+version 860
+seed 19
+beats 60
+arena 5
+house 2 -2 4 2 p1
+player p1 3 -1
+player p2 1 1
+item 3264 1 0
+item 3264 3 0
+at 2 p2 move 3264 1 0 2 0
+at 20 p1 move 3264 3 0 2 -1
+expect 2..19 p2 hears You are not invited.
+expect 19 tile 1 0 has 3264
+expect 19 tile 2 0 has 3264 0
+expect 40 tile 2 -1 has 3264

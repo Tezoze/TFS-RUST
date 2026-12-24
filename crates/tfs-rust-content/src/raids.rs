@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use roxmltree::Document;
-use tfs_rust_common::Position;
 use tfs_rust_common::error::{Result, TfsRustError};
+use tfs_rust_common::{DataPaths, Position};
 use tracing::info;
 
 /// One `<monster>` under `<areaspawn>`.
@@ -116,9 +116,33 @@ pub fn load_raids(data_dir: &Path) -> Result<RaidCatalog> {
     load_raids_xml(&xml, data_dir, &catalog_path)
 }
 
+/// The raids of a version. An overlay's `raids/raids.xml` replaces the list of the base, and
+/// its `removed.txt` takes away the whole list (`raids/raids.xml`) or one raid (its file).
+pub fn load_raids_in(paths: &DataPaths) -> Result<RaidCatalog> {
+    let Some(list) = paths.optional_file("raids/raids.xml") else {
+        return Ok(RaidCatalog::default());
+    };
+    let xml = std::fs::read_to_string(&list).map_err(|e| content_err(&list, e.to_string()))?;
+    load_raids_with(&xml, &list, |file| {
+        let file = Path::new("raids").join(file);
+        // A name with a typo comes back as a path, for the warning.
+        let typo = || Some(paths.root().join(&file)).filter(|p| !p.is_file());
+        paths.optional_file(&file).or_else(typo)
+    })
+}
+
 /// Parse catalog XML; `file=` paths are relative to `data/raids/`.
 pub fn load_raids_xml(xml: &str, data_dir: &Path, catalog_path: &Path) -> Result<RaidCatalog> {
-    let raids_dir = data_dir.join("raids");
+    load_raids_with(xml, catalog_path, |file| {
+        Some(data_dir.join("raids").join(file))
+    })
+}
+
+fn load_raids_with(
+    xml: &str,
+    catalog_path: &Path,
+    find: impl Fn(&str) -> Option<std::path::PathBuf>,
+) -> Result<RaidCatalog> {
     let doc = Document::parse(xml).map_err(|e| content_err(catalog_path, e.to_string()))?;
     let root = doc.root_element();
     let raids_el = if root.has_tag_name("raids") {
@@ -149,7 +173,10 @@ pub fn load_raids_xml(xml: &str, data_dir: &Path, catalog_path: &Path) -> Result
             tracing::warn!(name, "raid catalog entry missing file — skipped");
             continue;
         }
-        let raid_path = raids_dir.join(&filename);
+        let Some(raid_path) = find(&filename) else {
+            info!(name, file = %filename, "raid left out: removed.txt takes its file away");
+            continue;
+        };
         let waves = if raid_path.is_file() {
             match std::fs::read_to_string(&raid_path) {
                 Ok(body) => match parse_raid_file_xml(&body, &raid_path) {
@@ -400,5 +427,43 @@ mod tests {
             ]
         );
         assert!(catalog.get("rookgaardrats").is_some_and(|d| !d.big));
+    }
+
+    /// An overlay can take one raid away, bring a list of its own, or drop the whole list.
+    #[test]
+    fn an_overlay_changes_the_raids() {
+        let data = std::env::temp_dir().join(format!("tfs-raids-{}", std::process::id()));
+        let write = |rel: &str, text: &str| {
+            let p = data.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let raid = r#"<raid><singlespawn delay="0" name="Rat" x="1" y="2" z="7" /></raid>"#;
+        write(
+            "raids/raids.xml",
+            r#"<raids><raid name="rats" file="rats.xml" /><raid name="orcs" file="orcs.xml" /><raid name="typo" file="typo.xml" /></raids>"#,
+        );
+        write("raids/rats.xml", raid);
+        write("raids/orcs.xml", raid);
+        let names = || {
+            let version = tfs_rust_common::ProtocolVersion::V860;
+            let raids = load_raids_in(&DataPaths::for_version(&data, version)).expect("raids");
+            let mut names: Vec<String> = raids.by_name.into_keys().collect();
+            names.sort();
+            names
+        };
+        write("versions/860/removed.txt", "");
+        assert_eq!(names(), ["orcs", "rats"]);
+        write("versions/860/removed.txt", "raids/orcs.xml\n");
+        assert_eq!(names(), ["rats"]);
+        write(
+            "versions/860/raids/raids.xml",
+            r#"<raids><raid name="mine" file="rats.xml" /></raids>"#,
+        );
+        assert_eq!(names(), ["mine"]);
+        std::fs::remove_file(data.join("versions/860/raids/raids.xml")).unwrap();
+        write("versions/860/removed.txt", "raids/\n");
+        assert_eq!(names(), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

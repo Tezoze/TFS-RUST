@@ -9,6 +9,7 @@ scenarios/*.scenario   beat-mode scenarios (format: src/scenario.rs)
 golden/*.jsonl         decompile traces, made by the oracle and committed
 expected/*.txt         current diff report per scenario (checked in CI)
 tools/regen-golden.sh  rebuild golden/ with a local oracle build
+sim/**/*.scenario      8.0 / 8.60 simulations checked by their `expect` lines (no oracle)
 ```
 
 ## Running it
@@ -25,6 +26,28 @@ PARITY_BLESS=1 cargo test -p tfs-rust-parity --test golden     # accept new repo
 CI does not need the decompile. The `golden` test runs the Rust side of every scenario,
 diffs it against `golden/`, and fails if the report differs from `expected/`. A fix that
 removes a divergence fails the test too: review the new report, then bless it.
+
+## Fuzzing
+
+`parity fuzz <out dir> [seconds] [first case] [jobs]` runs random scenarios on both sides
+at once and needs a local oracle (`ORACLE` and `RUNTIME`, as for `tools/regen-golden.sh`)
+that has the `parity-batch` mode. Half of the cases are built from scratch, half are
+committed scenarios with a new seed and edited commands. A case that differs is shrunk to
+the fewest lines whose first difference is still the same one, then written with its
+report; at most three are kept per group. A case depends only on its number and the
+committed scenarios.
+
+`parity versus <scenario>...` runs scenarios on both sides and prints the diffs.
+
+A finding is a lead, not a verdict. Known not to be bugs:
+
+- a second ground item laid on the arena's grass;
+- a `house` list window labelled `<t1>` against `<p1>`;
+- a logout in round 0, which the original counts as lag.
+
+The generator adds no monsters where a scenario has an `origin`, a protection zone or a
+house: the decompile keeps the real map's zones and houses at an `origin`, the arena of the
+Rust side does not. A shrink keeps every setup line of an `origin` case.
 
 ## The two sides
 
@@ -63,8 +86,8 @@ Then, every beat, it injects that beat's client packets through `ReceiveData`, c
 - Players log in with `LastLoginTime` 1 on both sides, so neither gets the first-login kit
   or outfit window; the Rust login runs the live login burst and `onLogin`.
 - The data pack's Lua is loaded as `run_server` loads it, cut to the `data/lib` stage,
-  the scripts interface (`login.lua` and the other allowlisted creature scripts), weapon
-  and spell scripts and the natively compiled spells; vocations come from
+  the scripts interface (`login.lua` and the other creature scripts), weapon
+  and spell scripts; vocations come from
   `defs/vocations.lua`. The config sets `learnSpells = true`, as 7.72 always checks the
   spellbook, and `serverName = "Tibia"`.
 - Monsters are created with `lua_script_create_monster` (no home, like `/m`). A monster in a
@@ -86,7 +109,7 @@ objects out of `tile` lines. `move <type> dx dy tx ty [count [stack]]` drags a m
 object; `stack` sends a client stack position (a stale view) instead of the object's real one. `movez <type> dx dy tx ty tz` drags to
 another floor (`tz` relative), e.g. pushing a player up from three parcels.
 `moveinto <type> dx dy <window>` drops a map object into slot 0 of an open container
-window (opened with `use`), and `take <type> dx dy <slot>` drags one into an inventory slot.
+window (opened with `use`), and `take <type> dx dy <slot> [count]` drags one (or `count` of a stack) into an inventory slot.
 `drop <type> <slot> dx dy` drags an inventory object onto the map, and
 `shift <type> <slot> <slot>` drags it into another slot.
 `world normal|nonpvp|enforced` sets the world type (default normal).
@@ -214,6 +237,227 @@ appears as `?<id>`, which is itself a divergence.
 - For a liquid container, the `equip` count is the liquid type on both sides, so no
   count (or 0) is an empty one.
 - Chat channels come from `data/scripts/chatchannels`, as `run_server` loads them.
+
+## Simulations (8.0 / 8.60)
+
+8.0 and 8.60 have no decompile oracle, so their scenarios check themselves: a scenario
+under `sim/**/*.scenario` names its version and says what it expects after each beat.
+
+```
+sim/800/*.scenario   8.0 simulations
+sim/860/*.scenario   8.60 simulations
+sim/772/*.scenario   7.72 counterparts (negative cases of an 8.x rule)
+```
+
+Area directories (`sim/860/spells`, `runes`, `potions`, `buffs`, `conjure`, `weapons`, and the
+same under `sim/800`) hold one scenario per feature. A long `lag` beat moves the clock but
+runs the round arms once, so condition timers do not skip ahead: run the beats (20 a second)
+to see a 10-minute potion run out.
+
+```sh
+cargo run -p tfs-rust-parity --bin parity -- sim sim/860/shop_rachel_buy.scenario   # ok/FAIL per line
+cargo run -p tfs-rust-parity --bin parity -- sim sim/860/*.scenario --trace /tmp/t.jsonl
+cargo test -p tfs-rust-parity --test sim                                          # every sim/ scenario
+```
+
+The `sim` test fails on any failed `expect` line, a scenario that cannot be parsed or run,
+or a simulation with no `expect` line. Simulations have no golden trace and no expected
+report; the parity scenarios in `scenarios/` are unchanged (their default is 7.72).
+
+### `version`
+
+`version 772|800|860` (default 772). For 800 and 860 the runner uses, as `run_server`
+does for that version:
+
+- the item catalog (`ItemDatabase::load_version`); scenario item ids (`item`, `equip`, `use`,
+  `buy`, `carries` ...) are catalog ids of that version (8.60: new items are their 8.60
+  id, or 20000 + id where the id was taken; `docs/860/ITEM_IDS_860.md`). The client
+  commands put the client's own id on the wire (`wire_id_for_server`);
+- the monster pack with the overlays (`DataPaths::for_version`), and the same overlays
+  for every Lua loader: scripts interface, chat channels, actions, movements, talkactions,
+  weapons, spells, NPCs and `npc/lib`; `CLIENT_VERSION`
+  is set for the scripts;
+- `load_mechanics` for the version (`data/formulas/<v>.lua`) and `inject_era_formulas`;
+- `Codec::from_version`, so the login burst and everything after it is that client's
+  wire (`login::apply_loaded_player` and the login packets follow the codec);
+- the client packets: every command is encoded as that client sends it (8.60:
+  `docs/860/CLIENT_860_SEND.md`; the attack sequence, the renumbered talk modes, the
+  `u32` shared-experience flag) and parsed by the live parser of that version. A command
+  the parser refuses fails the run with its bytes. `send` and `pathraw` bytes go through
+  the same parser (and are dropped when refused, as in 7.72).
+
+`npc <label> <name> dx dy` finds a 7.72 `.npc` import first, then a script `<name>.lua`
+in the version's `npc/scripts` (overlays included); otherwise `<name>` is the NPC's name
+(`_` for a space), for NPCs that exist only in an overlay.
+
+Setup lines for the 8.x economy scenarios (Rust only, the oracle has no such state):
+
+| line | sets |
+|---|---|
+| `balance <player> <gold>` | the saved bank balance (`players.balance`) |
+| `sex <player> female\|male` | the character's sex (default male), for NPC lines that depend on it |
+| `town <id> <name> <dx> <dy>` | a town (`_` for a space) with its temple on that arena square, e.g. `Island_of_Destiny` |
+
+The lab has no database: a bank transfer to a name nobody online has is answered after its
+beat as "no such character" (`GameWorld::answer_bank_lookups_without_database`), so the
+banker says so and the gold goes back. NPCs answer after their current wait (the 7.72 reply
+delays), so scenarios leave about 100 beats between lines to one NPC.
+
+On 7.72 the old commands still build their packets directly, so the parity traces do
+not move; the commands below go through the 7.72 parser.
+
+### More player commands
+
+All after `at <beat> <player>`; `<slot>` is a body slot or `win<W>.<S>`, `<label>` is
+another player.
+
+| command | packet |
+|---|---|
+| `use <type> <slot>` | use a carried object (`0x82`) |
+| `whisper`, `yell <words...>` | talk modes 2 and 3 |
+| `npcsay <words...>` | the 8.2 NPC channel (`TALK_TO_NPC`; refused before 8.2) |
+| `channelsay <id> <words...>` | channel talk |
+| `private <label> <words...>` | private message |
+| `openchannel <id>`, `closechannel <id>`, `channels`, `closenpc` | `0x98`, `0x99`, `0x97`, `0x9E` |
+| `buy <type> <amount> [subtype] [ignorecap] [backpacks]` | NPC shop purchase (`0x7A`) |
+| `sell <type> <amount> [subtype] [equipped]` | NPC shop sale (`0x7B`) |
+| `lookshop <type> [subtype]`, `closeshop` | `0x79`, `0x7C` |
+| `party invite\|join\|revoke\|pass <label>`, `party leave`, `party share on\|off` | `0xA3`-`0xA8` |
+| `report name\|statement\|<n> <reason> <label> [comment [translation [statement]]]` | 8.60 rule-violation report (`0xF2`) |
+| `violation <label> <reason> <action> [comment [statement [ip]]]` | gamemaster banishment (`0xE7`) |
+| `bugreport <words...>` | `0xE6` |
+| `rotate <type> dx dy` | `0x85` |
+| `outfit <look> <head> <body> <legs> <feet> [addons]` | `0xD3` (addons from 8.0) |
+| `questlog`, `questline <id>` | `0xF0`, `0xF1` |
+| `vip add\|remove <label>` | `0xDC`, `0xDD` |
+| `closetrade` | `0x80` |
+| `relog` | no packet: the player logs in again (new connection) from what their last `logout` saved (`build_player_save_data`, refreshed each beat until they leave the map; conditions, buffs and skill potions included). Needs an earlier `logout` that went through, or a death: the lab keeps the save the death writes (`GameWorld::save_capture`: losses, spent blessings, temple position, respawn hit points and mana, what the corpse did not take), so the dead player's record can be checked after the relog. |
+
+One-word texts (`comment`, `translation`) read `_` as a space and `-` as empty. A report
+`<label>` written `=<Name>` sends that name as typed (`_` is a space) instead of a lab
+player's, for reports of NPCs and creatures.
+
+### More setup lines
+
+| line | sets |
+|---|---|
+| `stamina <player> <minutes>` | the stamina the player logs in with (default 2520) |
+| `offline <player> <seconds>` | the player logged out that long ago: the login applies the offline stamina regeneration (a relog after that time) |
+| `bless <player> <mask>` | the blessings bit mask (31 = all five) |
+| `world optional\|open\|hardcore` | the 8.53 names of `nonpvp`, `normal`, `enforced` |
+| `stow <player> <type> [count]` | an object inside the container in the bag slot (needs an `equip <player> bag <container>` line; file order is container order) |
+
+`at <beat> world lua <code...>` runs a Lua chunk in the version's script runtime at that
+beat (`lua::scope::run_lua_chunk`); `$<label>` in the code becomes that creature's Lua id,
+e.g. `at 5 world lua Creature($m1):addHealth(-100)` or `Player($p1):addExperience(2500, true)`.
+The lab loads `data/XML/quests.xml` (the quest log). The slot name `hotkey` in `use`,
+`useon` and friends sends the 7.8 hotkey position (`0xFFFF`, y 0, z 0): the server finds
+the object anywhere on the player, as a hotkey does.
+
+### `expect`
+
+```
+expect <beat>[..<beat>] [not] <subject> [not] <check>
+```
+
+The line is checked after its beat (beat 0 is the end of setup, after the login burst).
+With a range `3..6`, state is checked after beat 6, packets and texts are looked for in
+beats 3 to 6, and `delta` compares the value after beat 6 with the value before beat 3's
+packets. `not` inverts the check; a line about a creature that is no longer on the map
+fails (except `alive` / `dead`). `<op>` is `= != < <= > >=`; a bare number means `=`.
+`<subject>` is an actor label or `tile <dx> <dy> [<dz>]`.
+
+| check | passes when |
+|---|---|
+| `<stat> [delta] [<op>] <n>` | `hp maxhp mana maxmana level exp soul stamina speed balance cap freecap maglevel fist club sword axe distance shielding fishing`, the progress `fisttries clubtries swordtries axetries distancetries shieldingtries fishingtries manaspent`, or the level the client is shown, with equipment, 8.4 buffs and skill potions: `shownfist shownclub shownsword shownaxe showndistance shownshielding shownfishing shownmagic`. `magpercent` is the magic level progress the player data shows, `blessings` the bit mask. `speed` is what the client is told; `cap` and `freecap` are in the server's units. Monsters have `hp`, `maxhp` and `speed`. |
+| `pos <dx> <dy> [<dz>]` | the creature stands there (relative to the arena centre) |
+| `condition <type>` | a condition of the type is active: `poison fire energy bleeding haste paralyze outfit invisible light manashield infight drunk exhaust_weapon exhaust_combat exhaust_heal exhaust_group muted channel_muted yell_ticks attributes freezing dazzled cursed pz regeneration` |
+| `skull none\|yellow\|green\|white\|red\|black\|orange` | the skull (a player's as it sees itself) |
+| `slot <slot> <type> [[<op>] <n>]`, `slot <slot> empty` | the inventory slot holds that type (and amount) |
+| `carries <type> [[<op>] <n>]` | that many of the type in the body slots and the containers in them (default `>= 1`) |
+| `storage <key> [<op>] <n>` | the player storage value (-1 when unset) |
+| `alive`, `dead` | on the map with hit points, or gone / dead |
+| `hears [<filter>] <text...>` | a text message (`0xB4`) or speech (`0xAA`) the player got contains the text (case sensitive). Filters: `msg`, `msg:<class>`, `talk`, `talk:<mode>` (wire numbers of the scenario's version, after the 8.40 renumbering), `from:<label>` (speech by that creature) |
+| `channel <id>` | the player is in the chat channel |
+| `got <opcode>` | a packet starting with the opcode (`0x7a`) went to the player; the server queues one message per packet, so the login burst at beat 0 counts as its first opcodes only |
+| `got <opcode> <bytes...>` | such a packet whose bytes after the opcode contain the sequence: hex bytes (`05`, `0x05`), `@<label>` (that creature's `u32` id) and `'<text>'` (the text's bytes, `_` a space, no length): `got 0x91 @p1 06`, `got 0xf2 'Your_report_has_been_sent.'` |
+| `has <type> [[<op>] <n>]` | (tile) objects of the type on the tile, default `>= 1` |
+| `holds <type> [[<op>] <n>]` | (tile) the same, counting what lies inside containers on the tile (a corpse) |
+| `around <r> <race> [[<op>] <n>]` | (tile) living monsters of the race (`_` a space) within `r` squares of the tile, same floor (default `>= 1`); for respawns |
+| `stacks <type> [[<op>] <n>]` | separate carried objects of the type (body slots and the containers in them): `stacks 3031 = 1` after an auto-stack |
+
+A failed line prints what was seen:
+
+```
+FAIL sim_860_shop_rachel_buy:19 `expect 200 p1 carries 3031 = 40`: carries 55 of 3031
+```
+
+### Examples
+
+- `sim/860/spell_light_healing_cost`: a druid casts `exura`; mana drops by the 8.60 cost
+  (20, where 7.72 charged 25) and the magic effect goes out.
+- `sim/860/potion_health`: a health potion used on oneself heals 125-175 and says "Aaaah...".
+- `sim/860/shop_rachel_buy`: `hi` to Rachel, `trade` in the NPC channel opens the shop
+  window (`0x7A`), buying a health potion costs her 45 gp.
+- `sim/860/party_channel_share`: party invite and join, the 8.4 party channel, shared
+  experience (`u32` flag) and Game-Chat.
+- `sim/800/weapon_level_penalty`: a level-20 knight wields a level-30 fire sword (8.0
+  rule); the look says so and the hits train the sword, not the fist.
+- `sim/800/client_commands`, `sim/860/client_commands`: VIP, quest log, channel list,
+  bug report and the 8.60 report packet through each version's parser.
+- NPCs and economy, one file per feature: `sim/860/npc_channel` (private answers, many
+  players, closing the tab; `sim/800/npc_channel` the open answers of 8.0), `sim/860/trade`
+  (buy, sell, buy in backpacks at 20 gp each, money / capacity refusals, 8.60 prices, fluid
+  subtypes), `sim/860/bank` and `sim/800/bank` (deposit, withdraw, the 8.60 capacity rule,
+  transfers and their refusals, junior accounts, coin change; `bank/bankers` the eight
+  added bankers and Tesha), `sim/800/busy` (busy captains and healers on 8.0, 7.72
+  negative), `sim/860/blessings` (price by level at the five blessers, Hardcore PvP,
+  Henricus), `sim/860/houses` and `sim/800/houses` (kits, shutters, bed kits, protected
+  yards), `sim/860/marriage`, `sim/860/destiny` (the Oracle's level rule and trip).
+- `sim/860/party`, `sim/860/chat`, `sim/860/stamina`, `sim/860/pvp` (and the same
+  folders under `sim/800`, mostly the negative cases): shared experience (bonus, level,
+  range and activity rules, the shields on the wire), the party channel and loot messages,
+  the trade channels, name / statement / bot reports and the Rule Violations channel,
+  stamina (half experience, none at 0, minutes per kill, no loot, the premium bonus,
+  offline regeneration), and the PvP rules from 8.41 to 8.60 (attack delay, Optional PvP
+  walk-through, stacking, self-defence and party PZ blocks, icons, black skull, kill
+  credit, Hardcore PvP, blessings and item loss, field durations, true invisibility).
+- `sim/860/death`, `sim/800/death`: a player's death played out to the relog: the 8.41
+  curve (levels 20, 50, 100; magic level and fishing lose the same percent), blessings and
+  promotion, item loss by blessing count (fixed seed), red and black skull (40 hit points,
+  no mana), the amulet of loss, Hardcore PvP; on 8.0 the flat 10 / 7 % minus 1 % a
+  blessing, containers always lost, the 7.9 empty bag and `0x28` dialog
+  (`no_bag_no_dialog_772` is the 7.72 side).
+- `sim/860/monsters`, `sim/860/combat`, `sim/860/items` (and the same folders under
+  `sim/800`): 8.60 creature hit points and experience, element modifiers and the ice, holy
+  and death immunities, loose loot and the loot message, loot protection, skinning, dusting,
+  ice carving, slime, weapon element, level, vocation and defense-modifier rules, one shield,
+  armor requirements, spear range and return, burst arrows, shrines and enchanted weapons,
+  swimming, the jewelled backpack. `sim/860/autostack`, `runes`, `quests`, `scripts`,
+  `text`, `conditions`, `spells` and `items` (and under `sim/800`): 8.60 auto-stacking
+  (pick-up, NPC change and food, skinned products), stackable runes and their weights,
+  hotkey use on battle-list targets, the written date, the quest log and its update
+  message, tutorial hints and map marks from Lua, quest experience, spawn blocking, 8.0
+  rune damage and unchanged healing, strikes on the current target, might ring and silver
+  amulet protection, cheese stacking, snap-back, the 8.10 elemental conditions, the
+  attack delay after stairs. A `version 772` scenario under `sim/800` (`*_772`) is the
+  7.72 side of an 8.0 rule (it must not happen there).
+
+### Not supported yet
+
+- No oracle: an `expect` line is only as right as the source it was written from (cite
+  the wiki revision or the client RE in the scenario's comment).
+- The arena is grass: 8.x map features (new grounds, houses on the real 8.60 map) need
+  `item` lines with catalog ids, as the parity scenarios do.
+- No login-server or character-list step: players enter through `apply_loaded_player`
+  with the version's codec, not through the 8.60 RSA/XTEA handshake.
+- `got` sees the first opcode of each queued packet only; `hears` matches raw bytes, so a
+  text with Latin-1 letters can only be matched by an ASCII part of it.
+- No `expect` for container windows, the shop list contents, outfits or VIP state (check
+  their opcode with `got`, or a text with `hears`); the quest log contents are checked as
+  `got 0xf0 ...` / `got 0xf1 ...` bytes. Charges of a non-stackable object (8.0 runes,
+  rings) are not visible to `slot` / `carries` (they count objects).
+- Market, mounts and other 9.x/10.x packets are not commands (1098 is not a lab version).
 
 ## Coverage (2026-12-10)
 

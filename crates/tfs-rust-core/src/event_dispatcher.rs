@@ -9,6 +9,9 @@ use crate::return_value::ReturnValue;
 use std::any::Any;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
+use tfs_rust_common::script_event::{
+    CallbackKind, CreatureHook, EventArg, EventReply, ScriptDamage,
+};
 use tfs_rust_content::npcs::NpcCallbackId;
 
 /// Snapshot of a tile item for MoveEvent lookup (`getEvent(Item*)`).
@@ -21,14 +24,6 @@ pub struct TileMoveEventItem {
     pub item_type: ItemTypeId,
     pub action_id: u16,
     pub unique_id: u16,
-}
-
-/// Cylinder identity for player move-item EventCallbacks.
-#[derive(Clone, Copy, Debug)]
-pub enum EventCylinder {
-    Tile(Position),
-    Container(ItemId),
-    Inventory(CreatureId),
 }
 
 /// Talkaction dispatch result — mirrors C++ `TalkActionResult_t`
@@ -48,6 +43,10 @@ pub enum TalkActionResult {
 
 /// Script and engine events. Default bodies are no-ops until `tfs-rust-lua` implements dispatch.
 pub trait EventDispatcher {
+    /// Run a Lua chunk in the scripts' runtime (the parity simulator's `world lua` line).
+    fn exec_chunk(&self, _name: &str, _chunk: &str) -> Result<(), String> {
+        Err("no Lua runtime".into())
+    }
     /// Returns `false` to refuse the login (TFS `Player::onPlacedCreature` → `kickPlayer`).
     fn on_login(&self, _creature: CreatureId) -> bool {
         true
@@ -56,8 +55,46 @@ pub trait EventDispatcher {
     fn on_logout(&self, _creature: CreatureId) -> bool {
         true
     }
-    fn on_think(&self, _creature: CreatureId, _interval_ms: u32) {}
-    fn on_prepare_death(&self, _creature: CreatureId) {}
+    /// Whether any script has this `EventCallback`: ask before building arguments.
+    fn has_callback(&self, _kind: CallbackKind) -> bool {
+        false
+    }
+    /// Run the `EventCallback`s of `kind`; a script error is logged and answers nothing.
+    fn call_callback(&self, _kind: CallbackKind, _args: &[EventArg]) -> EventReply {
+        EventReply::None
+    }
+    /// Whether any script has this `CreatureEvent`.
+    fn has_creature_hook(&self, _hook: CreatureHook) -> bool {
+        false
+    }
+    /// Run the `CreatureEvent`s of `hook` in `names`, or all of them for `None`.
+    fn call_creature_hook(
+        &self,
+        _hook: CreatureHook,
+        _names: Option<&[String]>,
+        _args: &[EventArg],
+    ) -> EventReply {
+        EventReply::None
+    }
+    /// `onHealthChange`: the damage after the scripts in `names`.
+    fn call_health_change(
+        &self,
+        _names: &[String],
+        _creature: CreatureId,
+        _attacker: Option<CreatureId>,
+        damage: ScriptDamage,
+        _origin: i32,
+    ) -> ScriptDamage {
+        damage
+    }
+    /// `GlobalEvent` `onThink` / `onTime`: whether there are any, which are due, and the call.
+    fn has_timed_events(&self) -> bool {
+        false
+    }
+    fn due_timed_events(&self, _now_ms: u64, _local_seconds: i64) -> Vec<String> {
+        Vec::new()
+    }
+    fn run_timed_event(&self, _name: &str) {}
     /// `registered_events` are the victim's `player:registerEvent` names (TFS `eventsList`).
     /// `death` carries the corpse and unjustified marks (TFS `executeOnDeath`).
     fn on_death(
@@ -72,7 +109,6 @@ pub trait EventDispatcher {
     fn on_kill(&self, _killer: CreatureId, _target: CreatureId, _registered_events: &[String]) {}
     /// TFS `Creature::onWalkComplete` — walk queue empty after `getNextStep` false (`src/creature.cpp` ~215–219).
     fn on_walk_complete(&self, _creature: CreatureId) {}
-    fn on_advance(&self, _creature: CreatureId, _skill: u8, _old_level: u32, _new_level: u32) {}
     fn on_startup(&self) {}
     fn on_shutdown(&self) {}
     /// TFS `Game::checkPlayersRecord` → `GLOBALEVENT_RECORD` (`game.cpp`).
@@ -85,8 +121,7 @@ pub trait EventDispatcher {
     /// Never conflated with [`Self::on_monster_spawn`] so a script cannot cancel
     /// the spawn by falling off the end of `onSpawn`.
     ///
-    /// `EVENT_CALLBACK_ONDROPLOOT` is intentionally not dispatched from here
-    /// or from death — loot is spawn-rolled natively (Phase 4.4).
+    /// Loot is rolled natively at the spawn; `onDropLoot` runs at the death.
     fn on_monster_spawned(
         &self,
         _creature: CreatureId,
@@ -102,42 +137,6 @@ pub trait EventDispatcher {
         false
     }
 
-    /// TFS `Events::eventPlayerOnMoveItem` — after native `queryAdd`, before transfer.
-    fn on_player_move_item(
-        &self,
-        _player: CreatureId,
-        _item: ItemId,
-        _count: u16,
-        _from_pos: Position,
-        _to_pos: Position,
-        _from_cylinder: EventCylinder,
-        _to_cylinder: EventCylinder,
-    ) -> Result<(), ReturnValue> {
-        Ok(())
-    }
-
-    /// TFS `Events::eventPlayerOnItemMoved` — after a successful transfer.
-    fn on_player_item_moved(
-        &self,
-        _player: CreatureId,
-        _item: ItemId,
-        _count: u16,
-        _from_pos: Position,
-        _to_pos: Position,
-        _from_cylinder: EventCylinder,
-        _to_cylinder: EventCylinder,
-    ) {
-    }
-
-    /// TFS `Events::eventPlayerOnReportBug` — `GamePacket::BugReport`.
-    fn on_player_report_bug(
-        &self,
-        _player: CreatureId,
-        _message: &str,
-        _pos: Position,
-        _category: u8,
-    ) {
-    }
     /// TFS `MoveEvents::onPlayerEquip` with `isCheck == true` — `player.cpp` `queryAdd`.
     fn on_player_equip_check(
         &self,
@@ -278,13 +277,6 @@ pub trait EventDispatcher {
     ) {
     }
 
-    /// TFS `Events::eventCreatureOnHear` — script-side hear hook, **excludes self**
-    /// (`creature != spectator`, `game.cpp:3541-3543`). Default no-op; the Lua
-    /// creaturescript body is out of scope for the chat plan (§1 non-goals) but the
-    /// call site is wired now so it doesn't need revisiting later.
-    // C++ reference: `Events::eventCreatureOnHear` — `gameserver/src/game.cpp:3542`.
-    fn on_hear(&self, _hearer: CreatureId, _speaker: CreatureId, _text: &str, _speak_type: u8) {}
-
     /// Execute a fired `addEvent` timer callback.
     ///
     /// C++ reference: `LuaEnvironment::executeTimerEvent` (`luascript.cpp:18238`).
@@ -322,6 +314,17 @@ pub trait EventDispatcher {
         _need_direction: bool,
         _has_param: bool,
         _param: &str,
+    ) -> bool {
+        false
+    }
+
+    /// An instant spell's `onCastSpell` with the caster's target as the variant
+    /// (`VARIANT_NUMBER`): 8.1 `needTarget` spells and strikes aimed at the target.
+    fn dispatch_on_cast_spell_at(
+        &self,
+        _spell_words: &str,
+        _creature: CreatureId,
+        _target: CreatureId,
     ) -> bool {
         false
     }
@@ -473,6 +476,12 @@ pub trait EventDispatcher {
 
     /// `Game.reload(type)` — TFS `luaGameReload`. Default no-op (Null dispatcher).
     fn reload_scripts(&mut self, _reload_type: i32) {}
+
+    /// `/reload spells`: load every spell and rune again. `None` when this dispatcher cannot.
+    /// After an error the old ones still run.
+    fn reload_spells(&mut self) -> Option<Result<tfs_rust_lua::ReloadedSpells, String>> {
+        None
+    }
 
     /// `/reload npcs`, step 1: load the NPC scripts again. `None` when this dispatcher
     /// cannot. The new callbacks and the old ones both stay valid until

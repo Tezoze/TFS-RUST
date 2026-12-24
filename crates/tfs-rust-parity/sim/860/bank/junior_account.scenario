@@ -1,0 +1,34 @@
+# 8.40 junior accounts (TibiaWiki "Bank" rev 318280, "Bank Account" rev 211905;
+# formulas.bank.juniorLimit 1000): a character without a vocation keeps at most 1000 gold
+# in the bank and cannot transfer. With 900 in the account, depositing 200 is refused;
+# depositing 100 fills it to 1000; a transfer to p2 is refused. See
+# sim/800/bank/junior_no_limit for 8.0.
+name sim_860_bank_junior_account
+version 860
+seed 11
+beats 900
+arena 5
+player p1 0 0
+level p1 5
+balance p1 900
+equip p1 bag 2854
+equip p1 left 3031 300
+player p2 -3 3
+vocation p2 knight
+npc n1 ferks 1 0
+at 2 p1 say hi
+at 100 p1 npcsay deposit 200
+at 200 p1 npcsay yes
+at 300 p1 npcsay deposit 100
+at 400 p1 npcsay yes
+at 500 p1 npcsay transfer 50 to Parity p2
+at 600 p1 npcsay yes
+at 700 p1 npcsay balance
+expect 200..299 p1 hears from:n1 Sorry, but a junior bank account cannot hold more than 1000 gold.
+expect 299 p1 balance = 900
+expect 299 p1 carries 3031 = 300
+expect 499 p1 balance = 1000
+expect 499 p1 carries 3031 = 200
+expect 600..699 p1 hears from:n1 Sorry, but a junior bank account cannot transfer money.
+expect 699 p2 balance = 0
+expect 700..799 p1 hears from:n1 That also means that the limit of your junior bank account is exceeded

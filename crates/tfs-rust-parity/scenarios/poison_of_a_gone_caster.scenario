@@ -1,0 +1,16 @@
+# Poison ticks on after its caster died and left the map. Damage without a living origin wakes no
+# monster (crskill.c TSkillPoison::Event passes GetCreature(...), crnonpl.c DamageStimulus: Attacker == 0).
+name poison_of_a_gone_caster
+seed 840491
+beats 300
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 55
+mana p1 1800 1800
+learn p1 exevo gran mas pox
+monster m2 cyclops -2 2
+monster m3 cyclops 3 -3
+at 69 p1 say exevo gran mas pox
+wire

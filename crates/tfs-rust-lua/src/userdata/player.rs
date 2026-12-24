@@ -77,6 +77,8 @@ impl UserData for CreatureRef {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         add_identity_and_storage_methods(methods);
         super::player_admin::add_progress_and_admin_methods(methods);
+        super::creature_state::add_creature_state_methods(methods);
+        super::player_state::add_player_state_methods(methods);
         super::guild::add_player_guild_methods(methods);
         add_money_stamina_outfit_methods(methods);
         add_magic_and_vitals_methods(methods);
@@ -272,19 +274,24 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
         },
     );
 
+    // Coins by item id since the client-id cutover (gold was 2148, platinum 2152, crystal
+    // 2160): the ids the engine creates and counts (`player/inventory/money.rs`).
+    const GOLD_COIN: u16 = 3031;
+    const PLATINUM_COIN: u16 = 3035;
+    const CRYSTAL_COIN: u16 = 3043;
     methods.add_method("getTotalMoney", |_, this, ()| {
         with_ctx(|ctx| {
             let bank = ctx.get_player_bank_balance(this.0).unwrap_or(0);
             let g = u64::from(
-                ctx.get_player_item_type_count(this.0, 2148, -1)
+                ctx.get_player_item_type_count(this.0, GOLD_COIN, -1)
                     .unwrap_or(0),
             );
             let p = u64::from(
-                ctx.get_player_item_type_count(this.0, 2152, -1)
+                ctx.get_player_item_type_count(this.0, PLATINUM_COIN, -1)
                     .unwrap_or(0),
             );
             let c = u64::from(
-                ctx.get_player_item_type_count(this.0, 2160, -1)
+                ctx.get_player_item_type_count(this.0, CRYSTAL_COIN, -1)
                     .unwrap_or(0),
             );
             Ok(g + p * 100 + c * 10_000 + bank)
@@ -294,15 +301,15 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
     methods.add_method("getMoney", |_, this, ()| {
         with_ctx(|ctx| {
             let g = u64::from(
-                ctx.get_player_item_type_count(this.0, 2148, -1)
+                ctx.get_player_item_type_count(this.0, GOLD_COIN, -1)
                     .unwrap_or(0),
             );
             let p = u64::from(
-                ctx.get_player_item_type_count(this.0, 2152, -1)
+                ctx.get_player_item_type_count(this.0, PLATINUM_COIN, -1)
                     .unwrap_or(0),
             );
             let c = u64::from(
-                ctx.get_player_item_type_count(this.0, 2160, -1)
+                ctx.get_player_item_type_count(this.0, CRYSTAL_COIN, -1)
                     .unwrap_or(0),
             );
             Ok(g + p * 100 + c * 10_000)
@@ -342,6 +349,58 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
             .map_err(mlua::Error::runtime)?;
         Ok(true)
     });
+
+    // Banker requests with the 8.40 and 8.60 rules (`data/npc/lib/bank.lua`). Each returns
+    // an outcome code: "ok", "pending" (transfer to an offline character), "zero", "money",
+    // "balance", "limit", "capacity", "self", "junior" or "target".
+    methods.add_method_mut("bankDeposit", |_, this, amount: u64| {
+        use crate::script_host::BankRequest;
+        crate::lua_mutation::call_lua_bank(this.0, BankRequest::Deposit { amount })
+            .map_err(mlua::Error::runtime)
+    });
+    methods.add_method_mut("bankWithdraw", |_, this, amount: u64| {
+        use crate::script_host::BankRequest;
+        crate::lua_mutation::call_lua_bank(this.0, BankRequest::Withdraw { amount })
+            .map_err(mlua::Error::runtime)
+    });
+    // `player:bankTransfer(name, amount[, npc, doneText, failedText])`.
+    methods.add_method_mut(
+        "bankTransfer",
+        |_,
+         this,
+         (name, amount, npc, done, failed, junior): (
+            String,
+            u64,
+            Option<mlua::AnyUserData>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )| {
+            use crate::script_host::BankRequest;
+            let npc = npc.and_then(|ud| ud.borrow::<crate::userdata::NpcRef>().ok().map(|n| n.0));
+            crate::lua_mutation::call_lua_bank(
+                this.0,
+                BankRequest::Transfer {
+                    name,
+                    amount,
+                    npc,
+                    done: done.unwrap_or_default(),
+                    failed: failed.unwrap_or_default(),
+                    junior: junior.unwrap_or_default(),
+                },
+            )
+            .map_err(mlua::Error::runtime)
+        },
+    );
+    // `player:bankChange(fromCoinId, toCoinId, count)`: `count` coins of `toCoinId`.
+    methods.add_method_mut(
+        "bankChange",
+        |_, this, (from, to, count): (u16, u16, u32)| {
+            use crate::script_host::BankRequest;
+            crate::lua_mutation::call_lua_bank(this.0, BankRequest::Change { from, to, count })
+                .map_err(mlua::Error::runtime)
+        },
+    );
 }
 
 /// Magic level, spell formulas, mana, health, fluids, learned spells and skill tries.
@@ -357,7 +416,7 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
     });
 
     // `player:getSpellCoeff()` → `(levelMult, magicMult)` from `MechanicsProfile`
-    // / `data/formulas/<era>.lua` `formulas.spell`.
+    // / `data/formulas/<era>.lua` `formulas.magic.spell`.
     methods.add_method("getSpellCoeff", |_, _this, ()| {
         with_ctx(|ctx| Ok(ctx.get_spell_coeff()))
     });
@@ -419,7 +478,7 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
         },
     );
 
-    // Pack `Player:conjureItem` — native; `formulas.conjureFromHandsOnly`.
+    // Pack `Player:conjureItem` — native.
     methods.add_method("conjureItem", |_, this, args: mlua::Variadic<Value>| {
         let request = parse_conjure_item_args(this.0, &args)?;
         call_lua_conjure_item(request).map_err(mlua::Error::runtime)
@@ -438,6 +497,20 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
     // PC-3a Phase 5: `conjureItem` deducts mana for dual-hand second conjure.
     methods.add_method("addMana", |_, this, mana_change: i32| {
         call_lua_add_mana(this.0, mana_change).map_err(mlua::Error::runtime)?;
+        Ok(true)
+    });
+
+    // `player:getSoul()` / `player:addSoul(soulChange)` — TFS `luaPlayerGetSoul` /
+    // `luaPlayerAddSoul`. The 8.1 gem enchanting costs 2 soul points.
+    methods.add_method("getSoul", |_, this, ()| {
+        with_ctx(|ctx| {
+            ctx.get_player_soul(this.0)
+                .ok_or_else(|| mlua::Error::runtime("player not found"))
+        })
+    });
+    methods.add_method("addSoul", |_, this, soul_change: i32| {
+        crate::lua_mutation::call_lua_add_soul(this.0, soul_change)
+            .map_err(mlua::Error::runtime)?;
         Ok(true)
     });
 
@@ -1165,6 +1238,42 @@ fn add_status_and_appearance_methods<M: UserDataMethods<CreatureRef>>(methods: &
         call_lua_send_outfit_window(this.0).map_err(mlua::Error::runtime)?;
         Ok(true)
     });
+
+    // `player:sendTutorial(id)`: 8.2 tutorial hint (`0xDC`); false on clients without it.
+    methods.add_method("sendTutorial", |_, this, id: u8| {
+        crate::lua_mutation::call_lua_send_tutorial(this.0, id).map_err(mlua::Error::runtime)
+    });
+
+    // `player:sendExtendedOpcode(opcode, buffer)`: false when the client is no OTClient.
+    methods.add_method(
+        "sendExtendedOpcode",
+        |_, this, (opcode, buffer): (u8, String)| {
+            crate::lua_mutation::call_lua_send_extended_opcode(this.0, opcode, &buffer)
+                .map_err(mlua::Error::runtime)
+        },
+    );
+
+    // `player:addMapMark(pos, icon[, text])`: 8.2 automap mark (`0xDD`).
+    methods.add_method(
+        "addMapMark",
+        |_, this, (pos, icon, text): (Value, u8, Option<String>)| {
+            let pos = match pos {
+                Value::UserData(ud) => match ud.borrow::<PositionRef>() {
+                    Ok(p) => (p.x, p.y, p.z),
+                    Err(_) => return Err(mlua::Error::runtime("addMapMark: expected Position")),
+                },
+                Value::Table(t) => {
+                    let x: i64 = t.get("x").or_else(|_| t.get(1))?;
+                    let y: i64 = t.get("y").or_else(|_| t.get(2))?;
+                    let z: i64 = t.get("z").or_else(|_| t.get(3))?;
+                    (x as u16, y as u16, z as u8)
+                }
+                _ => return Err(mlua::Error::runtime("addMapMark: expected Position")),
+            };
+            crate::lua_mutation::call_lua_add_map_mark(this.0, pos, icon, text.unwrap_or_default())
+                .map_err(mlua::Error::runtime)
+        },
+    );
 }
 
 /// Summons, paths, movement, creature events, tile, house editing and fight state.
@@ -1384,25 +1493,7 @@ fn add_summon_movement_and_event_methods<M: UserDataMethods<CreatureRef>>(method
 
     // `player:registerEvent(name)` — TFS `luaPlayerRegisterEvent` (`luascript.cpp`).
     methods.add_method("registerEvent", |lua, this, name: String| {
-        if crate::creature_events::is_blocked_creature_event_name(&name) {
-            tracing::warn!(
-                name = %name,
-                "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
-            );
-            return Ok(false);
-        }
-        let known = lua
-            .globals()
-            .get::<Option<mlua::Table>>("_creature_event_registry")
-            .ok()
-            .flatten()
-            .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
-            .unwrap_or(false);
-        if !known {
-            tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
-            return Ok(false);
-        }
-        call_player_register_creature_event(this.0, name, true).map_err(mlua::Error::runtime)
+        register_creature_event(lua, this.0, name)
     });
 
     methods.add_method("unregisterEvent", |_, this, name: String| {
@@ -1780,3 +1871,30 @@ pub fn return_value_message(code: i32) -> String {
 #[cfg(test)]
 #[path = "player_tests.rs"]
 mod tests;
+
+/// `creature:registerEvent(name)`: `false` for a name no script has.
+pub(super) fn register_creature_event(
+    lua: &mlua::Lua,
+    creature: u64,
+    name: String,
+) -> mlua::Result<bool> {
+    if crate::creature_events::is_blocked_creature_event_name(&name) {
+        tracing::warn!(
+            name = %name,
+            "registerEvent ignored (DropLoot/RegenerateStamina are not registrable)"
+        );
+        return Ok(false);
+    }
+    let known = lua
+        .globals()
+        .get::<Option<mlua::Table>>("_creature_event_registry")
+        .ok()
+        .flatten()
+        .and_then(|t| t.get::<Option<bool>>(name.as_str()).ok().flatten())
+        .unwrap_or(false);
+    if !known {
+        tracing::warn!(name = %name, "registerEvent: unknown CreatureEvent");
+        return Ok(false);
+    }
+    call_player_register_creature_event(creature, name, true).map_err(mlua::Error::runtime)
+}

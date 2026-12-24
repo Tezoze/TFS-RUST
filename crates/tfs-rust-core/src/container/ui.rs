@@ -10,6 +10,7 @@ use tfs_rust_common::ItemTypeId;
 
 use tfs_rust_common::ConnId;
 use tfs_rust_common::Position;
+use tfs_rust_content::spell_rule::SpellRule;
 use tfs_rust_net::codec::{ContainerOpenWire, ItemTemplateArgs, TextWindowWire};
 use tfs_rust_net::outgoing_extra::send_close_container;
 
@@ -19,7 +20,10 @@ use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
+use crate::script_env::WriteWindow;
+use crate::script_events::{creature_arg, item_arg};
 use crate::walk::are_in_range_1_1_0;
+use tfs_rust_common::script_event::{CreatureHook, EventArg};
 
 /// One step of `CheckTopMultiuseObject` (`operate.cc:380`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -253,18 +257,6 @@ impl GameWorld {
                 .container_registry
                 .close_container_for_player(viewer, client_cid);
             self.send_close_container_packet(conn, client_cid);
-        }
-    }
-
-    /// 772 `CloseContainer(Con, true)` for `CreatureID == 0` — close every open window that
-    /// references `container_item_id` (as a root or nested container) for every current viewer.
-    pub(crate) fn auto_close_all_containers_for_item(&mut self, container_item_id: ItemId) {
-        let Some(cont) = self.container_registry.get(container_item_id) else {
-            return;
-        };
-        let viewers: Vec<CreatureId> = cont.open_by.clone();
-        for viewer in viewers {
-            self.auto_close_containers_for_container_item(viewer, container_item_id);
         }
     }
 
@@ -664,8 +656,16 @@ impl GameWorld {
             return self.resolve_item_at_position(cid, pos, stack_pos);
         }
         let resolved = if self.uses_cip_map_order(cid) {
+            // The ground was named: what lies on it is not meant.
+            let names_ground = self
+                .resolve_ground_use_type(pos, stack_pos, sprite_id)
+                .is_some();
             self.find_tile_item_by_client_sprite(pos, sprite_id)
-                .or_else(|| self.item_id_for_tile_use(cid, pos, stack_pos))
+                .or_else(|| {
+                    (!names_ground)
+                        .then(|| self.item_id_for_tile_use(cid, pos, stack_pos))
+                        .flatten()
+                })
         } else {
             self.item_id_for_tile_use(cid, pos, stack_pos)
                 .or_else(|| self.find_tile_item_by_client_sprite(pos, sprite_id))
@@ -684,8 +684,8 @@ impl GameWorld {
     /// 772 `CheckTopMultiuseObject` (`operate.cc:380`).
     ///
     /// Use-with is refused unless the clicked object is the best object on that
-    /// tile. A creature or a normal item stops the walk, so the rope-spot ground
-    /// cannot be used. An unidentified click (rune floor aim) is allowed.
+    /// tile. A creature or a normal item stops the walk, so the ground under it
+    /// cannot be used, except a rope spot. An unidentified click (rune floor aim) is allowed.
     pub(crate) fn multiuse_target_is_best(
         &self,
         target: crate::creature::todo::ActionObjectRef,
@@ -737,6 +737,11 @@ impl GameWorld {
             )
         };
         let mut best = ground.map(MultiuseHit::Ground);
+        // Rope spots are the only grounds with `ForceUse` (`objects.srv` 386 and 421): the walk
+        // stops there, so nothing on top blocks them. 7.4 differs (`rope_spot_740`).
+        if self.is_rope_spot(pos) {
+            return best;
+        }
         let items: Vec<ItemId> = self.tile_items_in_chain_order(pos)?.collect();
         let mut low_at = None;
         for (idx, id) in items.iter().copied().enumerate() {
@@ -812,6 +817,32 @@ impl GameWorld {
             }
         }
         best
+    }
+
+    /// Whether `obj` names the ground of a field whose top use object is something else.
+    pub(crate) fn ground_use_is_covered(
+        &self,
+        obj: crate::creature::todo::ActionObjectRef,
+    ) -> bool {
+        if self
+            .resolve_ground_use_type(obj.pos, obj.stack_pos, obj.sprite_id)
+            .is_none()
+        {
+            return false;
+        }
+        let ground_item = self
+            .map
+            .get_tile(obj.pos)
+            .and_then(|t| t.body().ground_item);
+        // With a ground that is no item, a splash can come out as the best.
+        self.tile_top_use_item(obj.pos).is_some_and(|best| {
+            Some(best) != ground_item
+                && !self
+                    .items
+                    .get(best)
+                    .and_then(|i| self.items_db.items.get(&i.item_type))
+                    .is_some_and(|t| t.is_splash())
+        })
     }
 
     fn item_force_use(&self, item_id: ItemId) -> bool {
@@ -908,17 +939,7 @@ impl GameWorld {
         // Native house door gate before Lua (`actions.cpp` `internalUseItem` → `Door::canUse`).
         self.house_door_can_use_or_deny(cid, item_id)?;
 
-        // 772 `UseFood` is a native moveuse arm (`moveuse.cc:1815-1848`): it runs before
-        // any action script and throws `FEDUP` into the use's `RESULT` catch.
-        if let Some(nutrition) = self
-            .items
-            .get(item_id)
-            .and_then(|i| crate::food_772::nutrition_772(i.item_type))
-        {
-            return self.use_food_772(cid, item_id, nutrition);
-        }
-
-        // Action `onUse` before the native container arm (`actions.cpp` `internalUseItem`).
+        // A script for this item goes first. What it returns false on is left to the rules below.
         let from = if is_map_tile {
             pos
         } else {
@@ -935,6 +956,15 @@ impl GameWorld {
             crate::lua::scope::is_hotkey_use_position(pos),
         ) {
             return Ok(());
+        }
+
+        // 772 `UseFood` (`moveuse.cc:1815-1848`) throws `FEDUP` into the use's `RESULT` catch.
+        if let Some(nutrition) = self
+            .items
+            .get(item_id)
+            .and_then(|i| self.tool_ids.foods.get(&i.item_type.get()).copied())
+        {
+            return self.use_food_772(cid, item_id, nutrition);
         }
 
         let item_type = self
@@ -992,6 +1022,11 @@ impl GameWorld {
                 it.max_text_len,
             )
         };
+        let writer = if self.mechanics.profile.hide_last_editor {
+            String::new()
+        } else {
+            writer
+        };
         // `800src/protocolgame.cpp` `sendTextWindow`: date string when client >= 790.
         let written_date = if self.codec.version().raw() >= 790 {
             crate::item::format_written_date(written_unix)
@@ -1047,6 +1082,64 @@ impl GameWorld {
         window_text_id: u32,
         new_text: String,
     ) -> Result<(), ReturnValue> {
+        let (mut win, mut old_text, mut owner) =
+            self.check_write_item(cid, window_text_id, &new_text)?;
+        if self.has_creature_hook(CreatureHook::TextEdit, cid) {
+            let args = [
+                creature_arg(cid),
+                item_arg(win.item_id),
+                EventArg::Text(new_text.clone()),
+            ];
+            let refused = self
+                .run_creature_hook(CreatureHook::TextEdit, cid, &args)
+                .refuses();
+            if refused {
+                // TFS `setWriteItem(nullptr)`: nothing more is written through this window.
+                if let Some(w) = self.script_env.write_windows.get(&cid)
+                    && w.window_id == window_text_id
+                {
+                    self.script_env.write_windows.remove(&cid);
+                }
+                return Ok(());
+            }
+            (win, old_text, owner) = self.check_write_item(cid, window_text_id, &new_text)?;
+        }
+        if new_text == old_text {
+            return Ok(());
+        }
+        let writer_name = match self.creatures.get(cid) {
+            Some(CreatureKind::Player(p)) => p.base.name.clone(),
+            _ => return Err(ReturnValue::NotPossible),
+        };
+        // 7.9: the text window shows the day of the last writing (TFS `Game::playerWriteItem`
+        // `setDate(time(nullptr))`); 7.72 keeps only the editor.
+        let written_at = (self.codec.version().raw() >= 790).then(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+        });
+        if let Some(item) = self.items.get_mut(win.item_id) {
+            item.set_text(new_text);
+            item.set_writer(writer_name);
+            if let Some(at) = written_at {
+                item.set_written_date(at);
+            }
+        }
+        if let Some(owner) = owner {
+            self.send_player_stats(owner);
+            self.send_player_stats(owner);
+        }
+        Ok(())
+    }
+
+    /// The checks of [`Self::player_write_item`]: the window, the text now on the item, and
+    /// the player who carries it.
+    fn check_write_item(
+        &mut self,
+        cid: CreatureId,
+        window_text_id: u32,
+        new_text: &str,
+    ) -> Result<(WriteWindow, String, Option<CreatureId>), ReturnValue> {
         let Some(win) = self.script_env.write_windows.get(&cid).copied() else {
             return Err(ReturnValue::NotPossible);
         };
@@ -1085,22 +1178,7 @@ impl GameWorld {
                 return Err(ReturnValue::NotPossible);
             }
         }
-        if new_text == old_text {
-            return Ok(());
-        }
-        let writer_name = match self.creatures.get(cid) {
-            Some(CreatureKind::Player(p)) => p.base.name.clone(),
-            _ => return Err(ReturnValue::NotPossible),
-        };
-        if let Some(item) = self.items.get_mut(win.item_id) {
-            item.set_text(new_text);
-            item.set_writer(writer_name);
-        }
-        if let Some(owner) = owner {
-            self.send_player_stats(owner);
-            self.send_player_stats(owner);
-        }
-        Ok(())
+        Ok((win, old_text, owner))
     }
 
     /// F8 S5 — core two-object use logic for the ToDo execute arm ([`execute_player_use`]).
@@ -1116,46 +1194,25 @@ impl GameWorld {
         item_id: ItemId,
         target: crate::creature::todo::ActionObjectRef,
         source_pos: Position,
+        preferred_cid: Option<u8>,
     ) -> Result<(), ReturnValue> {
         let item_type = self
             .items
             .get(item_id)
             .map_or(ItemTypeId(0), |i| i.item_type);
-        if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
-            return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
-        }
-
-        // Action use-with after rune miss (`actions.cpp` `useItemEx` → `executeUse`).
+        // Action `onUse` (`actions.cpp` `useItemEx` -> `executeUse`): a script for this item goes
+        // first. What it returns false on is left to the rules below.
         let from = self
             .script_item_position(item_id)
             .unwrap_or_else(|| Position::new(0, 0, 0));
         let to = target.pos;
         let target_item =
             self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
-        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`) before any script; a key
-        // that does not match throws into the use's `RESULT` catch.
-        // `TCreature::Use` sets `EarliestMultiuseTime` before `::Use` (`cract.c:513`), so
-        // a use that throws still exhausts.
-        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
-            self.player_apply_multiuse_exhaust(cid);
-            return result;
-        }
-        // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`) run before Lua.
-        if self.tool_multiuse_772(cid, item_id, target_item) {
-            self.player_apply_multiuse_exhaust(cid);
-            return Ok(());
-        }
         let target_creature = if target_item.is_none() {
             self.resolve_creature_at_action_target(cid, target)
         } else {
             None
         };
-        if let Err(rv) =
-            self.liquid_container_not_usable_772(cid, item_id, target_item, target_creature, to)
-        {
-            self.player_apply_multiuse_exhaust(cid);
-            return Err(rv);
-        }
         if crate::lua::scope::fire_on_use_action(
             self,
             cid,
@@ -1166,21 +1223,32 @@ impl GameWorld {
             to,
             crate::lua::scope::is_hotkey_use_position(source_pos),
         ) {
-            self.player_apply_multiuse_exhaust(cid);
+            return Ok(());
+        }
+        if let Some(rune) = self.spells.runes_by_id.get(&item_type.get()).cloned() {
+            return self.player_cast_rune(conn_id, cid, item_id, &rune, target);
+        }
+        // 7.72 `Use` key arm (`operate.cc:1709` `UseKeyDoor`): a key that does not match throws
+        // into the use's `RESULT` catch.
+        if let Some(result) = crate::doors::use_key_772(self, item_id, target_item, to) {
+            return result;
+        }
+        // 7.72 tool `MultiUse` rules (`moveuse.cc:2234` `UseObjects`), for a tool whose script did
+        // not call them.
+        if self.tool_multiuse_772(cid, item_id, target_item) {
             return Ok(());
         }
 
-        self.player_apply_multiuse_exhaust(cid);
         // No rule took the pair: `UseObjects` throws `NOTUSABLE` (`moveuse.c:1670`).
         // A container type marked usable by the item data still opens.
         if self.items_db.is_container(item_type) || self.items_db.is_depot(item_type) {
-            self.try_open_container_for_item(conn_id, cid, item_id, None);
+            self.try_open_container_for_item(conn_id, cid, item_id, preferred_cid);
             return Ok(());
         }
         Err(ReturnValue::CannotUseThisObject)
     }
 
-    /// Rune use-with → Lua `onCastSpell`.
+    /// Rune use-with → the rule its file names, else Lua `onCastSpell`.
     /// Pack: `RuneSpell::castSpell` / `playerCastRune` — `spells.cpp`.
     /// Corpus: `UseMagicItem` — `magic.cc:4059-4089` (target walk, `CheckRuneLevel`,
     /// `EarliestSpellTime`, aggressive PZ) then impact; no charge on pre-try fail.
@@ -1239,15 +1307,29 @@ impl GameWorld {
         if !crate::spell::rune_magic_level_ok(maglevel, required, ignore_spell_check) {
             return Err(ReturnValue::NotRequiredLevelToUseRune);
         }
+        // 8.x runes also name a level (`rune:level`); 7.72 runes leave it at 0.
+        let level = self.creatures.player(cid).map_or(0, |p| p.level);
+        if !ignore_spell_check && rune.level > 0 && level < rune.level as i32 {
+            return Err(ReturnValue::NotEnoughLevel);
+        }
         if !no_exhaustion {
             let server_ms = self.clock.server_ms;
-            let spell_ready = self
-                .creatures
-                .get(cid)
-                .is_none_or(|k| k.base().spell_ready_at(server_ms));
+            let spell_ready = if self.mechanics.profile.spell_groups {
+                let group =
+                    crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
+                self.spell_group_ready(cid, group, server_ms)
+            } else {
+                self.creatures
+                    .get(cid)
+                    .is_none_or(|k| k.base().spell_ready_at(server_ms))
+            };
             if !spell_ready {
                 return Err(ReturnValue::YouAreExhausted);
             }
+        }
+        // 8.4 Protector, Swift Foot and Sharpshooter forbid some runes while they last.
+        if self.spell_buff_blocks(cid, rune.is_aggressive) {
+            return Err(ReturnValue::NotPossible);
         }
         if rune.is_aggressive {
             let caster_pos = self.creatures.get(cid).map(|k| k.position());
@@ -1269,12 +1351,24 @@ impl GameWorld {
                 return Err(ReturnValue::NotEnoughRoom);
             }
         }
+        // 8.41 attack delay, 8.5 black skull, 8.53 stacking (`pvp_rules.rs`).
+        if let Some(rv) = self.pvp_cast_refusal(
+            cid,
+            rune.is_aggressive,
+            !rune.need_target,
+            target_creature,
+            &rune.name,
+        ) {
+            return Err(rv);
+        }
         // NOCREATURE is thrown only after the pre-try gates (`magic.cc:4085-4107`).
         if rune.need_target && target_creature.is_none() {
-            if let Some(variation) =
-                crate::rune::use_magic_item_772::rune_damage_variation(ItemTypeId(rune.rune_id))
+            // The arm of a single-target damage rune rolls `ComputeDamage` (`magic.cc:776`)
+            // before `Combat` finds there is no creature (`magic.cc:872`).
+            if let Some(SpellRule::Damage(damage)) = &rune.rule
+                && damage.radius.is_none()
             {
-                let _ = self.parity_random(-variation, variation);
+                let _ = self.parity_random(-damage.variation, damage.variation);
             }
             // `NOCREATURE` is thrown inside `UseMagicItem`'s own `try` (`magic.cc:4142`),
             // which answers with POFF and the result and returns: the use itself
@@ -1288,16 +1382,10 @@ impl GameWorld {
         } else {
             None
         };
-        let ok = if crate::rune::use_magic_item_772::is_native_rune(ItemTypeId(rune.rune_id)) {
+        let ok = if let Some(rule) = &rune.rule {
             let dest_item =
                 self.resolve_use_object(cid, target.pos, target.stack_pos, target.sprite_id);
-            match self.cast_native_rune_772(
-                cid,
-                ItemTypeId(rune.rune_id),
-                target.pos,
-                dest_item,
-                target_creature,
-            ) {
+            match self.cast_rune_rule_772(cid, rune, rule, target.pos, dest_item, target_creature) {
                 Ok(()) => true,
                 Err(rv) => {
                     self.rune_use_failed(cid, rv);
@@ -1306,6 +1394,8 @@ impl GameWorld {
             }
         } else {
             self.script_env.rune_effect_exhaust = true;
+            // `Heal(dest, ...)` heals this one creature, not everybody on its tile.
+            self.script_env.combat_only_target = target_creature.filter(|_| !rune.is_aggressive);
             let ok = crate::lua::scope::fire_on_cast_rune(
                 self,
                 ItemTypeId(rune.rune_id),
@@ -1314,6 +1404,7 @@ impl GameWorld {
                 target_pos,
             );
             self.script_env.rune_effect_exhaust = false;
+            self.script_env.combat_only_target = None;
             ok
         };
         if !ok {
@@ -1365,7 +1456,6 @@ impl GameWorld {
         if let Some(conn) = self.conn_for_creature(cid) {
             self.send_cancel_message(conn, result);
         }
-        self.player_apply_multiuse_exhaust(cid);
     }
 
     /// 7.72 `DeleteRune` → `Change(Obj, CHARGES, n - 1)` (`magic.cc:4057`,
@@ -1394,6 +1484,15 @@ impl GameWorld {
             .is_some_and(|t| t.light_level > 0);
         if in_body && gives_light {
             self.change_creature_light(cid);
+        }
+        // 8.60 stackable runes weigh per rune, so the spent one leaves the load.
+        if self
+            .items_db
+            .items
+            .get(&item_type)
+            .is_some_and(tfs_rust_content::otb::ItemType::stackable)
+        {
+            self.recompute_player_inventory_weight(cid);
         }
         self.send_player_stats(cid);
     }
@@ -1446,7 +1545,18 @@ impl GameWorld {
         rune: &tfs_rust_content::spells::RuneSpellDef,
     ) {
         self.player_apply_multiuse_exhaust(cid);
-        if rune.cooldown_spell_time {
+        if self.mechanics.profile.spell_groups {
+            // 8.1: a rune exhausts its group like a spell of the same kind.
+            let group =
+                crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
+            let ms = crate::game_world::chat::spell_group_exhaust_ms(
+                rune.group,
+                rune.group_cooldown,
+                rune.is_aggressive,
+            );
+            self.player_apply_spell_group_exhaust(cid, group, ms);
+            self.attack_spell_delays_swing(cid, group, ms);
+        } else if rune.cooldown_spell_time {
             let delay = self.spell_exhaust_delay_ms(rune.cooldown);
             self.player_apply_spell_exhaust_ms(cid, delay);
         }
@@ -1480,12 +1590,17 @@ impl GameWorld {
             return None;
         }
         let tile = self.map.get_tile(target.pos)?;
-        crate::spell::prefer_rune_tile_target(
-            caster,
-            tile.body().creatures(),
-            aggressive,
-            target.creature_id,
-        )
+        let creatures = tile.body().creatures();
+        if aggressive {
+            crate::spell::attack_rune_tile_target(caster, creatures)
+        } else {
+            crate::spell::healing_rune_tile_target(
+                caster,
+                creatures,
+                target.creature_id,
+                self.mechanics.profile.healing_runes_prefer_caster,
+            )
+        }
     }
 
     /// C++ `Actions::internalUseItem` container branch — toggle if already open; else `addContainer(index, ...)`.
@@ -1559,6 +1674,16 @@ impl GameWorld {
                 .container_registry
                 .close_container_for_player(cid, open_cid);
             self.send_close_container_packet(conn_id, open_cid);
+            return;
+        }
+
+        // 7.8 loot protection and 8.53 stacking (`pvp_rules.rs`).
+        if self.loot_protection_denies(cid, item_id) {
+            self.send_cancel_message(conn_id, ReturnValue::YouAreNotTheOwner);
+            return;
+        }
+        if self.player_too_crowded(cid) && self.item_is_corpse(item_id) {
+            self.send_cancel_message(conn_id, ReturnValue::TooCrowded);
             return;
         }
 
@@ -1934,6 +2059,52 @@ mod tests {
             world.items.get(paper).map(|i| i.text().to_string()),
             Some("hello".into())
         );
+    }
+
+    /// The text window names the last editor (7.72 `SendEditText`, the last string); before 7.6
+    /// it did not. The item keeps the name either way.
+    #[test]
+    fn the_text_window_names_the_last_editor_only_since_7_6() {
+        use std::sync::Arc;
+        use tfs_rust_content::otb::ItemType;
+
+        for (hide, end) in [(true, &b"hello\0\0"[..]), (false, &b"hello\x03\0Bob"[..])] {
+            let mut world = crate::test_support::beat_driven_test_world();
+            world.mechanics.profile.hide_last_editor = hide;
+            Arc::make_mut(&mut world.items_db).items.insert(
+                ItemTypeId(2814),
+                ItemType {
+                    id: 2814,
+                    server_id: 2814,
+                    client_id: 2814,
+                    can_write_text: true,
+                    can_read_text_override: Some(true),
+                    max_text_len: 1024,
+                    ..ItemType::default()
+                },
+            );
+            let pos = Position::new(91, 91, 7);
+            crate::test_support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+            let mut paper = Item::new_single(2814);
+            paper.set_text("hello");
+            paper.set_writer("Bob");
+            let paper = world.items.insert(paper);
+            world
+                .internal_add_item_to_tile(pos, paper, crate::cylinder::CylinderFlags::NONE)
+                .expect("paper");
+            let cid = insert_player(&mut world, test_player("Hero", pos));
+            world.register_conn_mapping(ConnId(1), cid);
+            world.sessions.outgoing.clear();
+            world
+                .player_open_text_window(ConnId(1), cid, paper)
+                .expect("window");
+            let window = world.sessions.outgoing[&ConnId(1)]
+                .iter()
+                .find(|p| p[0] == 0x96)
+                .expect("text window");
+            assert!(window.ends_with(end), "{window:?}");
+            assert_eq!(world.items.get(paper).unwrap().writer(), "Bob");
+        }
     }
 
     /// 772 type 1369 is "an archway" (`objects.srv`), no floor change: with no use rule

@@ -155,7 +155,9 @@ impl GameWorld {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as i64),
         );
-        row.skull = if player.playerkiller_end != 0 {
+        row.skull = if self.player_has_black_skull(cid) {
+            SkullType::Black as u8 as i8
+        } else if player.playerkiller_end != 0 {
             SkullType::Red as u8 as i8
         } else {
             SkullType::None as u8 as i8
@@ -180,8 +182,10 @@ impl GameWorld {
 
         // TFS `players.conditions` blob — `IOLoginData::savePlayer` (`iologindata.cpp:647-654`).
         // 772 persists the same buffs as skill Cycle fields (`crplayer.cc` skill Save).
-        let conditions_blob =
-            crate::condition_blob::serialize_conditions(&player.base.active_conditions);
+        let conditions_blob = crate::condition_blob::serialize_conditions(
+            &player.base.active_conditions,
+            self.clock.server_ms,
+        );
         row.conditions = if conditions_blob.is_empty() {
             None
         } else {

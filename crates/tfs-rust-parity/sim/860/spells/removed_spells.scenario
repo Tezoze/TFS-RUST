@@ -1,0 +1,32 @@
+# 8.1 removed spells (data/versions/860/removed.txt; docs/860/SPELLS_POTIONS_860.md "Removed
+# for 8.60"): Poison Storm (exevo gran mas pox) is gone, so its words are only talk and cost
+# nothing; the Wild Growth instant (exevo grav vita) became a rune (rev 319249) and makes no
+# rush wood; Force Strike's words (exori mort) now cast Death Strike, level 16 (rev 277953),
+# where Force Strike was level 11. The 7.72 counterpart is sim/772/spells/removed_spells.
+name sim_860_removed_spells
+version 860
+seed 20
+beats 120
+arena 5
+player p1 0 0
+premium p1
+vocation p1 elder_druid
+level p1 60
+hp p1 2000 2000
+mana p1 2000 2000
+player p2 0 2
+premium p2
+vocation p2 sorcerer
+level p2 12
+mana p2 200 200
+learn p2 exori mort
+at 1 p1 turn e
+at 2 p1 say exevo gran mas pox
+at 50 p1 say exevo grav vita
+at 2 p2 say exori mort
+expect 2 p1 mana delta = 0
+expect 2 p2 hears from:p1 exevo gran mas pox
+expect 50 p1 mana delta = 0
+expect 50 tile 1 0 has 2130 0
+expect 2 p2 mana delta = 0
+expect 2 p2 hears Your level is too low

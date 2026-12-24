@@ -23,7 +23,7 @@ function Item.isPlayer(self)
 end
 
 function Item.isTeleport(self)
-	return false
+	return self:getType():getType() == ITEM_TYPE_TELEPORT
 end
 
 function Item.isTile(self)

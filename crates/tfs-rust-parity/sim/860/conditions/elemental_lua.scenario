@@ -1,0 +1,32 @@
+# 8.1 freezing, dazzled and cursed (elemental_conditions from 810; TibiaWiki `Updates/8.1`
+# rev 282785). No creature in the 8.60 data applies them (docs/860/README.md), so a script
+# does: 8 hit points every 2 rounds for 4 s. Each player shows the condition and its
+# icon bit in 0xA2 (freezing 1 << 9, dazzled 1 << 10, cursed 1 << 11; client RE,
+# docs/860/README.md), loses 16 hit points as ice, holy and death damage, and the
+# condition then ends.
+name sim_860_conditions_elemental_lua
+version 860
+seed 1
+beats 200
+arena 4
+player p1 0 0
+hp p1 500 500
+player p2 0 2
+hp p2 500 500
+player p3 0 -2
+hp p3 500 500
+at 2 world lua local c = Condition(CONDITION_FREEZING) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p1):addCondition(c)
+at 2 world lua local c = Condition(CONDITION_DAZZLED) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p2):addCondition(c)
+at 2 world lua local c = Condition(CONDITION_CURSED) c:setParameter(CONDITION_PARAM_CYCLE, 8) c:setParameter(CONDITION_PARAM_MAX_COUNT, 2) c:setParameter(CONDITION_PARAM_TICKS, 4000) Player($p3):addCondition(c)
+expect 3 p1 condition freezing
+expect 3 p2 condition dazzled
+expect 3 p3 condition cursed
+expect 2..4 p1 got 0xa2 00 02
+expect 2..4 p2 got 0xa2 00 04
+expect 2..4 p3 got 0xa2 00 08
+expect 2..200 p1 hp delta = -16
+expect 2..200 p2 hp delta = -16
+expect 2..200 p3 hp delta = -16
+expect 200 p1 not condition freezing
+expect 200 p2 not condition dazzled
+expect 200 p3 not condition cursed

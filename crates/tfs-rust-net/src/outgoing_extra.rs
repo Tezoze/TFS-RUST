@@ -225,6 +225,14 @@ pub fn send_relogin_window(unfair_fight_reduction: u8) -> NetworkMessage {
     m
 }
 
+/// 8.55+ report answer — opcode `0xF2`, `str text` (8.60 client 0x414d70).
+pub fn send_report_answer(text: &str) -> NetworkMessage {
+    let mut m = NetworkMessage::new();
+    m.write_u8(tfs_rust_common::protocol_opcodes::server::REPORT_ANSWER);
+    m.write_string(text);
+    m
+}
+
 /// `ProtocolGame::sendClosePrivate` — opcode `0xB3` (`gameserver/src/protocolgame.cpp:1265` /
 /// `src/protocolgame.cpp:1667`). Era-identical layout: `byte + u16 channelId`.
 pub fn send_close_private(channel_id: u16) -> NetworkMessage {
@@ -432,8 +440,8 @@ pub struct ShopItemWire {
 
 /// `ProtocolGame::sendShop` — opcode `0x7A`.
 ///
-/// 8.0 writes `getLiquidColor` (`800src/tools.cpp`). 7.72 and 10.98 keep
-/// `serverFluidToClient`.
+/// 8.0 writes `getLiquidColor` (`800src/tools.cpp`), the 8.60 classic window the
+/// server fluid type. 7.72 and 10.98 keep `serverFluidToClient`.
 pub fn send_shop(
     npc_name: &str,
     items: &[ShopItemWire],
@@ -442,7 +450,7 @@ pub fn send_shop(
     let mut m = NetworkMessage::new();
     m.write_u8(0x7A);
     // 8.60 client (0x40f6a0): no NPC name, `u8 n`, names kept to 34 bytes.
-    let classic = version.raw() == 860;
+    let classic = version.caps().npc_shop_classic;
     let n = if classic {
         let n = items.len().min(u8::MAX as usize);
         m.write_u8(n as u8);
@@ -456,7 +464,14 @@ pub fn send_shop(
     for it in items.iter().take(n) {
         m.write_u16(it.client_id);
         if it.is_fluid {
-            let color = if matches!(version.raw(), 800 | 860) {
+            // 8.60 client: the byte is the fluid type itself, 7.72 numbering plus 13 rum,
+            // 14 fruit juice, 15 coconut milk, 16 tea, 17 mead. The client keeps it as is
+            // (0x40f6a0) and turns it into a sprite colour only when drawing (0x4fec60:
+            // 2|10 purple, 5|11 red, 3|4|7|13|16|17 brown, 8|12|14 yellow, 9|15 white,
+            // 6 green); look, buy and sell (0x405560/0x405710/0x4058f0) send it back.
+            let color = if classic {
+                it.fluid_subtype
+            } else if version.raw() == 800 {
                 crate::codec::liquid_color_800(it.fluid_subtype)
             } else {
                 crate::item_encode::server_fluid_to_client(it.fluid_subtype)
@@ -490,7 +505,7 @@ pub fn send_sale_item_list(
 ) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0x7B);
-    if version.raw() == 860 {
+    if version.caps().npc_shop_classic {
         m.write_u32(coins_total.min(u64::from(u32::MAX)) as u32);
     } else {
         m.write_u64(coins_total);
@@ -1273,5 +1288,39 @@ mod outfit_window_860_tests {
         let b = send_outfit_window_860(&current(), &many).into_bytes();
         assert_eq!(b[8], 25);
         assert_eq!(b.len(), 9 + 25 * (2 + 2 + 1 + 1));
+    }
+}
+
+#[cfg(test)]
+mod shop_fluid_tests {
+    use super::*;
+
+    fn vial(fluid: u8) -> ShopItemWire {
+        ShopItemWire {
+            client_id: 2874,
+            fluid_subtype: fluid,
+            is_fluid: true,
+            real_name: "vial".into(),
+            weight: 180,
+            buy_price: 5,
+            sell_price: 0,
+        }
+    }
+
+    /// The 8.60 client keeps the byte as the fluid type and colours it only when
+    /// drawing (0x4fec60), so mana (10) and wine (2) go out as themselves.
+    #[test]
+    fn shop_860_sends_the_fluid_type() {
+        let b = send_shop("Frodo", &[vial(10), vial(2)], ProtocolVersion::V860).into_bytes();
+        assert_eq!(&b[..5], &[0x7A, 2, 0x3A, 0x0B, 10]);
+        let second = 1 + 1 + 2 + 1 + 2 + 4 + 4 + 4 + 4;
+        assert_eq!(&b[second..second + 3], &[0x3A, 0x0B, 2]);
+    }
+
+    #[test]
+    fn shop_800_keeps_the_colour() {
+        let b = send_shop("Frodo", &[vial(10)], ProtocolVersion::V800).into_bytes();
+        let at = 1 + 2 + 5 + 2 + 2;
+        assert_eq!(b[at], 2, "mana is purple on the 8.0 palette");
     }
 }

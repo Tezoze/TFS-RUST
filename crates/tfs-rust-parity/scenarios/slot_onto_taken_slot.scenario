@@ -1,0 +1,32 @@
+# Dragging a worn object onto a taken slot: the object there would have to go where the dragged one still
+# is, so its refusal is the answer and nothing moves (cract.c Move, operate.c CheckInventoryDestination).
+name slot_onto_taken_slot
+seed 5
+beats 330
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 ammo 3060
+equip p1 right 3031 29
+equip p1 left 3281
+equip p1 head 3351
+player p2 2 0
+vocation p2 knight
+equip p2 bag 2854
+equip p2 left 3264
+equip p2 right 3412
+equip p2 ammo 3277
+at 10 p1 shift 2854 bag ammo
+at 40 p1 shift 3031 right left
+at 70 p1 shift 3281 left right
+at 100 p1 shift 3031 right ammo
+at 130 p1 shift 3351 head ammo
+at 160 p1 shift 3060 ammo head
+at 190 p1 shift 3060 ammo bag
+at 10 p2 shift 3264 left right
+at 40 p2 shift 3412 right left
+at 70 p2 shift 3277 ammo left
+at 100 p2 shift 2854 bag right
+at 130 p2 shift 3264 left ammo
+wire

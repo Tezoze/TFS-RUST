@@ -3,12 +3,14 @@
 //! - Pack: `spells.cpp` `Spell::playerSpellCheck`, `playerInstantSpellCheck`.
 //! - Corpus: `magic.cc` `CheckRuneLevel` / `CheckAccount` / `UseMagicItem` target walk.
 
+pub(crate) mod buff_840;
 pub(crate) mod challenge_772;
 pub(crate) mod gm_teleport_772;
 pub(crate) mod go_strength_772;
 pub(crate) mod heal_friend_772;
 pub(crate) mod learn;
 pub(crate) mod mana;
+pub(crate) mod reload;
 pub(crate) mod support_772;
 
 use std::collections::HashMap;
@@ -158,27 +160,31 @@ pub fn rune_magic_level_ok(player_ml: i32, required: u32, ignore_spell_check: bo
     player_ml >= required as i32
 }
 
-/// `UseMagicItem` dest-creature walk (`magic.cc:4059-4081`).
+/// `UseMagicItem` dest-creature walk (`magic.cc:4059-4081`) of an attack rune.
 ///
-/// `creatures` is bottom→top (tile push order). Aggressive: last non-self wins.
-/// Non-aggressive: self wins if present; otherwise `seed` (clicked creature) is kept.
-pub fn prefer_rune_tile_target(
+/// The walk takes every creature that is not the caster, from the newest (`PlaceObject` puts it in
+/// front, `map.cc:2017`) to the oldest, so it ends on the oldest one, whichever was clicked.
+/// `creatures` is oldest first (tile push order). The caster is the target only when alone.
+pub fn attack_rune_tile_target(caster: CreatureId, creatures: &[CreatureId]) -> Option<CreatureId> {
+    let mut others = creatures.iter().filter(|&&id| id != caster);
+    others.next().or_else(|| creatures.first()).copied()
+}
+
+/// The same walk for a rune that is not aggressive: the caster if they stand on the tile and
+/// the version prefers them (`MechanicsProfile::healing_runes_prefer_caster`), otherwise the
+/// creature used on. A click on the map names none (`seed`); it finds the newest creature,
+/// which `PlaceObject` puts in front of the others (`map.cc:2017`) and the client draws on top.
+pub fn healing_rune_tile_target(
     caster: CreatureId,
     creatures: &[CreatureId],
-    aggressive: bool,
     seed: Option<CreatureId>,
+    prefer_caster: bool,
 ) -> Option<CreatureId> {
-    let seed = seed.filter(|id| creatures.contains(id));
-    let mut target = seed;
-    for &other in creatures {
-        let replace = target.is_none()
-            || (aggressive && other != caster && Some(other) != target)
-            || (!aggressive && other == caster && Some(other) != target);
-        if replace {
-            target = Some(other);
-        }
+    if prefer_caster && creatures.contains(&caster) {
+        return Some(caster);
     }
-    target
+    seed.filter(|id| creatures.contains(id))
+        .or_else(|| creatures.last().copied())
 }
 
 #[cfg(test)]

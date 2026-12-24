@@ -1,0 +1,16 @@
+# An attack refused when it runs (a protection zone) yields: Execute's catch waits a moment, not a
+# second (cract.c TCreature::Execute).
+name attack_refused_yields
+seed 5
+beats 220
+arena 9
+pz -7 -7 -3 7
+player p1 0 0
+vocation p1 knight
+player p2 1 0
+vocation p2 knight
+at 2 p1 tactics 1 0 0
+at 3 p1 attack p2
+at 100 p2 path w w w w
+at 88 p1 path s
+wire

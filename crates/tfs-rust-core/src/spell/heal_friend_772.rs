@@ -12,9 +12,11 @@
 //! 6. `EFFECT_MAGIC_BLUE` on the caster, then `EFFECT_MAGIC_GREEN` on the target.
 //!
 //! Steps 1-3 run before the mana check, so the cast path calls
-//! [`GameWorld::heal_friend_target_772`] first and [`GameWorld::cast_heal_friend_spell_772`]
+//! [`GameWorld::heal_friend_check_772`] first and [`GameWorld::cast_heal_friend_772`]
 //! after mana is spent. Spell flags are 10 (`magic.cc:5031`): aggressive bit off, flag 8
 //! (multiplier at least 100) on.
+
+use tfs_rust_content::spell_rule::HealFriendRule;
 
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
@@ -23,19 +25,7 @@ use crate::return_value::ReturnValue;
 
 const EFFECT_MAGIC_BLUE: u8 = 13;
 const EFFECT_MAGIC_GREEN: u8 = 15;
-/// `ComputeDamage(Actor, SpellNr, 120, 40)`.
-const BASE: i32 = 120;
-const VARIATION: i32 = 40;
 use crate::player::ACCOUNT_TYPE_GAMEMASTER;
-
-pub(crate) fn is_heal_friend_words(words: &str) -> bool {
-    let key: String = words
-        .chars()
-        .filter(|c| !matches!(c, ',' | ' '))
-        .collect::<String>()
-        .to_ascii_lowercase();
-    key == "exurasio"
-}
 
 impl GameWorld {
     /// `IdentifyPlayer(Name, ExactMatch = false, IgnoreGamemasters = true)`.
@@ -79,20 +69,8 @@ impl GameWorld {
         }
     }
 
-    /// Steps 1-3 of `HealFriend`. `None` when `words` is not Heal Friend.
-    pub(crate) fn heal_friend_target_772(
-        &self,
-        words: &str,
-        actor: CreatureId,
-        name: &str,
-    ) -> Option<Result<CreatureId, ReturnValue>> {
-        if !is_heal_friend_words(words) {
-            return None;
-        }
-        Some(self.heal_friend_check_772(actor, name))
-    }
-
-    fn heal_friend_check_772(
+    /// Steps 1-3 of `HealFriend`.
+    pub(crate) fn heal_friend_check_772(
         &self,
         actor: CreatureId,
         name: &str,
@@ -114,49 +92,58 @@ impl GameWorld {
         {
             return Err(ReturnValue::DestinationOutOfReach);
         }
+        // Summer 2007: no healing through walls.
+        if self.mechanics.profile.spell_rules_2007 && !self.map.is_sight_clear(from, to) {
+            return Err(ReturnValue::CreatureIsNotReachable);
+        }
         if health <= 0 {
             return Err(ReturnValue::PlayerWithThisNameIsNotOnline);
         }
         Ok(target)
     }
 
-    /// `ComputeDamage` roll before `HealFriend`: drawn even when the cast is refused.
-    pub(crate) fn heal_friend_roll_772(&mut self) -> i32 {
-        BASE + self.parity_random(-VARIATION, VARIATION)
-    }
-
-    /// Steps 5-6 of `HealFriend`, after `CheckMana` spent the mana. `None` when `words` is
-    /// not Heal Friend.
-    pub(crate) fn cast_heal_friend_spell_772(
+    /// The `ComputeDamage` roll and steps 5-6 of `HealFriend`, after `CheckMana` spent the mana.
+    pub(crate) fn cast_heal_friend_772(
         &mut self,
-        words: &str,
+        heal: &HealFriendRule,
         actor: CreatureId,
         name: &str,
-    ) -> Option<bool> {
-        if !is_heal_friend_words(words) {
-            return None;
-        }
+    ) -> bool {
         // Nothing has changed since the pre-mana check (same packet, no script between).
         let Ok(target) = self.heal_friend_check_772(actor, name) else {
-            return Some(false);
+            return false;
         };
-        let rolled = self.heal_friend_roll_772();
         let (level, magic) = match self.creatures.player(actor) {
             Some(p) => (p.level, p.skills.maglevel),
-            None => return Some(false),
+            None => return false,
         };
-        let amount = crate::combat::math::heal_damage(
-            &self.mechanics.profile,
-            &self.mechanics.hooks,
-            level,
-            magic,
-            rolled,
-            false,
-            true,
-        );
+        let amount = match *heal {
+            HealFriendRule::PerMagicLevel { min, max } => {
+                let (lo, hi) = crate::combat::math::additive_spell_range(
+                    self.mechanics.profile.heal_coeff.level_div,
+                    level,
+                    magic,
+                    f64::from(min),
+                    0.0,
+                    f64::from(max),
+                    0.0,
+                );
+                self.parity_random(lo, hi)
+            }
+            HealFriendRule::Roll { heal, variation } => crate::combat::math::heal_damage(
+                &self.mechanics.profile,
+                &self.mechanics.hooks,
+                level,
+                magic,
+                heal + self.parity_random(-variation, variation),
+                false,
+                true,
+            ),
+        };
+        let amount = self.script_heal(Some(actor), target, amount);
         let health_before = self.creatures.get(target).map_or(0, |k| k.base().health);
         if self.add_health(target, amount).is_err() {
-            return Some(false);
+            return false;
         }
         // `HitPoints->Change` still announces the health bar when the target was already at
         // full health (no player data then); `addHealth` sends nothing without a change.
@@ -173,13 +160,12 @@ impl GameWorld {
         if let Some(pos) = target_pos {
             self.broadcast_magic_effect(pos, EFFECT_MAGIC_GREEN);
         }
-        Some(true)
+        true
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_heal_friend_words;
     use crate::return_value::ReturnValue;
     use crate::test_support::{insert_player, minimal_world, test_player};
     use tfs_rust_common::Position;
@@ -198,12 +184,5 @@ mod tests {
         senior.account_type = 3;
         let senior = insert_player(&mut world, senior);
         assert_eq!(world.identify_player_772("Bob~"), Ok(senior));
-    }
-
-    #[test]
-    fn heal_friend_words() {
-        assert!(is_heal_friend_words("exura sio"));
-        assert!(is_heal_friend_words("ex,ura, sio"));
-        assert!(!is_heal_friend_words("exura"));
     }
 }

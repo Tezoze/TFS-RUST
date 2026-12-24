@@ -1,0 +1,30 @@
+# 8.1 Terra Wave (exevo tera hur, TibiaWiki "Terra Wave" rev 294061): druids, level 38, 210 mana.
+# Damage floor(level/5) + ml*3.5 to + ml*7 ("Formulae" rev 322095): level 40, magic level 20
+# gives 78 to 148 on the yeti in front.
+name sim_860_wave_terra
+version 860
+seed 21
+beats 4
+arena 1
+# Mountains around the two squares keep the yeti where it is.
+item 1112 1 1
+item 1112 1 -1
+item 1112 0 1
+item 1112 0 -1
+item 1112 -1 -1
+item 1112 -1 0
+item 1112 -1 1
+player p1 0 0
+premium p1
+vocation p1 druid
+level p1 40
+hp p1 2000 2000
+mana p1 1500 1500
+skill p1 magic 20
+learn p1 exevo tera hur
+monster m1 yeti 1 0
+at 1 p1 turn e
+at 2 p1 say exevo tera hur
+expect 2 p1 mana delta = -210
+expect 2 m1 hp delta <= -78
+expect 2 m1 hp delta >= -148

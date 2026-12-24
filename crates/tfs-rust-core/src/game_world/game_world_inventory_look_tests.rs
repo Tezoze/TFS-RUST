@@ -201,10 +201,12 @@ fn monster_look_uses_name_description() {
                 immunity_physical: false,
                 immunity_paralyze: false,
                 immunity_outfit: false,
+                ..MonsterDefenses::default()
             },
             max_summons: 0,
             summons: Vec::new(),
             talk_texts: Vec::new(),
+            events: Vec::new(),
         },
     );
     world.monsters_db = Arc::new(MonsterDatabase { monsters });

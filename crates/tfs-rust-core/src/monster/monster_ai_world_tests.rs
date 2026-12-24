@@ -86,6 +86,45 @@ fn close_chase_walks_in_from_keep_distance_band() {
     );
 }
 
+/// `ToDoAttack` follows the walk whatever the range of the monster's spells
+/// (`crnonpl.c` `TMonster::IdleStimulus`); `CanToDoAttack` refuses only beyond 8 squares.
+/// The spell of the test monster does not reach the target here.
+#[test]
+fn attacking_distance_fighter_queues_its_attack_from_eight_squares() {
+    let mut world = beat_driven_test_world();
+    let mpos = Position::new(100, 100, 7);
+    let ppos = Position::new(108, 100, 7);
+    for x in 100..=108u16 {
+        ensure_walkable_tile(&mut world.map, Position::new(x, 100, 7), ItemTypeId(150));
+    }
+    let monster =
+        insert_monster_with_config(&mut world, "Hunter", mpos, 200, dist_idle_monster_config(4));
+    let player = insert_player(&mut world, test_player("Hero", ppos));
+    world.map.register_creature_at(ppos, player);
+    if let Some(m) = world.creatures.monster_mut(monster) {
+        m.is_idle = false;
+        m.state = MonsterState::Attacking;
+        m.base.follow_target = Some(player);
+        m.base.attack_target = Some(player);
+        m.target_distance = 4;
+    }
+    assert!(
+        !world.monster_can_use_attack(monster, mpos, player),
+        "no spell reaches 8 squares"
+    );
+
+    assert!(world.monster_idle_maybe_enqueue_attack(monster));
+    assert!(
+        world
+            .creatures
+            .get(monster)
+            .unwrap()
+            .base()
+            .todo
+            .has_attack()
+    );
+}
+
 /// Fist `TDAttack` past distance 1 yields. The close-chase `ToDoGo` already ran
 /// at enqueue (`crcombat.cc:496-498`, `cract.cc:870-877`).
 #[test]
@@ -161,11 +200,10 @@ fn fillmap_reads_otb_bank_waypoints_from_data_pack() {
     );
 }
 
-/// Spider-area OTBM: srv `"a mountain"` banks (OTB server **4422+**, client 4411+) stay
-/// player-walkable (clear-solid); FillMap stays blocked via speed 0. Dirt walls keep
-/// `blockSolid` so players cannot pathfind through them to ladders.
+/// Mountains and dirt walls block players and monsters (`objects.srv` `Unpass`); the rock
+/// soil next to them (4394-4410) is walkable.
 #[test]
-fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
+fn mountains_block_and_rock_soil_is_walkable() {
     use std::path::Path;
 
     use crate::pathfinding::DEFAULT_TERRAIN_WAYPOINTS;
@@ -179,15 +217,16 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
         .expect("data-pack world with real items.otb");
     let pos = Position::new(100, 100, 7);
 
-    // OTB server 4422 ↔ client 4411 `"a mountain"` (not server 4417 — that row is walkable rock soil).
     const MOUNTAIN_BANK: ItemTypeId = ItemTypeId(4411);
-    assert!(
-        !world.items_db.is_unpassable(MOUNTAIN_BANK),
-        "OTBM mountain bank must stay player-walkable (no blockSolid)"
-    );
+    for id in [1099, 1127, 1128, MOUNTAIN_BANK.get(), 4444] {
+        assert!(
+            world.items_db.is_unpassable(ItemTypeId(id)),
+            "mountain {id} must block players"
+        );
+    }
     assert!(
         world.items_db.is_unpassable_for_field(MOUNTAIN_BANK),
-        "monsters still see mountain Bank+wp0 as field Unpass"
+        "monsters cannot enter a mountain"
     );
     ensure_walkable_tile(&mut world.map, pos, MOUNTAIN_BANK);
     assert!(
@@ -195,7 +234,6 @@ fn fillmap_mountain_rock_soil_blocked_clip_grass_defaults() {
         "mountain bank must stay FillMap-blocked via wp0"
     );
 
-    // Dirt walls must block players (ladder pathfind) after mountain-only clear-solid.
     assert!(
         world.items_db.is_unpassable(ItemTypeId(356)),
         "dirt wall must keep blockSolid so players cannot walk through"

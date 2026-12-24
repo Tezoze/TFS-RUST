@@ -11,11 +11,13 @@ use std::rc::Rc;
 
 use mlua::{Lua, RegistryKey, UserData, UserDataMethods, Value};
 
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_content::npcs::{
     NpcDestination, NpcShopDefinition, NpcShopItem, NpcShopMessages, NpcVoice, PendingNpcDefinition,
 };
 
 use crate::npc_dialogue::NpcDialogueProgram;
+use crate::script_watch::{self, ScriptType};
 
 /// Pending NPC registration snapshot (UserData for `_pending_npcs`).
 #[derive(Debug, Clone, Default)]
@@ -49,16 +51,18 @@ pub fn register_npc_type(lua: &Lua) -> Result<(), mlua::Error> {
         if name.trim().is_empty() {
             return Err(mlua::Error::runtime("NpcType: name must not be empty"));
         }
-        let file = current_file(lua);
+        let file = script_watch::file(lua);
+        let pending = Rc::new(RefCell::new(PendingNpc {
+            def: PendingNpcDefinition {
+                name,
+                source_file: file,
+                health_max: 100,
+                ..Default::default()
+            },
+        }));
+        script_watch::made(lua, ScriptType::NpcType, Rc::as_ptr(&pending) as usize);
         Ok(NpcTypeBuilder {
-            pending: Rc::new(RefCell::new(PendingNpc {
-                def: PendingNpcDefinition {
-                    name,
-                    source_file: file,
-                    health_max: 100,
-                    ..Default::default()
-                },
-            })),
+            pending,
             action_fns: Rc::new(RefCell::new(HashMap::new())),
             predicate_fns: Rc::new(RefCell::new(HashMap::new())),
             lifecycle_fns: Rc::new(RefCell::new(HashMap::new())),
@@ -81,25 +85,39 @@ fn field<T: mlua::FromLua>(table: &mlua::Table, key: &str) -> mlua::Result<Optio
     }
 }
 
-fn current_file(lua: &Lua) -> String {
-    let Ok(debug): Result<mlua::Table, _> = lua.globals().get("debug") else {
-        return "<lua>".into();
-    };
-    let Ok(getinfo): Result<mlua::Function, _> = debug.get("getinfo") else {
-        return "<lua>".into();
-    };
-    let Ok(info): Result<Value, _> = getinfo.call((2i32, "S")) else {
-        return "<lua>".into();
-    };
-    if let Value::Table(t) = info
-        && let Ok(source) = t.get::<String>("source")
-    {
-        let trimmed = source.trim_start_matches('@');
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
+const LOOK_FIELDS: &[&str] = &[
+    "lookType",
+    "lookHead",
+    "lookBody",
+    "lookLegs",
+    "lookFeet",
+    "lookAddons",
+    "lookTypeEx",
+    "lookMount",
+];
+const DESTINATION_FIELDS: &[&str] = &["name", "x", "y", "z", "price", "premium", "level"];
+const SHOP_FIELDS: &[&str] = &["items", "messages", "bag", "bagPrice"];
+const SHOP_ITEM_FIELDS: &[&str] = &["id", "subType", "buy", "sell", "name", "container"];
+const SHOP_MESSAGE_FIELDS: &[&str] = &[
+    "noShop",
+    "needMoney",
+    "needSpace",
+    "bought",
+    "sold",
+    "needItem",
+];
+
+impl NpcTypeBuilder {
+    /// Log the fields of `table`, given to the method `place`, that the server does not know.
+    fn warn_fields(&self, table: &mlua::Table, place: &str, known: &[&str]) {
+        let mut check = FieldCheck::default();
+        check.record(table, place, known);
+        self.warn(check);
     }
-    "<lua>".into()
+
+    fn warn(&self, check: FieldCheck) {
+        check.warn(&self.pending.borrow().def.source_file);
+    }
 }
 
 impl UserData for NpcTypeBuilder {
@@ -109,6 +127,7 @@ impl UserData for NpcTypeBuilder {
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_method_mut("appearance", |_, this, table: mlua::Table| {
+            this.warn_fields(&table, "appearance", LOOK_FIELDS);
             let mut def = this.pending.borrow_mut();
             let a = &mut def.def.appearance;
             if let Some(v) = field::<u16>(&table, "lookType")? {
@@ -139,6 +158,7 @@ impl UserData for NpcTypeBuilder {
         });
 
         methods.add_method_mut("movement", |_, this, table: mlua::Table| {
+            this.warn_fields(&table, "movement", &["radius", "speed"]);
             let mut def = this.pending.borrow_mut();
             let m = &mut def.def.movement;
             if let Some(v) = field::<u16>(&table, "radius")? {
@@ -179,6 +199,7 @@ impl UserData for NpcTypeBuilder {
         });
 
         methods.add_method_mut("voice", |_, this, table: mlua::Table| {
+            this.warn_fields(&table, "voice", &["text", "interval", "chance"]);
             let text: String = table.get("text")?;
             let interval_ms: u32 = field(&table, "interval")?.unwrap_or(0);
             let chance: u32 = field(&table, "chance")?.unwrap_or(0);
@@ -196,11 +217,19 @@ impl UserData for NpcTypeBuilder {
         });
 
         methods.add_method_mut("shop", |_, this, table: mlua::Table| {
+            let mut check = FieldCheck::default();
+            check.record(&table, "shop", SHOP_FIELDS);
+            check.rows(&table, "shop", "items", SHOP_ITEM_FIELDS, &[]);
+            check.child(&table, "shop", "messages", SHOP_MESSAGE_FIELDS);
+            this.warn(check);
             this.pending.borrow_mut().def.shop = Some(parse_npc_shop(&table)?);
             Ok(true)
         });
 
         methods.add_method_mut("destinations", |_, this, table: mlua::Table| {
+            let mut check = FieldCheck::default();
+            check.list(&table, "destinations", DESTINATION_FIELDS, &[]);
+            this.warn(check);
             let mut out = Vec::new();
             for pair in table.sequence_values::<mlua::Table>() {
                 let row = pair?;
@@ -308,6 +337,7 @@ impl UserData for NpcTypeBuilder {
                     this.pending.borrow().def.name
                 )));
             }
+            script_watch::registered(lua, ScriptType::NpcType, Rc::as_ptr(&this.pending) as usize);
             let globals = lua.globals();
             let pending: mlua::Table = globals.get("_pending_npcs").map_err(|_| {
                 mlua::Error::runtime(

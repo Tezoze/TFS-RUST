@@ -28,6 +28,12 @@ pub struct PlayerPvpSnapshot {
     pub secure_mode: bool,
 }
 
+/// The level half of [`is_protected`]: either player is below `protectionLevel`.
+#[inline]
+pub fn level_is_protected(protection_level: u32, attacker_level: u32, target_level: u32) -> bool {
+    target_level < protection_level || attacker_level < protection_level
+}
+
 /// `protectionLevel` from `config.lua`; both players must be ≥ this level to fight (else protected).
 #[inline]
 pub fn is_protected(
@@ -35,7 +41,7 @@ pub fn is_protected(
     attacker: &PlayerPvpSnapshot,
     target: &PlayerPvpSnapshot,
 ) -> bool {
-    if target.level < protection_level || attacker.level < protection_level {
+    if level_is_protected(protection_level, attacker.level, target.level) {
         return true;
     }
     if !attacker.vocation_allows_pvp || !target.vocation_allows_pvp {

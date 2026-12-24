@@ -1,0 +1,42 @@
+# 8.5 black skull takes full damage from players (idle_stimulus/damage.rs: a black-skulled
+# target skips the PvP halving of 7.72 `TCreature::Damage`, crmain.cc:497-501). Wiki `Skull
+# System` rev 297293. Damage between players is normally halved; a black skull takes it in
+# full. p1 gets its black skull as in sim/860/pvp/black_skull (5 unjust kills, then p2).
+# p4 then hits p1 and the unmarked p3 with the same 100 fire damage (no armor or absorb on
+# either): p1 loses 100, p3 loses 50.
+name sim_860_pvp_black_skull_full_damage
+version 860
+world normal
+seed 66
+beats 80
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+murder p1 600
+murder p1 700
+murder p1 800
+murder p1 900
+murder p1 1000
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+player p3 -3 0
+level p3 50
+hp p3 1000 1000
+player p4 -3 2
+level p4 50
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 62 p1 cancel
+at 64 world lua doTargetCombatHealth(Creature($p4), Creature($p1), COMBAT_FIREDAMAGE, -100, -100, CONST_ME_NONE)
+at 64 world lua doTargetCombatHealth(Creature($p4), Creature($p3), COMBAT_FIREDAMAGE, -100, -100, CONST_ME_NONE)
+expect 60 p2 dead
+expect 60 p1 skull black
+expect 63 p1 hp = 1000
+expect 66 p1 hp = 900
+expect 66 p3 hp = 950

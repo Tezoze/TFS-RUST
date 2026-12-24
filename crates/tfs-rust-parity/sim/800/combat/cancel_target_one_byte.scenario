@@ -1,0 +1,14 @@
+# 8.0 cancel target is the lone 0xA3 (Codec800 = the 7.72 layout); the 8.0 client sends no
+# attack sequence, so there is nothing to echo (CLIENT_860_SEND.md notes the counter is new
+# in 8.60). Negative side of sim/860/combat/cancel_echoes_attack_sequence.
+name sim_800_combat_cancel_target_one_byte
+version 800
+seed 7
+beats 8
+arena 5
+player p1 0 0
+level p1 20
+npc n1 rachel 1 0
+at 2 p1 attack n1
+expect 2..5 p1 got 0xa3
+expect 2..7 p1 not got 0xa3 01

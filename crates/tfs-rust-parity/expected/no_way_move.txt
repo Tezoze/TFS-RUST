@@ -1,0 +1,5 @@
+scenario no_way_move
+heap: match (2 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (3 lines)

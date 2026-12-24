@@ -1,0 +1,43 @@
+# 8.41 blessings and promotion on the experience loss (860: death.rs
+# `death_loss_fraction_841`). Wiki `Death` rev 315355: "A promotion reduces your experience
+# loss by 30% and for each blessing, it will reduce the experience loss by a further 8%"
+# (0.7 and 0.92^n times the penalty); `Blessings` rev 317823. Level 50 (1,847,300 exp) loses
+# 112,900 with none. p2 (2 blessings): 112,900 * 0.92^2 = 95,558.6, so 95,558 (rounded down):
+# 1,751,742, level 49. p3 (premium elite knight, 5 blessings): 112,900 * 0.7 * 0.92^5 =
+# 52,087.2, so 52,087: 1,795,213, level 49. The blessings are gone after the death.
+name sim_860_death_blessings_exp_loss
+version 860
+world normal
+seed 73
+beats 240
+arena 6
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+skill p1 sword 60
+equip p1 right 3280
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 5 1000
+bless p2 3
+player p3 -1 0
+premium p3
+vocation p3 elite_knight
+level p3 50
+hp p3 5 1000
+bless p3 31
+at 1 p1 tactics 1 0 0
+at 2 p1 attack p2
+at 100 p1 attack p3
+at 220 p2 relog
+at 220 p3 relog
+expect 99 p2 dead
+expect 200 p3 dead
+expect 221 p2 exp = 1751742
+expect 221 p2 level = 49
+expect 221 p2 blessings = 0
+expect 221 p3 exp = 1795213
+expect 221 p3 level = 49
+expect 221 p3 blessings = 0

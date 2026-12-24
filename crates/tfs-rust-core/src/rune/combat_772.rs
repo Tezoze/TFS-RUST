@@ -2,9 +2,9 @@
 //! `UseMagicItem` arms call them (`magic.cc:4157-4300`), with `ComputeDamage`
 //! (`magic.cc:776`) and `TDamageImpact` (`magic.cc:136`).
 
-use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::CombatType;
 use tfs_rust_common::{Position, WorldType};
+use tfs_rust_content::spell_rule::DamageRule;
 
 use crate::combat::{CombatDamage, CombatParams, disc_offsets};
 use crate::creature::CreatureKind;
@@ -12,123 +12,26 @@ use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::return_value::ReturnValue;
 
-/// One damage rune's arm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CombatRune {
-    /// `ComputeDamage(Actor, SpellNr, Damage, Variation)`.
-    pub base: i32,
-    pub variation: i32,
-    /// `SpellList[SpellNr].Flags & 8`: the multiplier is at least 100.
-    pub min_multiplier: bool,
-    /// `None` is `Combat` (a creature must be on the field); `Some(r)` is `MassCombat`.
-    pub radius: Option<usize>,
-    /// `EFFECT_*` (wire value).
-    pub effect: u8,
-    /// `ANIMATION_*` (wire value).
-    pub animation: u8,
-    pub damage_type: CombatType,
-}
-
-const ANIMATION_FIRE: u8 = 4;
-const ANIMATION_ENERGY: u8 = 5;
-const ANIMATION_DEATH: u8 = 11;
-const EFFECT_EXPLOSION: u8 = 5;
-const EFFECT_FIRE_BLAST: u8 = 6;
-const EFFECT_FIRE_BURST: u8 = 7;
-const EFFECT_FIRE: u8 = 16;
-const EFFECT_POISON_HIT: u8 = 17;
-const EFFECT_DEATH: u8 = 18;
-
-/// The damage runes' arms (`magic.cc:4157-4300`): spells 7, 8, 15, 16, 18, 21, 50, 77.
-pub(crate) fn combat_rune(rune_id: ItemTypeId) -> Option<CombatRune> {
-    let single = |base, variation, min_multiplier, effect, animation, damage_type| CombatRune {
-        base,
-        variation,
-        min_multiplier,
-        radius: None,
-        effect,
-        animation,
-        damage_type,
-    };
-    let mass = |base, variation, min_multiplier, effect, radius, damage_type| CombatRune {
-        base,
-        variation,
-        min_multiplier,
-        radius: Some(radius),
-        effect,
-        animation: ANIMATION_FIRE,
-        damage_type,
-    };
-    Some(match rune_id {
-        // Light magic missile (7, Flags 9).
-        ItemTypeId(3174) => single(
-            15,
-            5,
-            true,
-            EFFECT_FIRE_BLAST,
-            ANIMATION_FIRE,
-            CombatType::Energy,
-        ),
-        // Heavy magic missile (8, Flags 9).
-        ItemTypeId(3198) => single(
-            30,
-            10,
-            true,
-            EFFECT_FIRE_BLAST,
-            ANIMATION_FIRE,
-            CombatType::Energy,
-        ),
-        // Sudden death (21, Flags 1).
-        ItemTypeId(3155) => single(
-            150,
-            20,
-            false,
-            EFFECT_DEATH,
-            ANIMATION_DEATH,
-            CombatType::Physical,
-        ),
-        // Soulfire (50, Flags 3).
-        ItemTypeId(3195) => single(
-            120,
-            20,
-            false,
-            EFFECT_FIRE,
-            ANIMATION_FIRE,
-            CombatType::FirePeriodic,
-        ),
-        // Envenom (77, Flags 3).
-        ItemTypeId(3179) => single(
-            70,
-            20,
-            false,
-            EFFECT_POISON_HIT,
-            ANIMATION_ENERGY,
-            CombatType::PoisonPeriodic,
-        ),
-        // Fireball (15, Flags 9).
-        ItemTypeId(3189) => mass(20, 5, true, EFFECT_FIRE_BURST, 3, CombatType::Fire),
-        // Great fireball (16, Flags 9).
-        ItemTypeId(3191) => mass(50, 15, true, EFFECT_FIRE_BURST, 4, CombatType::Fire),
-        // Explosion (18, Flags 1).
-        ItemTypeId(3200) => mass(60, 40, false, EFFECT_EXPLOSION, 1, CombatType::Physical),
-        _ => return None,
-    })
-}
-
 impl GameWorld {
     /// 7.72 `ComputeDamage` (`magic.cc:776`): one roll, then `* (2 * level + 3 *
-    /// magic level) / 100`, the multiplier raised to 100 for `Flags & 8` spells.
-    pub(crate) fn rune_compute_damage(&mut self, cid: CreatureId, rune: CombatRune) -> i32 {
+    /// magic level) / 100`, the multiplier raised to 100 for `Flags & 8` spells. The scale
+    /// is the era's `formulas.spell` (`spell_coeff`): 7.72 is exactly that, 8.0 scales by
+    /// magic level and adds `level / 5` (`data/formulas/800.lua`), as its spells do.
+    pub(crate) fn rune_compute_damage(&mut self, cid: CreatureId, rune: DamageRule) -> i32 {
         let mut damage = rune.base;
         if rune.variation != 0 {
             damage += self.parity_random(-rune.variation, rune.variation);
         }
         if let Some(p) = self.creatures.player(cid) {
-            let mut multiplier = p.level * 2 + p.skills.maglevel * 3;
-            if rune.min_multiplier && multiplier < 100 {
-                multiplier = 100;
-            }
-            damage = damage * multiplier / 100;
+            damage = crate::combat::math::spell_damage(
+                &self.mechanics.profile,
+                &self.mechanics.hooks,
+                p.level,
+                p.skills.maglevel,
+                damage,
+                false,
+                rune.min_multiplier,
+            );
         }
         damage
     }
@@ -146,11 +49,19 @@ impl GameWorld {
         }
     }
 
+    /// `WorldType == NON_PVP && Actor->IsPeaceful() && Victim->IsPeaceful()` (magic.c, every
+    /// harmful `TImpact::handleCreature`): the hit has no effect at all.
+    pub(crate) fn peace_of_non_pvp_world(&self, actor: CreatureId, victim: CreatureId) -> bool {
+        self.settings.pvp.world_type == WorldType::NoPvp
+            && self.is_peaceful_772(actor)
+            && self.is_peaceful_772(victim)
+    }
+
     /// A damage rune's arm. `Err` is the result thrown inside it.
     pub(crate) fn cast_combat_rune_772(
         &mut self,
         cid: CreatureId,
-        rune: CombatRune,
+        rune: DamageRule,
         dest: Position,
         target: Option<CreatureId>,
     ) -> Result<(), ReturnValue> {
@@ -198,7 +109,7 @@ impl GameWorld {
         cid: CreatureId,
         actor: Position,
         dest: Position,
-        rune: CombatRune,
+        rune: DamageRule,
         damage: i32,
     ) {
         if actor.z != dest.z || !self.map.throw_possible(actor, dest, 0) {
@@ -233,8 +144,8 @@ impl GameWorld {
     }
 
     /// `TDamageImpact::handleCreature` (`magic.cc:136`) without defense: never the
-    /// actor, never two peaceful creatures in a non-PvP world. Physical damage meets
-    /// the victim's armor in `TCreature::Damage` (`crmain.cc:624`).
+    /// actor, never two peaceful creatures in a non-PvP world, never a player under
+    /// `protectionLevel`. Physical damage meets the victim's armor in `TCreature::Damage` (`crmain.cc:624`).
     fn rune_damage_impact(
         &mut self,
         cid: CreatureId,
@@ -246,10 +157,7 @@ impl GameWorld {
         if victim == cid || !self.creatures.contains_key(victim) {
             return;
         }
-        if self.settings.pvp.world_type == WorldType::NoPvp
-            && self.is_peaceful_772(cid)
-            && self.is_peaceful_772(victim)
-        {
+        if self.harm_passes_by(cid, victim) {
             return;
         }
         let armor = if damage_type == CombatType::Physical {

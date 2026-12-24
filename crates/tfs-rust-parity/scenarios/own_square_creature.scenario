@@ -1,0 +1,17 @@
+# A creature dragged onto the square it stands on: refused, but the drag delays the next attack
+# (cract.c TCreature::Move, operate.c CheckMapDestination). An unpushable one is not movable.
+name own_square_creature
+seed 5
+beats 330
+arena 9
+player p1 0 0
+player p2 1 0
+vocation p2 knight
+monster m1 serpent_spawn -1 0
+hp p1 20000 20000
+at 10 p1 move 99 1 0 1 0
+at 60 p1 move 99 0 0 0 0
+at 100 p1 follow p2
+at 130 p1 move 99 1 0 1 0
+at 220 p1 move 99 -1 0 -1 0
+wire

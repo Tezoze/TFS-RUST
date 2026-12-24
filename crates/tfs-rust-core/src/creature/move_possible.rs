@@ -245,9 +245,9 @@ impl GameWorld {
         // `monster_move_possible_planning` covers `MonsterhomeInRange` (`crnonpl.cc:2149`),
         // `IsProtectionZone || IsHouse` (`crnonpl.cc:2168`), and the tile-stack creature/item
         // checks. Pushable creatures are plannable-through (the kick loop handles them).
-        // D6: 772 `MovePossible` has no FLOORCHANGE|TELEPORT check (`crnonpl.cc:2141-2293`) —
-        // a pushed monster can land on stairs/teleport. Pass `allow_floorchange_teleport = true`.
-        if !self.monster_move_possible_planning(cid, dest, true) {
+        // 772 `MovePossible` has no stairs or teleport check (`crnonpl.cc:2141-2293`), so a
+        // monster can walk or be pushed onto them.
+        if !self.monster_move_possible_planning(cid, dest) {
             return Ok(false);
         }
 
@@ -265,7 +265,7 @@ impl GameWorld {
             MonsterKickOutcome::ExhaustedDropTarget => {
                 // `crnonpl.cc:2237`: `this->Target = 0; throw EXHAUSTED`.
                 if let Some(k) = self.creatures.get_mut(cid) {
-                    k.base_mut().clear_targets();
+                    k.base_mut().follow_target = None;
                 }
                 return Err(ReturnValue::YouAreExhausted);
             }
@@ -283,8 +283,7 @@ impl GameWorld {
         // master, invisible, summon-player, IGNORED). `monster_move_possible_planning` returns
         // `false` for hard blocks and `true` when the tile is clear (pushable creatures were
         // kicked or killed by the loop above).
-        // D6: push path — allow FLOORCHANGE|TELEPORT (772 `MovePossible` has no such check).
-        if self.monster_move_possible_planning(cid, dest, true) {
+        if self.monster_move_possible_planning(cid, dest) {
             Ok(true)
         } else {
             Ok(false)

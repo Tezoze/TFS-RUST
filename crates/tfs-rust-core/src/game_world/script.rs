@@ -578,6 +578,141 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         Some(self.creatures.get(cid)?.base().health)
     }
 
+    fn creature_is_dead(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
+        self.script_creature_is_dead(creature_id)
+    }
+
+    fn creature_can_see_position(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        pos: tfs_rust_common::Position,
+    ) -> bool {
+        self.script_creature_can_see_position(creature_id, pos)
+    }
+
+    fn get_creature_base_speed(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+    ) -> Option<i32> {
+        self.script_creature_base_speed(creature_id)
+    }
+
+    fn creature_has_condition(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        ctype: i32,
+        sub_id: Option<u32>,
+    ) -> bool {
+        self.script_creature_has_condition(creature_id, ctype, sub_id)
+    }
+
+    fn get_creature_target(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+    ) -> Option<tfs_rust_common::ScriptCreatureId> {
+        self.script_creature_target(creature_id)
+    }
+
+    fn get_creature_follow(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+    ) -> Option<tfs_rust_common::ScriptCreatureId> {
+        self.script_creature_follow(creature_id)
+    }
+
+    fn get_creature_damage_map(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+    ) -> Option<Vec<tfs_rust_common::ScriptDamageEntry>> {
+        self.script_creature_damage_map(creature_id)
+    }
+
+    fn get_player_stat(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        stat: tfs_rust_common::ScriptPlayerStat,
+    ) -> Option<u64> {
+        self.script_player_stat(creature_id, stat)
+    }
+
+    fn get_player_skill_tries(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        skill: i32,
+    ) -> Option<u64> {
+        self.script_player_skill_tries(creature_id, skill)
+    }
+
+    fn get_player_skill_percent(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        skill: i32,
+    ) -> Option<u8> {
+        self.script_player_skill_percent(creature_id, skill)
+    }
+
+    fn player_can_learn_spell(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        name: &str,
+    ) -> bool {
+        self.script_player_can_learn_spell(creature_id, name)
+    }
+
+    fn player_has_blessing(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+        index: i32,
+    ) -> bool {
+        self.script_player_has_blessing(creature_id, index)
+    }
+
+    fn get_monster_spawn_position(
+        &self,
+        creature_id: tfs_rust_common::ScriptCreatureId,
+    ) -> Option<tfs_rust_common::Position> {
+        self.script_monster_spawn_position(creature_id)
+    }
+
+    fn monster_is_idle(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<bool> {
+        self.script_monster_is_idle(creature_id)
+    }
+
+    fn get_monster_by_name(&self, name: &str) -> Option<tfs_rust_common::ScriptCreatureId> {
+        self.script_monster_by_name(name)
+    }
+
+    fn get_npc_by_name(&self, name: &str) -> Option<tfs_rust_common::ScriptCreatureId> {
+        self.script_npc_by_name(name)
+    }
+
+    fn find_spectators(
+        &self,
+        query: tfs_rust_common::ScriptSpectatorQuery,
+    ) -> Vec<tfs_rust_common::ScriptCreatureId> {
+        self.script_find_spectators(query)
+    }
+
+    fn creature_counts(&self) -> tfs_rust_common::ScriptCreatureCounts {
+        self.script_creature_counts()
+    }
+
+    fn list_town_ids(&self) -> Vec<u32> {
+        self.script_list_town_ids()
+    }
+
+    fn get_game_state(&self) -> Option<i32> {
+        self.script_game_state()
+    }
+
+    fn get_waypoint_position(&self, name: &str) -> Option<tfs_rust_common::Position> {
+        self.script_waypoint_position(name)
+    }
+
+    fn get_party_invitees(&self, party_id: u32) -> Vec<tfs_rust_common::ScriptCreatureId> {
+        self.script_party_invitees(party_id)
+    }
+
     fn get_npc_speech_bubble(&self, npc_id: tfs_rust_common::ScriptCreatureId) -> Option<u8> {
         let cid = self.resolve_creature_from_script(npc_id)?;
         self.creatures.npc(cid).map(|n| n.speech_bubble)
@@ -643,6 +778,14 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             .items
             .get(&item_type)
             .map_or(0, |t| t.destroy_to)
+    }
+
+    /// `ItemType:getDuration()` — the type's decay time in seconds.
+    fn get_item_type_duration(&self, item_type: u16) -> u32 {
+        self.items_db
+            .items
+            .get(&ItemTypeId(item_type))
+            .map_or(0, |t| t.decay_time)
     }
 
     /// `ItemType:getFluidSource()` — `ItemType::fluidSource` (`src/items.h`).
@@ -739,6 +882,15 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             return Some(i64::from(attrs.get_unique_id()));
         }
         if flag.contains(ItemAttrFlags::DURATION) {
+            // A decaying item answers its time left, as TFS `Item::getDuration` does
+            // while `Game::checkDecay` counts it down.
+            if item.decaying() == crate::item::attributes::DecayState::True {
+                let now = self.decay_clock_now();
+                if let Some(left) = self.decay.remaining_ms(iid, now) {
+                    let ms = self.decay_clock_remaining_to_item_ms(left);
+                    return Some(ms.min(i64::MAX as u64) as i64);
+                }
+            }
             return Some(i64::from(attrs.get_duration()));
         }
         if flag.contains(ItemAttrFlags::CHARGES) {
@@ -747,7 +899,7 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         if flag.contains(ItemAttrFlags::DOOR_ID) {
             return Some(i64::from(attrs.get_door_id()));
         }
-        None
+        crate::lua::script_item_attributes::read_int(attrs, attr_bits)
     }
 
     fn item_get_custom_attribute(
@@ -765,6 +917,51 @@ impl tfs_rust_common::ScriptContext for GameWorld {
             CustomAttrValue::String(s) => Some(tfs_rust_common::ScriptAttrValue::String(s.clone())),
             CustomAttrValue::None => None,
         }
+    }
+
+    fn item_get_text_attribute(&self, item_id: ScriptItemId, attr_bits: u32) -> Option<String> {
+        self.script_item_text(item_id, attr_bits)
+    }
+
+    fn item_get_destination(&self, item_id: ScriptItemId) -> Option<tfs_rust_common::Position> {
+        self.script_item_destination(item_id)
+    }
+
+    fn get_item_type_info(&self, item_type: u16) -> Option<tfs_rust_common::ScriptItemTypeInfo> {
+        self.script_item_type_info(item_type)
+    }
+
+    fn get_monster_type_info(&self, name: &str) -> Option<tfs_rust_common::ScriptMonsterTypeInfo> {
+        self.script_monster_type_info(name)
+    }
+
+    fn get_vocation_info(&self, vocation_id: i32) -> Option<tfs_rust_common::ScriptVocationInfo> {
+        self.script_vocation_info(vocation_id)
+    }
+
+    fn get_vocation_required_tries(&self, vocation_id: i32, skill: i32, level: i32) -> Option<u64> {
+        self.script_vocation_required_tries(vocation_id, skill, level)
+    }
+
+    fn get_guild_members_online(&self, guild_id: u32) -> Vec<ScriptCreatureId> {
+        self.script_guild_members_online(guild_id)
+    }
+
+    fn is_sight_clear(
+        &self,
+        from: tfs_rust_common::Position,
+        to: tfs_rust_common::Position,
+    ) -> bool {
+        self.map.throw_possible(from, to, 0)
+    }
+
+    fn tile_get_item_count_by_id(
+        &self,
+        pos: tfs_rust_common::Position,
+        item_type: u16,
+        sub_type: i32,
+    ) -> u32 {
+        self.script_tile_item_count(pos, ItemTypeId(item_type), sub_type)
     }
 
     /// `Tile:getTopVisibleThing` — `tile.cpp` ~322–347.
@@ -829,6 +1026,12 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         })
     }
 
+    /// `player:getSoul()` — `Player::getSoul` (`player.h`).
+    fn get_player_soul(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<i32> {
+        let cid = self.resolve_creature_from_script(creature_id)?;
+        self.creatures.player(cid).map(|p| p.effective_soul())
+    }
+
     /// `player:getMagicLevel()` — `Player::getMagicLevel` (`player.h`).
     /// PC-3a Phase 1: value-callback spells call `self:getMagicLevel()` inside
     /// Native `Player:computeDamage` / `computeHealing` / `computeSkillDamage`.
@@ -838,7 +1041,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
     ) -> Option<i32> {
         let cid = self.resolve_creature_from_script(creature_id)?;
         self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => Some(p.skills.maglevel),
+            // 8.4 Enchant Party and the 8.0 Mastermind Potion raise it for a while.
+            CreatureKind::Player(p) => Some(p.skills.maglevel + p.buff_magic()),
             CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         })
     }
@@ -860,7 +1064,20 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         // override is wired (future work).
         let attack_factor = 1.0;
         let weapon = self.player_get_weapon(cid, false);
-        let skill = self.player_get_weapon_skill(cid, weapon);
+        // With a bow or crossbow `getWeapon` is the ammunition, whose weapon type has no
+        // skill in `getWeaponSkill`; TFS rolls it with `WeaponDistance::getWeaponDamage`,
+        // which takes the distance skill (burst and poison arrows, `COMBAT_FORMULA_SKILL`).
+        let is_ammo = weapon
+            .and_then(|iid| self.items.get(iid))
+            .and_then(|item| self.items_db.items.get(&item.item_type))
+            .is_some_and(|t| t.weapon_type == crate::inventory::WEAPON_AMMO);
+        let skill = if is_ammo {
+            self.creatures.player(cid).map_or(0, |p| {
+                p.skill_level(crate::player::combat::SkillNr::Distance)
+            })
+        } else {
+            self.player_get_weapon_skill(cid, weapon)
+        };
         let attack = weapon
             .and_then(|iid| self.items.get(iid))
             .and_then(|item| {
@@ -1773,8 +1990,8 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         self.config.get_bool(key).ok()
     }
 
-    fn get_config_number(&self, key: &str) -> Option<i64> {
-        self.config.get_i64(key).ok()
+    fn get_config_number(&self, key: &str) -> Option<f64> {
+        self.config.get_f64(key).ok()
     }
 
     fn get_player_premium_ends_at(&self, creature_id: ScriptCreatureId) -> Option<u32> {
@@ -1802,7 +2019,9 @@ impl tfs_rust_common::ScriptContext for GameWorld {
                 CreatureKind::Player(p) => p.persist.as_ref(),
                 CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
             })
-            .is_some_and(|b| crate::spell::learn::persist_knows_spell_name(&b.spells, name))
+            .is_some_and(|b| {
+                crate::spell::learn::persist_knows_spell_name(&self.spells, &b.spells, name)
+            })
     }
 
     fn list_instant_spells(&self) -> Vec<tfs_rust_common::ScriptInstantSpell> {

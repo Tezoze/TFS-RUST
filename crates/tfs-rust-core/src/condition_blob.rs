@@ -7,7 +7,7 @@
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::{PropStream, PropWriteStream};
 
-use crate::condition::{ActiveCondition, ConditionData};
+use crate::condition::{ActiveCondition, ConditionData, SpellBuff};
 use crate::game_world::chat::condition_type_from_lua;
 
 /// `ConditionAttr_t` — `condition.h`.
@@ -31,12 +31,53 @@ const CONDITIONATTR_OUTFIT: u8 = 38;
 const CONDITIONATTR_ISBUFF: u8 = 40;
 const CONDITIONATTR_SUBID: u8 = 41;
 const CONDITIONATTR_ISAGGRESSIVE: u8 = 42;
+/// Our own attributes (TFS has none for these): an 8.4 buff spell or 8.0 skill potion
+/// ([`SpellBuff`]), and the 7.9 slime poison's `DAMAGE_NONLETHAL` mark.
+const CONDITIONATTR_SPELLBUFF: u8 = 200;
+const CONDITIONATTR_NONLETHAL: u8 = 201;
+/// Shard-only: a damage-over-time condition's exact 772 skill timer (`i32 cycle; i32 count;
+/// i32 maxCount; u8 fieldDot`) and damage (`i32 totalRank; i32 factorPercent`), so fire,
+/// energy and the 8.1 freezing, dazzled and cursed resume with their own damage and events
+/// left after a relog instead of a damage-less timer counted in seconds.
+const CONDITIONATTR_DOT: u8 = 202;
 const CONDITIONATTR_END: u8 = 254;
+
+/// `SpellBuff::ends_ms` saved as "never" (skill potions).
+const BUFF_ENDS_NEVER: u32 = u32::MAX;
+
+/// `cycle` of a [`CONDITIONATTR_DOT`] saved for a condition without a `Cycle` timer (poison,
+/// whose `Cycle` is its damage pool).
+const DOT_NO_CYCLE: i32 = i32::MIN;
+
+/// `totalRank` of a [`CONDITIONATTR_DOT`] saved for a timer-only condition
+/// (`ConditionData::Generic`, as 7.72 fire and energy are).
+const DOT_GENERIC: i32 = i32::MIN;
+
+/// The damage-over-time skills whose timer is saved exactly.
+fn is_dot_type(ctype: ConditionType) -> bool {
+    matches!(
+        ctype,
+        ConditionType::Poison
+            | ConditionType::Fire
+            | ConditionType::Energy
+            | ConditionType::Freezing
+            | ConditionType::Dazzled
+            | ConditionType::Cursed
+    )
+}
+
+/// A poison with damage left. 7.72 saves every skill timer with the character, poison too
+/// (`TPlayer::SaveData`, `crplayer.c:1249`; `TSkill::Save` keeps `Cycle`, `Count`,
+/// `MaxCount` and `FactorPercent`) and `TSkill::Load` arms it again at login.
+fn is_live_poison(cond: &ActiveCondition) -> bool {
+    cond.ctype == ConditionType::Poison
+        && matches!(cond.data, ConditionData::Damage { total_rank, .. } if total_rank > 0)
+}
 
 /// C++ `Condition::isPersistent` — `condition.cpp:301-312`.
 fn is_persistent(cond: &ActiveCondition) -> bool {
     let ticks = remaining_ticks_ms(cond);
-    if ticks <= 0 {
+    if ticks <= 0 && !is_live_poison(cond) {
         return false;
     }
     // `CONDITIONID_DEFAULT` (-1 as u32) or `CONDITIONID_COMBAT` (0), or muted.
@@ -113,10 +154,58 @@ fn write_base_header(w: &mut PropWriteStream, cond: &ActiveCondition, ticks: i32
     w.write_u8(0);
 }
 
-fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition) {
-    let ticks = remaining_ticks_ms(cond);
+fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition, now_ms: u64) {
+    let mut ticks = remaining_ticks_ms(cond);
+    if ticks <= 0 && is_live_poison(cond) {
+        // The header needs time left to load; the pool itself is in `CONDITIONATTR_DOT`.
+        ticks = 1000;
+    }
     write_base_header(w, cond, ticks);
+    if cond.non_lethal {
+        w.write_u8(CONDITIONATTR_NONLETHAL);
+        w.write_u8(1);
+    }
+    let dot_damage = match &cond.data {
+        ConditionData::Damage {
+            total_rank,
+            factor_percent,
+        } => Some((*total_rank, *factor_percent)),
+        // 772 fire and energy keep their per-Event damage fixed: only the timer is saved.
+        ConditionData::Generic { .. } if is_dot_type(cond.ctype) => Some((DOT_GENERIC, 0)),
+        _ => None,
+    };
+    if let Some((total_rank, factor_percent)) = dot_damage {
+        let t = cond.skill_timer();
+        w.write_u8(CONDITIONATTR_DOT);
+        w.write_i32(cond.timer_rounds_left.map_or(DOT_NO_CYCLE, |_| t.cycle));
+        w.write_i32(t.count);
+        w.write_i32(t.max_count);
+        w.write_u8(0); // unused, see `read_dot`
+        w.write_i32(total_rank);
+        w.write_i32(factor_percent);
+    }
     match &cond.data {
+        ConditionData::SpellBuff(b) => {
+            w.write_u8(CONDITIONATTR_SPELLBUFF);
+            for v in b.skills {
+                w.write_i32(v);
+            }
+            w.write_i32(b.magic);
+            w.write_i32(b.speed);
+            w.write_u8(b.flags);
+            w.write_i32(b.regen_hp);
+            w.write_i32(b.regen_interval);
+            w.write_i32(b.regen_countdown);
+            // Time left on the restrictions; the server clock restarts with the server.
+            let left = if b.ends_ms == u64::MAX {
+                BUFF_ENDS_NEVER
+            } else {
+                b.ends_ms
+                    .saturating_sub(now_ms)
+                    .min(u64::from(BUFF_ENDS_NEVER - 1)) as u32
+            };
+            w.write_u32(left);
+        }
         ConditionData::Speed { flat_delta } => {
             w.write_u8(CONDITIONATTR_SPEEDDELTA);
             w.write_i32(*flat_delta);
@@ -177,14 +266,45 @@ fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition) {
 }
 
 /// Serialize persistent conditions — TFS `IOLoginData::savePlayer` conditions loop.
-pub fn serialize_conditions(conds: &[ActiveCondition]) -> Vec<u8> {
+/// `now_ms` is the server clock, for the time left on a buff's restrictions.
+pub fn serialize_conditions(conds: &[ActiveCondition], now_ms: u64) -> Vec<u8> {
     let mut w = PropWriteStream::new();
     for cond in conds {
         if is_persistent(cond) {
-            write_one(&mut w, cond);
+            write_one(&mut w, cond, now_ms);
         }
     }
     w.finish()
+}
+
+/// After login: loaded buffs hold the time left on their restrictions in `ends_ms`; make
+/// it a time on this server's clock.
+pub fn rebase_loaded_buffs(conds: &mut [ActiveCondition], now_ms: u64) {
+    for cond in conds {
+        if let ConditionData::SpellBuff(b) = &mut cond.data {
+            b.ends_ms = now_ms.saturating_add(b.ends_ms);
+        }
+    }
+}
+
+fn read_spell_buff(stream: &mut PropStream) -> Option<SpellBuff> {
+    let mut b = SpellBuff::default();
+    for v in &mut b.skills {
+        *v = stream.read_i32().ok()?;
+    }
+    b.magic = stream.read_i32().ok()?;
+    b.speed = stream.read_i32().ok()?;
+    b.flags = stream.read_u8().ok()?;
+    b.regen_hp = stream.read_i32().ok()?;
+    b.regen_interval = stream.read_i32().ok()?;
+    b.regen_countdown = stream.read_i32().ok()?;
+    let left = stream.read_u32().ok()?;
+    b.ends_ms = if left == BUFF_ENDS_NEVER {
+        u64::MAX
+    } else {
+        u64::from(left)
+    };
+    Some(b)
 }
 
 struct PartialCond {
@@ -201,6 +321,33 @@ struct PartialCond {
     health_ticks_ms: Option<u32>,
     mana_gain: Option<i32>,
     mana_ticks_ms: Option<u32>,
+    spell_buff: Option<SpellBuff>,
+    non_lethal: bool,
+    dot: Option<SavedDot>,
+}
+
+/// [`CONDITIONATTR_DOT`] payload.
+struct SavedDot {
+    cycle: i32,
+    count: i32,
+    max_count: i32,
+    total_rank: i32,
+    factor_percent: i32,
+}
+
+fn read_dot(stream: &mut PropStream) -> Option<SavedDot> {
+    Some(SavedDot {
+        cycle: stream.read_i32().ok()?,
+        count: stream.read_i32().ok()?,
+        max_count: stream.read_i32().ok()?,
+        total_rank: {
+            // Unused byte, kept so saved characters still load: it marked field damage
+            // that skipped the PvP half.
+            stream.read_u8().ok()?;
+            stream.read_i32().ok()?
+        },
+        factor_percent: stream.read_i32().ok()?,
+    })
 }
 
 impl PartialCond {
@@ -208,8 +355,31 @@ impl PartialCond {
         if self.ctype == ConditionType::None || self.ticks <= 0 {
             return None;
         }
+        if let Some(d) = self.dot {
+            return Some(ActiveCondition {
+                id: self.id,
+                sub_id: self.sub_id,
+                ctype: self.ctype,
+                data: if d.total_rank == DOT_GENERIC {
+                    ConditionData::Generic { ticks: 0 }
+                } else {
+                    ConditionData::Damage {
+                        total_rank: d.total_rank,
+                        factor_percent: d.factor_percent,
+                    }
+                },
+                timer_rounds_left: (d.cycle != DOT_NO_CYCLE).then_some(d.cycle),
+                skill_count: d.count,
+                skill_max_count: d.max_count,
+                non_lethal: self.non_lethal,
+                full_player_damage: false,
+            });
+        }
         let rounds = Some((self.ticks.max(1) + 999) / 1000);
         let data = match self.ctype {
+            _ if self.spell_buff.is_some() => {
+                ConditionData::SpellBuff(Box::new(self.spell_buff.unwrap_or_default()))
+            }
             ConditionType::Haste | ConditionType::Paralyze => ConditionData::Speed {
                 flat_delta: self.speed_delta.unwrap_or(0),
             },
@@ -248,50 +418,32 @@ impl PartialCond {
             timer_rounds_left: rounds,
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: self.non_lethal,
+            full_player_damage: false,
         })
     }
 }
 
 fn rearm_loaded_skill_timer(cond: &mut ActiveCondition) {
-    use crate::skill_timer::{
-        STRONG_HASTE_SPEED_MIN, SkillTimerTriple, SkillTimers, light_timer,
-        reconstruct_from_remaining,
+    let light = match cond.data {
+        ConditionData::Light { level, .. } => level,
+        _ => 0,
     };
-    let timers = SkillTimers::classic_772();
+    if !matches!(
+        cond.ctype,
+        ConditionType::Haste
+            | ConditionType::Paralyze
+            | ConditionType::ManaShield
+            | ConditionType::Invisible
+            | ConditionType::Light
+    ) {
+        return;
+    }
     let remaining = cond.skill_timer().remaining_process_ticks();
-    let timer = match cond.ctype {
-        ConditionType::Haste => {
-            let speed = match cond.data {
-                ConditionData::Speed { flat_delta } => flat_delta,
-                _ => 0,
-            };
-            let triple = if speed >= STRONG_HASTE_SPEED_MIN {
-                timers.strong_haste
-            } else {
-                timers.haste
-            };
-            reconstruct_from_remaining(remaining, triple)
-        }
-        ConditionType::Paralyze => reconstruct_from_remaining(remaining, timers.paralyze),
-        ConditionType::ManaShield => reconstruct_from_remaining(remaining, timers.mana_shield),
-        ConditionType::Invisible => reconstruct_from_remaining(remaining, timers.invisible),
-        ConditionType::Light => {
-            let level = match cond.data {
-                ConditionData::Light { level, .. } => level,
-                _ => 6,
-            };
-            let lit = light_timer(level, &timers);
-            reconstruct_from_remaining(
-                remaining,
-                SkillTimerTriple::new(lit.cycle, lit.count, lit.max_count),
-            )
-        }
-        _ => return,
-    };
+    let timer = crate::skill_timer::resume(cond.ctype, remaining, light);
     cond.set_skill_timer(timer);
     if let ConditionData::Light { level, .. } = &mut cond.data {
-        *level = timer.cycle.max(0) as u8;
+        *level = timer.cycle.clamp(0, 255) as u8;
     }
 }
 
@@ -374,6 +526,9 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
             health_ticks_ms: None,
             mana_gain: None,
             mana_ticks_ms: None,
+            spell_buff: None,
+            non_lethal: false,
+            dot: None,
         };
 
         // `Condition::unserialize` until END — may re-read TYPE/ID/TICKS from serialize.
@@ -469,6 +624,24 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
                     partial.look_type = Some(i32::from(look_type));
                     partial.look_type_ex = Some(look_type_ex);
                 }
+                CONDITIONATTR_SPELLBUFF => {
+                    let Some(b) = read_spell_buff(&mut stream) else {
+                        break;
+                    };
+                    partial.spell_buff = Some(b);
+                }
+                CONDITIONATTR_DOT => {
+                    let Some(d) = read_dot(&mut stream) else {
+                        break;
+                    };
+                    partial.dot = Some(d);
+                }
+                CONDITIONATTR_NONLETHAL => {
+                    let Ok(v) = stream.read_u8() else {
+                        break;
+                    };
+                    partial.non_lethal = v != 0;
+                }
                 CONDITIONATTR_HEALTHTICKS => {
                     if let Ok(v) = stream.read_u32() {
                         partial.health_ticks_ms = Some(v);
@@ -505,8 +678,11 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
             }
         }
 
+        let exact_timer = partial.dot.is_some();
         if let Some(mut active) = partial.into_active() {
-            rearm_loaded_skill_timer(&mut active);
+            if !exact_timer {
+                rearm_loaded_skill_timer(&mut active);
+            }
             out.push(active);
         }
     }
@@ -528,7 +704,8 @@ mod tests {
                 timer_rounds_left: Some(200),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
+                non_lethal: false,
+                full_player_damage: false,
             },
             ActiveCondition {
                 id: 0,
@@ -538,7 +715,8 @@ mod tests {
                 timer_rounds_left: Some(30),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
+                non_lethal: false,
+                full_player_damage: false,
             },
             ActiveCondition {
                 id: 0,
@@ -548,23 +726,140 @@ mod tests {
                 timer_rounds_left: Some(200),
                 skill_count: 0,
                 skill_max_count: 0,
-                field_dot: false,
+                non_lethal: false,
+                full_player_damage: false,
             },
         ];
-        let blob = serialize_conditions(&conds);
+        let blob = serialize_conditions(&conds, 0);
         assert!(!blob.is_empty());
         let loaded = deserialize_conditions(&blob);
         assert_eq!(loaded.len(), 3);
         assert_eq!(loaded[0].ctype, ConditionType::ManaShield);
-        assert_eq!(loaded[0].timer_rounds_left, Some(1));
-        assert_eq!(loaded[0].skill_max_count, 200);
         assert_eq!(loaded[1].ctype, ConditionType::Haste);
         assert_eq!(loaded[1].data, ConditionData::Speed { flat_delta: 60 });
-        assert_eq!(loaded[1].timer_rounds_left, Some(2));
-        assert_eq!(loaded[1].skill_max_count, 10);
         assert_eq!(loaded[2].ctype, ConditionType::Invisible);
-        assert_eq!(loaded[2].timer_rounds_left, Some(1));
-        assert_eq!(loaded[2].skill_max_count, 200);
+        let rounds = |c: &ActiveCondition| c.skill_timer().remaining_process_ticks();
+        for (saved, loaded) in conds.iter().zip(&loaded) {
+            assert_eq!(rounds(loaded), rounds(saved), "{:?}", saved.ctype);
+        }
+    }
+
+    #[test]
+    fn spell_buffs_and_skill_potions_survive_a_relog() {
+        let stance = SpellBuff {
+            skills: [0, 0, 0, 0, 30, -40, 0],
+            speed: -120,
+            flags: crate::condition::BUFF_STRENGTHENED | crate::condition::BUFF_NO_SUPPORT_SPELLS,
+            ..SpellBuff::default()
+        }
+        .condition(crate::spell::buff_840::SUB_PALADIN_STANCE, 10, 5_000);
+        let mut potion = SpellBuff {
+            skills: [0, 3, 3, 3, 0, 0, 0],
+            regen_hp: 20,
+            regen_interval: 2,
+            regen_countdown: 1,
+            ..SpellBuff::default()
+        }
+        .condition(crate::spell::buff_840::SUB_SKILL_BOOST, 600, 5_000);
+        if let ConditionData::SpellBuff(b) = &mut potion.data {
+            b.ends_ms = u64::MAX;
+        }
+        // Saved 4 s into the stance, at server time 9000.
+        let mut saved_stance = stance;
+        saved_stance.timer_rounds_left = Some(6);
+        let blob = serialize_conditions(&[saved_stance.clone(), potion.clone()], 9_000);
+        let mut loaded = deserialize_conditions(&blob);
+        // A new server clock at 100.
+        rebase_loaded_buffs(&mut loaded, 100);
+        assert_eq!(loaded.len(), 2);
+        let mut want_stance = saved_stance;
+        if let ConditionData::SpellBuff(b) = &mut want_stance.data {
+            b.ends_ms = 100 + 6_000;
+        }
+        assert_eq!(loaded[0], want_stance);
+        assert_eq!(loaded[1], potion);
+    }
+
+    #[test]
+    fn the_non_lethal_mark_is_saved_with_its_condition() {
+        let mut fire = ActiveCondition::new(
+            0,
+            0,
+            ConditionType::Fire,
+            ConditionData::Generic { ticks: 0 },
+            Some(5),
+        );
+        fire.non_lethal = true;
+        let loaded = deserialize_conditions(&serialize_conditions(&[fire], 0));
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded[0].non_lethal);
+        // Unmarked conditions keep the TFS layout (no extra attribute).
+        let plain = ActiveCondition::new(
+            0,
+            0,
+            ConditionType::Fire,
+            ConditionData::Generic { ticks: 0 },
+            Some(5),
+        );
+        let blob = serialize_conditions(&[plain], 0);
+        assert!(!deserialize_conditions(&blob)[0].non_lethal);
+        assert!(!blob.contains(&CONDITIONATTR_NONLETHAL));
+        let mut poison = ActiveCondition::new(
+            0,
+            0,
+            ConditionType::Poison,
+            ConditionData::Damage {
+                total_rank: 40,
+                factor_percent: 50,
+            },
+            None,
+        )
+        .with_skill_timer(3, 3);
+        poison.non_lethal = true;
+        // 7.72 saves the poison with the character (`TSkill::Save`, `crplayer.c:1249`):
+        // its pool, countdown, interval and drain rate come back exactly.
+        let loaded = deserialize_conditions(&serialize_conditions(&[poison.clone()], 0));
+        assert_eq!(loaded, vec![poison]);
+    }
+
+    /// Fire and energy as combat arms them (`idle_stimulus/damage.rs`): a timer-only
+    /// condition with `Cycle` Events left. A relog keeps the Events, not seconds of them.
+    #[test]
+    fn fire_and_energy_timers_resume_exactly_after_a_relog() {
+        for ctype in [ConditionType::Fire, ConditionType::Energy] {
+            let dot =
+                ActiveCondition::new(0, 0, ctype, ConditionData::Generic { ticks: 0 }, Some(6))
+                    .with_skill_timer(5, 8);
+            let loaded =
+                deserialize_conditions(&serialize_conditions(std::slice::from_ref(&dot), 0));
+            assert_eq!(loaded, vec![dot], "{ctype:?}");
+        }
+    }
+
+    #[test]
+    fn damage_over_time_resumes_exactly_after_a_relog() {
+        for ctype in [
+            ConditionType::Fire,
+            ConditionType::Energy,
+            ConditionType::Freezing,
+            ConditionType::Dazzled,
+            ConditionType::Cursed,
+        ] {
+            let mut dot = ActiveCondition::new(
+                0,
+                0,
+                ctype,
+                ConditionData::Damage {
+                    total_rank: 20,
+                    factor_percent: 0,
+                },
+                Some(7),
+            );
+            dot.skill_count = 4;
+            dot.skill_max_count = 8;
+            let loaded = deserialize_conditions(&serialize_conditions(&[dot.clone()], 0));
+            assert_eq!(loaded, vec![dot], "{ctype:?}");
+        }
     }
 
     #[test]
@@ -577,8 +872,9 @@ mod tests {
             timer_rounds_left: Some(0),
             skill_count: 0,
             skill_max_count: 0,
-            field_dot: false,
+            non_lethal: false,
+            full_player_damage: false,
         }];
-        assert!(serialize_conditions(&conds).is_empty());
+        assert!(serialize_conditions(&conds, 0).is_empty());
     }
 }

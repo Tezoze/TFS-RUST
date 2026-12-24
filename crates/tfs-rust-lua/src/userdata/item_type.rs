@@ -55,6 +55,13 @@ impl UserData for ItemTypeRef {
                 .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
         });
 
+        // `ItemType:getDuration()` — `luaItemTypeGetDuration` (`luascript.cpp`):
+        // `ItemType::decayTime` in seconds, 0 when the type does not decay.
+        methods.add_method("getDuration", |_, this, ()| {
+            crate::context::current_ctx(|ctx| ctx.get_item_type_duration(this.0))
+                .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
+        });
+
         // `ItemType:getFluidSource()` — `luaItemTypeGetFluidSource` (`luascript.cpp`).
         // `ItemType::fluidSource`; XML `fluidsource` as 772 sequential `FLUID_*`.
         methods.add_method("getFluidSource", |_, this, ()| {
@@ -150,6 +157,8 @@ impl UserData for ItemTypeRef {
                 .ok_or_else(|| mlua::Error::runtime("LuaContext not set"))
                 .and_then(|r| r)
         });
+
+        crate::userdata::type_info::add_item_type_info_methods(methods);
 
         // Gap 7b — `__index` fallback so `itemtype:usesSlot(slot)` resolves
         // `function ItemType.usesSlot(self, ...)` from `data/lib/core/itemtype.lua`.

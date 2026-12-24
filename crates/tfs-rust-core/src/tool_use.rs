@@ -9,13 +9,14 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tfs_rust_common::ItemTypeId;
+use tfs_rust_common::{DataPaths, ItemTypeId, MechanicsVersion};
 
 use mlua::{Lua, Value};
 use slotmap::Key;
 use tfs_rust_common::Position;
 use tfs_rust_common::ScriptContext;
 use tfs_rust_common::remere_attr;
+use tfs_rust_content::known_fields::FieldCheck;
 use tfs_rust_lua::{LuaMoveDestination, QuestRewardSpec, ToolUseKind, ToolUseRequest};
 
 use crate::game_world::GameWorld;
@@ -52,8 +53,26 @@ pub struct ToolIdTables {
     pub scarab_timer_secs: i64,
     pub scarab_spawn_chance: u32,
     pub sand_hole_chance: u32,
+    pub fishing: FishingTables,
+    /// `defs/foods.lua`.
+    pub foods: crate::foods::Foods,
     /// TVP moveitem EventCallback policy — `moveItemPolicy` in `tools.lua`.
     pub move_item_policy: MoveItemPolicyTables,
+}
+
+/// `fishing` in `tools.lua`.
+#[derive(Clone, Debug, Default)]
+pub struct FishingTables {
+    /// 7.72 `TestSkill (User, Fishing, 80, 50)`: the skill must beat a roll below `skill_roll`,
+    /// then `chance` percent.
+    pub skill_roll: i32,
+    pub chance: i32,
+    /// Every catch uses one up; without one nothing bites. `None`: no bait needed.
+    pub worm: Option<u16>,
+    pub fish: u16,
+    /// Water with fish -> the water after a catch.
+    pub water: HashMap<u16, u16>,
+    pub empty_water: HashSet<u16>,
 }
 
 /// Pack tables for native player item-move policy (`player/move_policy.rs`).
@@ -89,10 +108,18 @@ impl ToolIdTables {
     }
 }
 
-/// Load `data/defs/tools.lua` + `scarab_tiles.lua`. Missing/invalid → empty.
+/// [`load_in`] without layers, for tests and traces.
+#[cfg(any(test, feature = "parity-trace"))]
 pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
-    let path = data_dir.join("defs/tools.lua");
-    let mut tables = match load_tools_file(&path) {
+    let base = DataPaths::base(data_dir, tfs_rust_common::ProtocolVersion::V772);
+    load_in(&base)
+}
+
+/// Load `data/defs/tools.lua`, `foods.lua` and `scarab_tiles.lua`. Missing/invalid → empty. The scarab tiles are positions on the Tibia
+/// map, so a layer with another map may remove them.
+pub fn load_in(paths: &DataPaths) -> ToolIdTables {
+    let path = paths.file("defs/tools.lua");
+    let mut tables = match load_tools_file(&path, paths.version()) {
         Ok(t) => {
             tracing::info!(
                 file = %path.display(),
@@ -108,7 +135,11 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
             ToolIdTables::default()
         }
     };
-    let scarab_path = data_dir.join("defs/scarab_tiles.lua");
+    tables.foods = crate::foods::load_in(paths);
+    let Some(scarab_path) = paths.optional_file("defs/scarab_tiles.lua") else {
+        tracing::info!("no scarab tiles");
+        return tables;
+    };
     match load_scarab_file(&scarab_path) {
         Ok(set) => {
             tracing::info!(file = %scarab_path.display(), n = set.len(), "loaded scarab tiles");
@@ -121,9 +152,72 @@ pub fn load_from_data_dir(data_dir: &Path) -> ToolIdTables {
     tables
 }
 
-fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
+/// Fields of `tools.lua` the server does not know. `actionIds` is free: scripts read it too.
+fn check_fields(root: &mlua::Table) -> FieldCheck {
+    let mut check = FieldCheck::default();
+    check.record(
+        root,
+        "",
+        &[
+            "schema",
+            "actionIds",
+            "jungleGrass",
+            "pickGrounds",
+            "pickHoleGrounds",
+            "sandIds",
+            "holes",
+            "holeId",
+            "ropeSpots",
+            "ids",
+            "scarab",
+            "chances",
+            "fishing",
+            "corpseIds",
+            "moveItemPolicy",
+            "Fields",
+        ],
+    );
+    let mut child = |name, known| check.child(root, "", name, known);
+    child(
+        "ids",
+        &[
+            "rushWood",
+            "pumpkin",
+            "pumpkinhead",
+            "pickHoleOpen",
+            "sandHoleOpen",
+            "wheatMature",
+            "wheatGrowing",
+            "wheatCut",
+            "wheatBunch",
+            "scarabCoin",
+        ],
+    );
+    child("scarab", &["monster", "timerSecs", "spawnChance"]);
+    child("chances", &["sandHole"]);
+    child(
+        "fishing",
+        &["skillRoll", "chance", "worm", "fish", "water", "emptyWater"],
+    );
+    child(
+        "moveItemPolicy",
+        &[
+            "questObjectAidMin",
+            "questObjectAidMax",
+            "preMoveTransforms",
+            "postMoveTransforms",
+            "postMoveEffectId",
+        ],
+    );
+    check
+}
+
+fn load_tools_file(path: &Path, version: MechanicsVersion) -> ScriptResult<ToolIdTables> {
     let chunk = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lua = Lua::new();
+    lua.globals()
+        .set("MECHANICS_VERSION", i64::from(version.raw()))
+        .map_err(|e| e.to_string())?;
     let value: Value = lua
         .load(&chunk)
         .set_name(path.display().to_string())
@@ -132,6 +226,7 @@ fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
     let Value::Table(root) = value else {
         return Err("tools.lua must return a table".into());
     };
+    check_fields(&root).warn(&path.display().to_string());
     let scarab: Value = root.get("scarab").unwrap_or(Value::Nil);
     let chances: Value = root.get("chances").unwrap_or(Value::Nil);
     let move_item_policy = parse_move_item_policy(&root)?;
@@ -152,6 +247,8 @@ fn load_tools_file(path: &Path) -> ScriptResult<ToolIdTables> {
         scarab_timer_secs: table_i64(&scarab, "timerSecs").unwrap_or(0),
         scarab_spawn_chance: table_u32(&scarab, "spawnChance").unwrap_or(0),
         sand_hole_chance: table_u32(&chances, "sandHole").unwrap_or(0),
+        fishing: parse_fishing(&root)?,
+        foods: crate::foods::Foods::new(),
         move_item_policy,
     })
 }
@@ -167,6 +264,22 @@ fn parse_move_item_policy(root: &mlua::Table) -> ScriptResult<MoveItemPolicyTabl
         pre_move_transforms: parse_u16_map_field(&table, "preMoveTransforms")?,
         post_move_transforms: parse_u16_map_field(&table, "postMoveTransforms")?,
         post_move_effect_id: table_optional_u16(&table, "postMoveEffectId").map(|v| v as u8),
+    })
+}
+
+fn parse_fishing(root: &mlua::Table) -> ScriptResult<FishingTables> {
+    let value: Value = root.get("fishing").unwrap_or(Value::Nil);
+    let Value::Table(table) = &value else {
+        return Ok(FishingTables::default());
+    };
+    let number = |key: &str| table_i64(&value, key).unwrap_or(0) as i32;
+    Ok(FishingTables {
+        skill_roll: number("skillRoll"),
+        chance: number("chance"),
+        worm: table_optional_u16(table, "worm"),
+        fish: table_optional_u16(table, "fish").unwrap_or(0),
+        water: parse_u16_map_field(table, "water")?,
+        empty_water: parse_id_set(table, "emptyWater")?,
     })
 }
 
@@ -204,6 +317,10 @@ fn load_scarab_file(path: &Path) -> ScriptResult<HashSet<(u16, u16, u8)>> {
     let Value::Table(root) = value else {
         return Err("scarab_tiles.lua must return a table".into());
     };
+    let mut check = FieldCheck::default();
+    check.record(&root, "", &["schema", "positions"]);
+    check.rows(&root, "", "positions", &["x", "y", "z"], &[]);
+    check.warn(&path.display().to_string());
     let list: Value = root.get("positions").map_err(|e| e.to_string())?;
     let Value::Table(table) = list else {
         return Ok(HashSet::new());
@@ -340,16 +457,38 @@ pub fn apply(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     match req.kind {
         ToolUseKind::DestroyItem => destroy_item(world, req),
         ToolUseKind::Machete => on_use_machete(world, req),
-        ToolUseKind::Pick => on_use_pick(world, req),
+        ToolUseKind::Pick => corpus_rule(world, req) || on_use_pick(world, req),
+        ToolUseKind::FishingRod => corpus_rule(world, req),
         ToolUseKind::Knife => on_use_knife(world, req),
         ToolUseKind::Rope => on_use_rope(world, req),
-        ToolUseKind::Shovel => on_use_shovel(world, req),
+        ToolUseKind::Shovel => corpus_rule(world, req) || on_use_shovel(world, req),
         ToolUseKind::Scythe => on_use_scythe(world, req),
         ToolUseKind::Quest => on_use_quest(world, req),
         ToolUseKind::CheckScarab => {
             check_scarab_tile(world, Position::new(req.to.0, req.to.1, req.to.2));
             true
         }
+    }
+}
+
+/// The 7.72 rule for this tool and target (`tool_multiuse.rs`), whatever item the script is for.
+fn corpus_rule(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
+    let target = req
+        .target_item
+        .filter(|_| req.target_is_item_userdata)
+        .and_then(|id| world.resolve_item_u64(id));
+    match req.kind {
+        ToolUseKind::Pick => world.pick_rule_772(target),
+        ToolUseKind::Shovel => world.shovel_rule_772(target),
+        ToolUseKind::FishingRod => {
+            let user = world.resolve_creature_u64(req.player);
+            let rod = req.item.and_then(|id| world.resolve_item_u64(id));
+            match (user, rod) {
+                (Some(user), Some(rod)) => world.fishing_rule_772(user, rod, target),
+                _ => false,
+            }
+        }
+        _ => false,
     }
 }
 
@@ -762,9 +901,8 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
         "it is"
     };
     let no_cap = format!(
-        "You have found {reward_name}. Weighing {}.{:02} oz {term} too heavy.",
-        reward_weight / 100,
-        reward_weight % 100
+        "You have found {reward_name}. Weighing {} oz {term} too heavy.",
+        crate::item::look::format_weight_oz(reward_weight, world.mechanics.profile.old_item_text)
     );
     let infinite = world.player_has_flag(cid, PLAYER_FLAG_HAS_INFINITE_CAPACITY);
     let free = world.player_free_capacity_u32(cid).unwrap_or(0);
@@ -892,6 +1030,23 @@ fn chest_item_name(world: &GameWorld, item: Option<u64>) -> String {
 }
 
 fn apply_reward_attrs(world: &mut GameWorld, item_u64: u64, spec: &QuestRewardSpec) {
+    if let Some(iid) = world.resolve_item_u64(item_u64)
+        && let Some(item) = world.items.get_mut(iid)
+        && let Some(kind) = world.items_db.items.get(&item.item_type)
+    {
+        if kind.is_fluid_container() {
+            // The row's count is how many, not what is in it: a cup without a liquid is empty.
+            let liquid = spec.subtype.unwrap_or(0);
+            item.set_fluid_type(liquid);
+            item.count = liquid;
+        }
+        if let Some(charges) = spec.charges {
+            item.set_charges(charges);
+            if kind.is_rune() {
+                item.count = charges.max(1);
+            }
+        }
+    }
     if let Some(text) = &spec.text
         && let Some(iid) = world.resolve_item_u64(item_u64)
         && let Some(item) = world.items.get_mut(iid)

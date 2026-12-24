@@ -1,0 +1,5 @@
+scenario rune_low_level_exhausts
+heap: match (10 lines)
+rng: match (0 lines)
+state: match (1 lines)
+wire: match (4 lines)

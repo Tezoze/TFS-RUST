@@ -1,0 +1,9 @@
+# Offering an object the player does not have: the message and a yield (receiving.c CTradeObject).
+name trade_missing_object
+seed 5
+beats 100
+arena 7
+player p1 0 0
+player p2 1 0
+at 88 p2 trade 3267 1 1 p1
+wire

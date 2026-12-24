@@ -1,0 +1,14 @@
+# 8.2 tutorial hints and automap marks sent by the server (caps.tutorial_and_map_marks from
+# 820; the 8.60 client reads 0xDC u8 tutorial id and 0xDD position, u8 icon, string text,
+# docs/860/CLIENT_860_RECV.md). A script calls player:sendTutorial and player:addMapMark;
+# the client gets both packets with those bytes (the arena centre is 32016 32016 7).
+name sim_860_scripts_tutorial_and_map_mark
+version 860
+seed 1
+beats 6
+arena 3
+player p1 0 0
+at 2 world lua Player($p1):sendTutorial(3)
+at 4 world lua Player($p1):addMapMark(Position(32016, 32016, 7), 5, "Temple")
+expect 2 p1 got 0xdc 03
+expect 4 p1 got 0xdd 10 7d 10 7d 07 05 06 00 'Temple'

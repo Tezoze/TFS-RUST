@@ -1,0 +1,26 @@
+# Negative for the 8.5 self-defence rule (800: self_defence_without_pz_block off, no PZ
+# icon bits). Wiki `Updates/8.50` rev 320162 dates the rule to 8.5: on 8.0 fighting back
+# blocks the protection zone like any attack on a player, so p1 cannot walk into the PZ.
+name sim_800_pvp_self_defence_pz
+version 800
+world normal
+seed 64
+beats 80
+arena 6
+pz -3 -1 -1 1
+player p1 0 0
+vocation p1 knight
+level p1 50
+hp p1 1000 1000
+player p2 1 0
+vocation p2 knight
+level p2 50
+hp p2 1000 1000
+at 1 p1 tactics 1 0 0
+at 1 p2 tactics 1 0 0
+at 2 p2 attack p1
+at 20 p1 attack p2
+at 60 p1 go w
+expect 80 p1 pos 0 0
+expect 60..80 p1 hears Characters who attacked other players may not enter a protection zone
+expect 1..80 not p1 got 0xa2 00 40

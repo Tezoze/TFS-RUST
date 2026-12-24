@@ -3,7 +3,7 @@
 //! Domain: TFS-style `Npc` methods (`luascript.cpp` / `NpcScriptInterface`).
 //! Callbacks receive [`NpcRef`]; no implicit global current-NPC state.
 
-use mlua::{ObjectLike, UserData, UserDataMethods};
+use mlua::{MetaMethod, ObjectLike, UserData, UserDataMethods};
 
 use crate::context::{CreatureData, CreatureRef, LuaContext};
 use crate::lua_mutation::{
@@ -137,6 +137,14 @@ impl UserData for NpcRef {
             "teleportTo",
             "getMaxHealth",
             "getSpeed",
+            "getBaseSpeed",
+            "changeSpeed",
+            "setHealth",
+            "setMaxHealth",
+            "isRemoved",
+            "isDead",
+            "canSee",
+            "hasCondition",
         ] {
             methods.add_method(name, move |lua, this, args: mlua::MultiValue| {
                 creature_method(lua, this.0, name, args)
@@ -213,6 +221,14 @@ impl UserData for NpcRef {
                 }
                 None => Ok(mlua::Value::Nil),
             })
+        });
+
+        methods.add_meta_method(MetaMethod::Index, |lua, _this, key: mlua::LuaString| {
+            crate::class_registry::class_index_lookup(
+                lua,
+                crate::class_registry::NPC_INDEX_CHAIN,
+                key,
+            )
         });
     }
 }

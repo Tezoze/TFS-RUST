@@ -294,7 +294,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     // C3: Target = 0 side effect applied at the throw site.
     if let Some(m) = world.creatures.monster(mover) {
         assert!(
-            m.base.attack_target.is_none() && m.base.follow_target.is_none(),
+            m.base.follow_target.is_none(),
             "Target must be cleared after EXHAUSTED (crnonpl.cc:2237)"
         );
     }

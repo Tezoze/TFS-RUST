@@ -8,8 +8,10 @@
 
 pub mod client_model;
 pub mod diff;
+pub mod fuzz;
 pub mod runner;
 pub mod scenario;
+pub mod sim;
 pub mod trace;
 
 use std::path::{Path, PathBuf};

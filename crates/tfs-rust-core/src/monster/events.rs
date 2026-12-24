@@ -176,7 +176,9 @@ impl GameWorld {
             if !self.creatures.monster(mid).is_some() {
                 continue;
             }
-            if self.monster_is_opponent(mid, player) {
+            if self.monster_is_opponent(mid, player)
+                && !self.monster_ignores_other_floor(mid, player)
+            {
                 self.monster_ensure_opponent_listed(mid, player);
                 self.request_idle_stimulus(mid);
             }
@@ -292,6 +294,7 @@ impl GameWorld {
             && can_see_new
             && self.monster_is_opponent(monster_id, creature_id)
             && follow.is_none()
+            && !self.monster_ignores_other_floor(monster_id, creature_id)
         {
             self.monster_ensure_opponent_listed(monster_id, creature_id);
             self.monster_schedule_chase_after_opponent_add(monster_id, Some(creature_id));
@@ -431,7 +434,8 @@ impl GameWorld {
         monster_id: CreatureId,
         target_id: CreatureId,
     ) {
-        self.monster_idle_prepare_combat_chase(monster_id);
+        // `ChaseMode` is read as the last `IdleStimulus` left it: a distance fighter whose
+        // target steps behind a wall stays one until its next turn.
         let snapshot = self.creatures.get(monster_id).and_then(|k| {
             let CreatureKind::Monster(m) = k else {
                 return None;

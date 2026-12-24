@@ -73,6 +73,11 @@ fn register_combat_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("COMBAT_LIFEDRAIN", 1i32 << 5)?; // enums.h:105
     globals.set("COMBAT_MANADRAIN", 1i32 << 6)?; // enums.h:106
     globals.set("COMBAT_HEALING", 1i32 << 7)?; // enums.h:107
+    // 8.1 elements (TFS `CombatType_t` bits 8-11). Only 8.1+ data uses them.
+    globals.set("COMBAT_DROWNDAMAGE", 1i32 << 8)?;
+    globals.set("COMBAT_ICEDAMAGE", 1i32 << 9)?;
+    globals.set("COMBAT_HOLYDAMAGE", 1i32 << 10)?;
+    globals.set("COMBAT_DEATHDAMAGE", 1i32 << 11)?;
     Ok(())
 }
 
@@ -143,6 +148,10 @@ fn register_conditions(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("CONDITION_MUTED", 1i32 << 14)?; // enums.h:267
     globals.set("CONDITION_CHANNELMUTEDTICKS", 1i32 << 15)?; // enums.h:268
     globals.set("CONDITION_YELLTICKS", 1i32 << 16)?; // enums.h:269
+    // 8.1 conditions (TFS `enums.h` 1 << 20..22). Damage over time of ice, holy and death.
+    globals.set("CONDITION_FREEZING", 1i32 << 20)?;
+    globals.set("CONDITION_DAZZLED", 1i32 << 21)?;
+    globals.set("CONDITION_CURSED", 1i32 << 22)?;
     globals.set("CONDITION_ATTRIBUTES", 1i32 << 17)?; // enums.h:270
     Ok(())
 }
@@ -278,6 +287,9 @@ fn register_text_effects(globals: &mlua::Table) -> Result<(), mlua::Error> {
         ("DAMAGE_ENERGY_PERIODIC", 0x0080),
         ("DAMAGE_LIFEDRAIN", 0x0100),
         ("DAMAGE_MANADRAIN", 0x0200),
+        // Not a 7.72 bit: or-ed onto DAMAGE_POISON_PERIODIC, the poison cannot kill (the
+        // 8.60 slime, 7.9 change). `moveuse_damage_772::DAMAGE_NONLETHAL`.
+        ("DAMAGE_NONLETHAL", 0x10000),
     ] {
         globals.set(name, bits)?;
     }
@@ -295,6 +307,52 @@ fn register_text_effects(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("CONST_ME_SOUND_PURPLE", 23i32)?; // const.h:33
     globals.set("CONST_ME_SOUND_BLUE", 24i32)?; // const.h:34
     globals.set("CONST_ME_SOUND_WHITE", 25i32)?; // const.h:35
+    // 8.x `MagicEffectClasses` 26-70, up to the last effect the 8.60 client has.
+    globals.set("CONST_ME_BUBBLES", 26i32)?;
+    globals.set("CONST_ME_CRAPS", 27i32)?;
+    globals.set("CONST_ME_GIFT_WRAPS", 28i32)?;
+    globals.set("CONST_ME_FIREWORK_YELLOW", 29i32)?;
+    globals.set("CONST_ME_FIREWORK_RED", 30i32)?;
+    globals.set("CONST_ME_FIREWORK_BLUE", 31i32)?;
+    globals.set("CONST_ME_STUN", 32i32)?;
+    globals.set("CONST_ME_SLEEP", 33i32)?;
+    globals.set("CONST_ME_WATERCREATURE", 34i32)?;
+    globals.set("CONST_ME_GROUNDSHAKER", 35i32)?;
+    globals.set("CONST_ME_HEARTS", 36i32)?;
+    globals.set("CONST_ME_FIREATTACK", 37i32)?;
+    globals.set("CONST_ME_ENERGYAREA", 38i32)?;
+    globals.set("CONST_ME_SMALLCLOUDS", 39i32)?;
+    globals.set("CONST_ME_HOLYDAMAGE", 40i32)?;
+    globals.set("CONST_ME_BIGCLOUDS", 41i32)?;
+    globals.set("CONST_ME_ICEAREA", 42i32)?;
+    globals.set("CONST_ME_ICETORNADO", 43i32)?;
+    globals.set("CONST_ME_ICEATTACK", 44i32)?;
+    globals.set("CONST_ME_STONES", 45i32)?;
+    globals.set("CONST_ME_SMALLPLANTS", 46i32)?;
+    globals.set("CONST_ME_CARNIPHILA", 47i32)?;
+    globals.set("CONST_ME_PURPLEENERGY", 48i32)?;
+    globals.set("CONST_ME_YELLOWENERGY", 49i32)?;
+    globals.set("CONST_ME_HOLYAREA", 50i32)?;
+    globals.set("CONST_ME_BIGPLANTS", 51i32)?;
+    globals.set("CONST_ME_CAKE", 52i32)?;
+    globals.set("CONST_ME_GIANTICE", 53i32)?;
+    globals.set("CONST_ME_WATERSPLASH", 54i32)?;
+    globals.set("CONST_ME_PLANTATTACK", 55i32)?;
+    globals.set("CONST_ME_TUTORIALARROW", 56i32)?;
+    globals.set("CONST_ME_TUTORIALSQUARE", 57i32)?;
+    globals.set("CONST_ME_MIRRORHORIZONTAL", 58i32)?;
+    globals.set("CONST_ME_MIRRORVERTICAL", 59i32)?;
+    globals.set("CONST_ME_SKULLHORIZONTAL", 60i32)?;
+    globals.set("CONST_ME_SKULLVERTICAL", 61i32)?;
+    globals.set("CONST_ME_ASSASSIN", 62i32)?;
+    globals.set("CONST_ME_STEPSHORIZONTAL", 63i32)?;
+    globals.set("CONST_ME_BLOODYSTEPS", 64i32)?;
+    globals.set("CONST_ME_STEPSVERTICAL", 65i32)?;
+    globals.set("CONST_ME_YALAHARIGHOST", 66i32)?;
+    globals.set("CONST_ME_BATS", 67i32)?;
+    globals.set("CONST_ME_SMOKE", 68i32)?;
+    globals.set("CONST_ME_INSECTS", 69i32)?;
+    globals.set("CONST_ME_DRAGONHEAD", 70i32)?;
     Ok(())
 }
 
@@ -332,6 +390,21 @@ fn register_shoot_types(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("CONST_ANI_WHIRLWINDAXE", 26i32)?;
     globals.set("CONST_ANI_WHIRLWINDCLUB", 27i32)?;
     globals.set("CONST_ANI_ETHEREALSPEAR", 28i32)?;
+    // 8.1-8.60 `ShootType_t` 29-42, up to the last missile the 8.60 client has.
+    globals.set("CONST_ANI_ICE", 29i32)?;
+    globals.set("CONST_ANI_EARTH", 30i32)?;
+    globals.set("CONST_ANI_HOLY", 31i32)?;
+    globals.set("CONST_ANI_SUDDENDEATH", 32i32)?;
+    globals.set("CONST_ANI_FLASHARROW", 33i32)?;
+    globals.set("CONST_ANI_FLAMMINGARROW", 34i32)?;
+    globals.set("CONST_ANI_SHIVERARROW", 35i32)?;
+    globals.set("CONST_ANI_ENERGYBALL", 36i32)?;
+    globals.set("CONST_ANI_SMALLICE", 37i32)?;
+    globals.set("CONST_ANI_SMALLHOLY", 38i32)?;
+    globals.set("CONST_ANI_SMALLEARTH", 39i32)?;
+    globals.set("CONST_ANI_EARTHARROW", 40i32)?;
+    globals.set("CONST_ANI_EXPLOSION", 41i32)?;
+    globals.set("CONST_ANI_CAKE", 42i32)?;
     Ok(())
 }
 
@@ -344,6 +417,7 @@ fn register_skulls(globals: &mlua::Table) -> Result<(), mlua::Error> {
     globals.set("SKULL_GREEN", 2i32)?; // const.h:182
     globals.set("SKULL_WHITE", 3i32)?; // const.h:183
     globals.set("SKULL_RED", 4i32)?; // const.h:184
+    globals.set("SKULL_BLACK", 5i32)?; // 8.5 black skull, TFS const.h `SKULL_BLACK`
     Ok(())
 }
 
@@ -553,6 +627,7 @@ mod tests {
         assert_eq!(globals.get::<i32>("ITEM_CRYSTAL_COIN").unwrap(), 3043);
         assert_eq!(globals.get::<i32>("CONST_ANI_BURSTARROW").unwrap(), 7);
         assert_eq!(globals.get::<i32>("SKULL_RED").unwrap(), 4);
+        assert_eq!(globals.get::<i32>("SKULL_BLACK").unwrap(), 5);
         assert_eq!(globals.get::<i32>("CONST_SLOT_LEFT").unwrap(), 6);
         assert_eq!(globals.get::<i32>("WORLD_TYPE_PVP").unwrap(), 1);
         assert_eq!(globals.get::<i32>("WORLD_TYPE_PVP_ENFORCED").unwrap(), 2);

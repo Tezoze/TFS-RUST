@@ -283,7 +283,10 @@ fn packet_counts_as_action_matches_772_reset_timer() {
         GamePacket::Turn(Direction::North),
         GamePacket::Turn(Direction::East),
         GamePacket::Move(Direction::South),
-        GamePacket::Attack { creature_id: 1 },
+        GamePacket::Attack {
+            creature_id: 1,
+            sequence: 0,
+        },
         GamePacket::Say(SayPayload {
             speak_class: 0,
             channel_id: 0,

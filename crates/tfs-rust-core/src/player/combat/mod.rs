@@ -35,7 +35,7 @@ use tfs_rust_common::WorldType;
 use tfs_rust_common::enums::ZoneType;
 use tfs_rust_net::outgoing_extra::send_text_message_simple;
 
-use crate::creature::todo::{CreatureAction, MONSTER_IDLE_WAIT_MS, trace_creature_todo};
+use crate::creature::todo::{CreatureAction, trace_creature_todo};
 use crate::creature::{ChaseMode, CreatureKind};
 use crate::game_world::GameWorld;
 use crate::idle_stimulus::TodoExecuteKind;
@@ -43,6 +43,7 @@ use crate::ids::CreatureId;
 use crate::monster::ai::chebyshev;
 use crate::player_flags::PLAYER_FLAG_IGNORE_PROTECTION_ZONE;
 use crate::return_value::ReturnValue;
+use crate::todo_engine::Snapback;
 use tfs_rust_common::PlayerGuid;
 
 /// C++ `RESULT` codes thrown by `SetAttackDest` / `CanToDoAttack` (`crcombat.cc`, `sending.cc:285`).
@@ -108,31 +109,37 @@ impl GameWorld {
         // Phase 4: 1098 defer deleted — both eras use the 772 `SetAttackDest` ToDo path.
         // `SetAttackDest` early-out: same target + same follow (`crcombat.c:205`).
         let resolved_target = target_wire_id_to_creature(self, target_wire_id);
+        // A creature that is gone is not "the same target" as no target.
         let already = self.creatures.get(cid).is_some_and(|k| {
             let b = k.base();
-            b.attack_target == resolved_target && follow == b.follow_target.is_some()
+            b.attack_target == resolved_target
+                && follow == b.follow_target.is_some()
+                && (resolved_target.is_some() || target_wire_id == 0)
         });
         if already {
             // `SetAttackDest` returns, but `CAttack` still runs `ToDoAttack` and
             // `ToDoStart` (`crcombat.c:205`, `receiving.c:1226-1228`): the running list
             // is replaced by the attack, with a snapback for a pending step.
-            if resolved_target.is_some() {
-                self.player_attack_todo_restart(conn_id, cid);
-            }
+            self.player_attack_todo_restart(conn_id, cid);
             return CombatResult::NoError;
         }
 
-        // `TargetID == 0` (cancel) or target self → `StopAttack` (`crcombat.cc:363-366`).
+        // `TargetID == 0` (cancel), target self or a creature that is gone: `SetAttackDest`
+        // returns after `StopAttack(0)` (`crcombat.cc:363-366`), and `CAttack` still runs
+        // `ToDoAttack` and `ToDoStart` (`receiving.c` `CAttack`).
         if target_wire_id == 0 {
             self.player_stop_attack(conn_id, cid);
+            self.player_attack_todo_restart(conn_id, cid);
             return CombatResult::NoError;
         }
-        let Some(target_id) = self.creature_by_wire_id(target_wire_id) else {
+        let Some(target_id) = resolved_target else {
             self.player_stop_attack(conn_id, cid);
+            self.player_attack_todo_restart(conn_id, cid);
             return CombatResult::TargetLost;
         };
         if target_id == cid {
             self.player_stop_attack(conn_id, cid);
+            self.player_attack_todo_restart(conn_id, cid);
             return CombatResult::NoError;
         }
 
@@ -198,15 +205,17 @@ impl GameWorld {
             let b = k.base();
             b.todo.locked || b.next_wakeup.is_some() || b.todo.has_go() || !b.walk_queue.is_empty()
         });
-        if lock_to_do {
-            self.player_todo_clear_with_snapback(conn_id, cid);
-        }
+        let snapback = if lock_to_do {
+            self.player_todo_clear_with_snapback(conn_id, cid)
+        } else {
+            Snapback::NotSent
+        };
 
         // `ToDoAttack(); ToDoStart();` (`receiving.cc:1147-1148`). `ToDoAttack` runs
         // `CanToDoAttack` first, which queues the chase `Go` ahead of the attack
         // (`cract.cc:1412-1423`, `crcombat.cc:497-500`); `ToDoStart` then waits
         // `CalculateDelay` for the head entry (`cract.cc:1061-1075`).
-        self.player_to_do_attack_start(cid, false);
+        self.player_to_do_attack_start(cid, AttackOrigin::Packet(snapback));
     }
 
     /// 772 `TCombat::StopAttack(Delay)` — `crcombat.cc:513-522`.
@@ -246,7 +255,13 @@ impl GameWorld {
             if is_player {
                 let conn_id = conn_hint.or_else(|| self.conn_for_creature(cid));
                 if let Some(conn_id) = conn_id {
-                    self.enqueue_encoded(conn_id, self.codec.encode_clear_target());
+                    let sequence = self
+                        .sessions
+                        .attack_sequence
+                        .get(&conn_id)
+                        .copied()
+                        .unwrap_or(0);
+                    self.enqueue_encoded(conn_id, self.codec.encode_clear_target(sequence));
                 }
                 trace_creature_todo(self, cid, "combat_stop_attack");
             }
@@ -329,7 +344,11 @@ impl GameWorld {
     /// then `Wait(100)` for a ranged weapon and `TDAttack`. Returns the thrown `RESULT`, if any;
     /// a `NOWAY` from `ToDoGo` has already cleared the list and sent the snapback
     /// (`cract.cc:1152-1160`).
-    fn player_to_do_attack(&mut self, cid: CreatureId) -> Option<ToDoAttackThrow> {
+    fn player_to_do_attack(
+        &mut self,
+        cid: CreatureId,
+        snapback: Snapback,
+    ) -> Option<ToDoAttackThrow> {
         match self.player_chase_toward_target(cid, ChasePlan::Queue) {
             PlayerChaseOutcome::TargetLost => {
                 // `StopAttack(0)` + `throw TARGETLOST` (`crcombat.cc:454-490`).
@@ -339,11 +358,7 @@ impl GameWorld {
                 Some(ToDoAttackThrow::TargetLost)
             }
             PlayerChaseOutcome::NoPath => {
-                if let Some(conn) = self.conn_for_creature(cid) {
-                    self.player_todo_clear_with_snapback(conn, cid);
-                } else {
-                    let _ = self.creature_todo_clear(cid);
-                }
+                self.snapback_on_no_way(cid, ReturnValue::ThereIsNoWay, snapback);
                 Some(ToDoAttackThrow::NoWay)
             }
             _ => {
@@ -357,23 +372,28 @@ impl GameWorld {
     /// `CAttack` (`receiving.cc:1145-1154`: `ToDoClear`, `SendResult`, `ToDoYield`) or
     /// `TPlayer::IdleStimulus` (`crplayer.cc:388-405`: `ToDoClear`, `SendResult` unless
     /// `NOWAY`, `ToDoWait(1000)`, `ToDoStart`).
-    pub(crate) fn player_to_do_attack_start(&mut self, cid: CreatureId, from_idle: bool) {
-        let Some(thrown) = self.player_to_do_attack(cid) else {
+    pub(crate) fn player_to_do_attack_start(&mut self, cid: CreatureId, origin: AttackOrigin) {
+        let snapback = match origin {
+            AttackOrigin::Packet(snapback) => snapback,
+            AttackOrigin::Idle => Snapback::NotSent,
+        };
+        let Some(thrown) = self.player_to_do_attack(cid, snapback) else {
             self.todo_start(cid);
             return;
         };
         let _ = self.creature_todo_clear(cid);
         if let Some(conn) = self.conn_for_creature(cid)
-            && !(from_idle && thrown == ToDoAttackThrow::NoWay)
+            && !(origin == AttackOrigin::Idle && thrown == ToDoAttackThrow::NoWay)
         {
             self.send_to_do_attack_throw(conn, thrown);
         }
-        if from_idle {
-            if self.enqueue_creature_wait(cid, 1000) {
-                self.todo_start(cid);
+        match origin {
+            AttackOrigin::Packet(_) => self.creature_todo_yield(cid),
+            AttackOrigin::Idle => {
+                if self.enqueue_creature_wait(cid, 1000) {
+                    self.todo_start(cid);
+                }
             }
-        } else {
-            self.creature_todo_yield(cid);
         }
     }
 
@@ -415,8 +435,9 @@ impl GameWorld {
 
         // `Target == NULL` → `StopAttack` + `TARGETLOST` (`crcombat.cc:454-458`).
         let target_pos = match self.creatures.get(target_id) {
-            Some(k) if k.base().health > 0 => k.position(),
-            _ => return PlayerChaseOutcome::TargetLost,
+            // A body that has not left the map yet still is one.
+            Some(k) => k.position(),
+            None => return PlayerChaseOutcome::TargetLost,
         };
 
         // Invisible mid-fight — `CanToDoAttack` (`crcombat.cc:460-465`).
@@ -518,6 +539,10 @@ impl GameWorld {
         if delay == 0 {
             return false;
         }
+        // `Delay > 0` with `Stop` set drops the list at once (`cract.cc:813-817`).
+        if self.player_take_attack_stop(cid) {
+            return true;
+        }
         // `Execute` re-inserts the same `TDAttack` after `CalculateDelay` (`cract.cc:794-800`);
         // the list is unchanged, so no second `ToDoWait(100)` goes in front of it.
         if let Some(k) = self.creatures.get_mut(cid)
@@ -561,12 +586,10 @@ impl GameWorld {
         // runs dry, so `Execute` clears it and calls `IdleStimulus` (`cract.cc:783-801`),
         // which queues the next `ToDoAttack` (`crplayer.cc:388-405`).
         if following {
-            if self.creature_todo_queue_empty(cid) {
-                let _ = self.creature_todo_clear(cid);
-                self.player_to_do_attack_start(cid, true);
-            } else {
-                self.todo_start(cid);
+            if self.player_take_attack_stop(cid) {
+                return TodoExecuteKind::AttackDeferred;
             }
+            self.player_attack_list_goes_on(cid);
             trace_creature_todo(self, cid, "player_attack_following");
             return TodoExecuteKind::AttackDeferred;
         }
@@ -596,6 +619,16 @@ impl GameWorld {
                     conn_id,
                     CombatResult::TargetLost,
                     "player_attack_target_invisible",
+                );
+            }
+
+            // `protectionLevel` before the secure mode: turning that off would not help.
+            if self.protection_level_blocks(cid, target_id) {
+                return self.player_attack_abort_with_result(
+                    cid,
+                    conn_id,
+                    CombatResult::AttackNotAllowed,
+                    "player_attack_protection_level_blocked",
                 );
             }
 
@@ -671,12 +704,23 @@ impl GameWorld {
                 );
             }
 
+            // 8.5: a black skull may not attack an unmarked character (`pvp_rules.rs`).
+            if self.black_skull_blocks_target(cid, target_id) {
+                return self.player_attack_abort_with_result(
+                    cid,
+                    conn_id,
+                    CombatResult::AttackNotAllowed,
+                    "player_attack_black_skull_blocked",
+                );
+            }
+
             // `BlockLogout(60)` on attacker + target — `crcombat.cc:601-602`.
             let target_is_player = self
                 .creatures
                 .get(target_id)
                 .is_some_and(|k| matches!(k, CreatureKind::Player(_)));
-            self.player_block_logout_infight(cid, target_is_player);
+            let block_pz = self.attack_blocks_pz(cid, target_id);
+            self.player_block_logout_infight(cid, block_pz);
             self.player_block_logout_infight(target_id, false);
             // 772 `RecordAttack` after BlockLogout — `crcombat.cc:605`.
             if target_is_player && self.creatures.player(cid).is_some() {
@@ -686,6 +730,11 @@ impl GameWorld {
 
         match outcome {
             PlayerChaseOutcome::NoTarget => {
+                // `Attack()` returns, the list has run out: `ToDoClear`, and `IdleStimulus`
+                // has no target to queue.
+                if self.creature_todo_queue_empty(cid) {
+                    let _ = self.creature_todo_clear(cid);
+                }
                 trace_creature_todo(self, cid, "player_attack_no_target");
                 TodoExecuteKind::AttackDeferred
             }
@@ -735,17 +784,16 @@ impl GameWorld {
                     // Categorical distance 1 → CloseAttack only (`crcombat.cc:612-616`).
                     self.player_close_attack_strike(cid, target_id);
                 }
+                if self.player_take_attack_stop(cid) {
+                    return TodoExecuteKind::AttackDeferred;
+                }
                 // The strike killed the target: `StopAttack` cleared `AttackDest`, so
                 // `TPlayer::IdleStimulus` queues no new `TDAttack` (`crplayer.cc:392-409`).
                 if self.player_attack_ended_by_strike(cid) {
                     trace_creature_todo(self, cid, "player_attack_strike_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
-                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
-                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
-                // front entry (`cract.cc:1062-1075`).
-                let _ = self.enqueue_creature_attack(cid);
-                self.todo_start(cid);
+                self.player_attack_list_goes_on(cid);
                 trace_creature_todo(self, cid, "player_attack_strike");
                 TodoExecuteKind::AttackDeferred
             }
@@ -766,15 +814,14 @@ impl GameWorld {
                     trace_creature_todo(self, cid, "player_attack_ranged_silent_yield");
                     return TodoExecuteKind::AttackDeferred;
                 }
+                if self.player_take_attack_stop(cid) {
+                    return TodoExecuteKind::AttackDeferred;
+                }
                 if self.player_attack_ended_by_strike(cid) {
                     trace_creature_todo(self, cid, "player_attack_ranged_target_gone");
                     return TodoExecuteKind::AttackDeferred;
                 }
-                // `TPlayer::IdleStimulus`: `ToDoAttack` (a ranged weapon queues `ToDoWait(100)`
-                // first, `cract.cc:1419-1421`) then `ToDoStart`, whose `CalculateDelay` reads the
-                // front entry (`cract.cc:1062-1075`).
-                let _ = self.enqueue_creature_attack(cid);
-                self.todo_start(cid);
+                self.player_attack_list_goes_on(cid);
                 trace_creature_todo(self, cid, "player_attack_ranged_strike");
                 TodoExecuteKind::AttackDeferred
             }
@@ -804,6 +851,30 @@ impl GameWorld {
         }
     }
 
+    /// `Execute` after an `Attack()` that did not throw: the rest of the list runs, and when
+    /// it has run dry `TPlayer::IdleStimulus` queues the next `ToDoAttack`. That one asks
+    /// `CanToDoAttack` again, so a chaser whose last spear is gone starts walking at once.
+    fn player_attack_list_goes_on(&mut self, cid: CreatureId) {
+        if self.creature_todo_queue_empty(cid) {
+            let _ = self.creature_todo_clear(cid);
+            self.player_to_do_attack_start(cid, AttackOrigin::Idle);
+        } else {
+            self.todo_start(cid);
+        }
+    }
+
+    /// `Execute` checks `Stop` after an action that did not throw (`cract.cc:935-939`): the
+    /// list goes and `IdleStimulus` queues no next `TDAttack`. `AttackDest` stays. Returns
+    /// whether there was a stop to act on.
+    fn player_take_attack_stop(&mut self, cid: CreatureId) -> bool {
+        if !self.player_todo_stop_requested(cid) {
+            return false;
+        }
+        self.apply_player_todo_stop(cid);
+        trace_creature_todo(self, cid, "player_attack_stopped");
+        true
+    }
+
     /// After a strike: `true` when it ended the attack (the target died and
     /// `StopAttack` cleared `AttackDest`), so nothing re-arms the next `TDAttack`.
     fn player_attack_ended_by_strike(&self, cid: CreatureId) -> bool {
@@ -826,7 +897,8 @@ impl GameWorld {
         self.creature_todo_yield(cid);
     }
 
-    /// `StopAttack` + `SendResult` + `ToDoWait(1000)` + `ToDoStart` — Attack / CanToDoAttack throw path.
+    /// A `RESULT` thrown by `Attack()`: `StopAttack(0)`, then the catch of `Execute`:
+    /// `ToDoClear`, `ToDoYield`, `SendResult` (`cract.c` `Execute`).
     fn player_attack_abort_with_result(
         &mut self,
         cid: CreatureId,
@@ -845,7 +917,7 @@ impl GameWorld {
         if let Some(conn) = conn_id {
             self.send_combat_result(conn, result);
         }
-        self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
+        self.creature_todo_yield(cid);
         trace_creature_todo(self, cid, trace);
         TodoExecuteKind::AttackDeferred
     }
@@ -872,6 +944,11 @@ impl GameWorld {
         };
 
         if !follow {
+            // `protectionLevel` before the secure mode: turning that off would not help.
+            if self.protection_level_blocks(cid, target_id) {
+                return CombatResult::AttackNotAllowed;
+            }
+
             // Secure-mode PVP gate — `crcombat.cc:374-381`.
             if target_is_player && self.player_secure_mode_blocks_attack(cid, target_id) {
                 return CombatResult::SecureMode;
@@ -1043,7 +1120,8 @@ impl GameWorld {
                 return false;
             }
             let base = k.base();
-            if base.attack_target != Some(moved) {
+            // `!IsDead`: a dead player whose target walks off starts no chase.
+            if base.is_dead || base.attack_target != Some(moved) {
                 return false;
             }
             // `Combat.ChaseMode != CHASE_MODE_CLOSE` → return; `Following` is not consulted
@@ -1073,7 +1151,7 @@ impl GameWorld {
         if !self.enqueue_creature_wait(player_id, 200) {
             return;
         }
-        if let Some(thrown) = self.player_to_do_attack(player_id) {
+        if let Some(thrown) = self.player_to_do_attack(player_id, Snapback::NotSent) {
             if let Some(conn) = self.conn_for_creature(player_id) {
                 self.send_to_do_attack_throw(conn, thrown);
             }
@@ -1135,6 +1213,15 @@ enum ChasePlan {
     Queue,
     /// `Attack()`: no chase, classify by weapon range only.
     AttackOnly,
+}
+
+/// Who runs `ToDoAttack(); ToDoStart();`, and so which `catch` answers a throw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttackOrigin {
+    /// `CAttack`, with the snapback its clear of the running list has sent.
+    Packet(Snapback),
+    /// `TPlayer::IdleStimulus`.
+    Idle,
 }
 
 /// `RESULT` thrown out of the player's `ToDoAttack`.
