@@ -146,6 +146,8 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-10-11 — The rule-violation channel is open to gamemasters. Reports, answers, and cancels use the 8.0 channel packets. 7.72 still uses the gamemaster request.
 - 2026-10-17 — 8.0 missile names from infernal bolt through ethereal spear are recognized. A 7.72 client does not receive those shots.
 - 2026-12-21 — One item catalog: `data/items/items.ron` is the 7.72 base, and `data/versions/800` and `860` hold only what those versions changed (`item_changes.ron`). The 7.72 fixes since September reach 8.0, 8.60 and 10.98 again, so the map's stairs can be walked and its lasting fires burn there.
+- 2026-12-24 — Thirty stairs, ramps, trapdoors, holes and cave entrances that came between 7.8 and 8.0, such as those of Svargrond's ice huts, take you to the other floor. Applies to 8.0 and 8.60.
+- 2026-12-24 — The doors that came between 7.8 and 8.60 open, close and lock on 8.60 (`data/versions/860/defs/doors.lua`).
 
 ### 10.98 mechanics
 

@@ -577,6 +577,80 @@ mod tests {
         assert!(tables.open_level.contains(&1647));
     }
 
+    /// Every row of the 8.60 table: a closed door blocks, what it opens to does not, and no 7.72
+    /// row is lost (the file replaces `data/defs/doors.lua`).
+    #[test]
+    fn doors_860_match_the_item_catalog() {
+        use tfs_rust_common::ProtocolVersion;
+        let data = workspace_data();
+        let base = load_from_data_dir(&data);
+        let doors = load_table(&data.join("versions/860/defs/doors.lua"));
+        let db = tfs_rust_content::items::ItemDatabase::load_version(&data, ProtocolVersion::V860)
+            .expect("items");
+        let blocks = |id: u16| {
+            assert!(db.items.contains_key(&ItemTypeId(id)), "{id} is no item");
+            db.is_unpassable(ItemTypeId(id))
+        };
+        for (all, old) in [
+            (&doors.keys, &base.keys),
+            (&doors.open, &base.open),
+            (&doors.closed, &base.closed),
+            (&doors.locked, &base.locked),
+            (&doors.open_extra, &base.open_extra),
+            (&doors.closed_extra, &base.closed_extra),
+            (&doors.open_quest, &base.open_quest),
+            (&doors.closed_quest, &base.closed_quest),
+            (&doors.open_level, &base.open_level),
+            (&doors.closed_level, &base.closed_level),
+        ] {
+            assert!(old.is_subset(all));
+        }
+        let new = |all: &HashSet<u16>, old: &HashSet<u16>| -> Vec<u16> {
+            all.difference(old).copied().collect()
+        };
+        for id in new(&doors.closed, &base.closed) {
+            let open = doors.change_target.get(&id).copied().unwrap_or(id + 1);
+            assert!(blocks(id) && !blocks(open), "{id}");
+            assert!(doors.open.contains(&open), "{id}");
+        }
+        for id in new(&doors.locked, &base.locked) {
+            let open = doors.key_target.get(&id).copied().unwrap_or(id + 2);
+            assert!(blocks(id) && doors.open.contains(&open), "{id}");
+        }
+        for (closed, old, open) in [
+            (&doors.closed_extra, &base.closed_extra, &doors.open_extra),
+            (&doors.closed_quest, &base.closed_quest, &doors.open_quest),
+            (&doors.closed_level, &base.closed_level, &doors.open_level),
+        ] {
+            for id in new(closed, old) {
+                assert!(blocks(id) && !blocks(id + 1), "{id}");
+                assert!(open.contains(&(id + 1)), "{id}");
+            }
+        }
+        for (id, to) in &doors.name_door {
+            if !base.name_door.contains_key(id) {
+                assert_eq!(doors.name_door.get(to), Some(id));
+                assert_ne!(blocks(*id), blocks(*to), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn doors_860_open_and_close_by_hand() {
+        let mut world = minimal_world();
+        world.door_ids = load_table(&workspace_data().join("versions/860/defs/doors.lua"));
+        let at = Position::new(50, 50, 7);
+        let cid = insert_player(&mut world, test_player("Door", at));
+        for (closed, open) in [(5098, 5099), (6249, 6250), (7043, 27044), (9352, 9353)] {
+            register_types(&mut world, &[closed, open]);
+            let door = world.items.insert(Item::new_single(closed));
+            for expected in [open, closed] {
+                assert!(try_use(&mut world, cid, door, at));
+                assert_eq!(world.items[door].item_type, ItemTypeId(expected));
+            }
+        }
+    }
+
     #[test]
     fn locked_door_use_is_consumed() {
         let mut world = minimal_world();
