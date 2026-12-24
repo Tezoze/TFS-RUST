@@ -51,6 +51,8 @@
       "redundant-return-value"
     ],
     "globals": [
+      "_event_callback_not_used",
+      "_event_callback_problem",
       "actionIds",
       "corpseIds",
       "Fields",
