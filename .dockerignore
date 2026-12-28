@@ -12,6 +12,7 @@
 /bench
 /log
 /results
+/backups
 
 # Local editor and agent state
 .agent

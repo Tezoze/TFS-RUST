@@ -219,7 +219,19 @@ fn internal_add_item_id(
 
     let always_on_top = it.is_some_and(|t| t.always_on_top());
     if always_on_top {
-        body.top_items_mut().push(item_id);
+        // Sorted as the client sorts them, whatever order the map editor's item list has.
+        let order = |id: ItemTypeId| (items_db.items.get(&id)).map_or(0, |t| t.always_on_top_order);
+        let new_order = order(ItemTypeId(id));
+        let top = body.top_items_mut();
+        let at = top
+            .iter()
+            .position(|&other| {
+                items
+                    .get(other)
+                    .is_some_and(|i| order(i.item_type) > new_order)
+            })
+            .unwrap_or(top.len());
+        top.insert(at, item_id);
     } else {
         body.down_items_mut().insert(0, item_id);
     }

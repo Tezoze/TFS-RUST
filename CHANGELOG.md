@@ -80,6 +80,14 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 - 2026-12-09 — The 7.72 tile and lever rules were briefly generated as Lua from `moveuse.dat`. That was rolled back the same day: the hand-written scripts in `data/scripts/actions` and `data/scripts/movements` are back. The lab keeps one scenario per `moveuse.dat` rule as a check on those scripts, and it now loads the movement scripts and the map editor's action and unique ids.
 - 2026-12-22 — `items.ron` matches the 7.72 `objects.srv`. Mountains block players again; an old workaround had left 37 mountain types walkable on 7.72, 7.4 and 10.98. For every version: closed doors 4912 and 4913 stop shots and throws, the searing fire burns down through all its stages (21 seconds instead of 17), and using a purple, green, blue, grey or red tome opens no text window. Plain use on a rope spot always hits the spot, so a corpse or bag on it has to be moved before you can open it; 7.4 is unchanged there. The new test `items_match_objects_srv` compares all 4,990 types when `objects.srv` is available.
+- 2026-12-29 — On 8.0 and 8.60 the server stacks the things on a field as the client does. 216 items of 8.0 and 268 of 8.60 were wrong, such as small stones and closed doors, and stepping off a small stone crashed the 8.00 client. A door that opens or closes now takes its new place in the stack. 7.72 keeps its order.
+- 2026-12-29 — On 8.0, hunting spears stack, as the 8.00 client has it. The client crashed whenever one came into view: it expects a count that the server did not send. A test compares this for every item of 8.0 and 8.60 (`tools/items-860/stack_order.py`).
+- 2026-12-29 — On 8.0 and 8.60 the server no longer sends a number the client lacks, which stopped it: effects and missiles are left out, and an unknown creature look is shown as a citizen. Scripts and gamemasters cannot create an item that the client does not have, such as an emerald sword on 8.0. The server's log names the item.
+- 2026-12-27 — What decays on the map does so from the start of the server, as in 7.72: fires that go out and light up again, spike traps, pools and burnt-down torches stood still. Loot rots on a living monster too, so an old minotaur mage has no fresh dead snake. A decaying thing that becomes another one gets the whole time of the new one. Lab scenario: `monster_loot_decays_772`.
+- 2026-12-24 — An item that runs out, and that an NPC or a script puts into a player's empty hand, runs out from then on, as in the original 7.72 server. Before, it waited until it was moved or the player logged in again. Applies to all versions.
+- 2026-12-28 — A map object with a unique id can no longer be moved by players, as in TFS. Applies to all versions.
+- 2026-12-24 — A quest chest gives its reward while the player's quest value is 0, as in 7.72, so an NPC can let a player fetch a lost quest item again. Applies to all versions.
+- 2026-12-24 — An NPC who asks for more than 500 of an item takes all of them. Before, 500 were taken and the player got the reward. Applies to all versions.
 
 ### Saves and stability
 
@@ -91,11 +99,16 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-22 — Shutdown and reboot finish writing every character before the map is reset. A reset longer than `mysqlConnectionAcquireTimeout` made those saves fail, and a save that failed while shutting down was not tried again.
 - 2026-12-23 — A chat line whose second letter has an accent ("não", "já", "für") no longer stops the server. Applies to all versions. Lab scenario: `chat_772_accents`.
 - 2026-12-23 — One server per database: a second one stops before it changes anything. A start with another map, other rules or without one's own items, which would delete saved house items, is refused and names them; `TFS_ACCEPT_HOUSE_LOSS` allows it once. A bag that the rules do not know keeps its contents on a character. If the house tables cannot be read the server stops, where it used to save every house without an owner. See [docs/COMPILING.md](docs/COMPILING.md#one-database-per-server).
+- 2026-12-28 — The server copies its database every 6 hours and before an update changes it, into `backups/`. Each copy is read back to the end before it counts; the newest 8 stay, and the last one of each of 30 days. `tfs-rust --backup` makes one now and `tfs-rust --restore <file>` puts one back into an empty database. It needs `mariadb-dump` or `mysqldump`, which the Docker image now has; the `backup*` keys in `config.lua` change the times and the folder or switch it off.
+- 2026-12-28 — Loading the map leaves no unused memory behind: with `forgotten.otbm` a server without players takes 1,012 MB instead of 1,529.
 
 ### Lua
 
 - 2026-12-07 — The Lua bridge has no `unsafe` code, and the workspace forbids it. `/reload` from a script waits until the script returns. NPC shop callbacks can trade again.
 - 2026-12-09 — Scripts stop at 16 nested calls instead of overflowing the stack. Event callbacks run under the instruction budget. Item-id move events fire. Creature ids stay exact in Lua. Missing gamemaster methods were added.
+- 2026-12-24 — `creature:say(text, type, ghost, target, position)`: a script can show a text at a place and to one player only, as in TFS. Applies to all versions.
+- 2026-12-26 — Scripts can set the weight of one item with `item:setAttribute(ITEM_ATTRIBUTE_WEIGHT, n)`, in hundredths of an ounce; whoever carries it carries more at once.
+- 2026-12-25 — `item:remove()` removes a mug or vial that an NPC gave empty; it did nothing before (all versions).
 
 ### 10.98
 

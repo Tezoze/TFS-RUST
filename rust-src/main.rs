@@ -1,3 +1,4 @@
+mod backup;
 mod check;
 
 use anyhow::Context;
@@ -23,12 +24,17 @@ fn main() -> anyhow::Result<std::process::ExitCode> {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {}
         ["--check-data"] => return check::run(),
+        ["--backup"] => return backup::copy(),
+        ["--restore", file] => return backup::restore(file),
+        ["--restore"] => anyhow::bail!("--restore needs the file: tfs-rust --restore <file>"),
         // A mistyped option must not start a server.
         _ => anyhow::bail!(
             "unknown option: {}\n\
-             tfs-rust               start the server\n\
-             tfs-rust --check-data  read the config and all content, report mistakes, change nothing\n\
-             Both read config.lua, or the file TFS_CONFIG names.",
+             tfs-rust                   start the server\n\
+             tfs-rust --check-data      read the config and all content, report mistakes, change nothing\n\
+             tfs-rust --backup          copy the database now, also while the server runs\n\
+             tfs-rust --restore <file>  put a copy into an empty database\n\
+             All of them read config.lua, or the file TFS_CONFIG names.",
             args.join(" ")
         ),
     }

@@ -25,6 +25,14 @@ use crate::userdata::spell::SpellBuilder;
 use crate::userdata::town::TownRef;
 use crate::userdata::vocation::VocationRef;
 
+type SayArgs = (
+    String,
+    Option<u8>,
+    Option<bool>,
+    Option<Value>,
+    Option<Value>,
+);
+
 /// Register the Creature metatable in the Lua runtime.
 pub fn register_creature_metatable(lua: &mlua::Lua) -> Result<(), mlua::Error> {
     lua.register_userdata_type::<CreatureRef>(|_registry| {})
@@ -537,13 +545,25 @@ fn add_magic_and_vitals_methods<M: UserDataMethods<CreatureRef>>(methods: &mut M
         Ok(true)
     });
 
-    // `creature:say(text[, type])` — E5. Viewport broadcast; does **not**
-    // parse spells. Default `TALKTYPE_SAY` (1). 772 `Talk`; TFS `luaCreatureSay`.
+    // `creature:say(text[, type[, ghost[, target[, position]]]])` — E5. Viewport broadcast; does
+    // **not** parse spells. Default `TALKTYPE_SAY` (1). 772 `Talk`; TFS `luaCreatureSay`. `ghost`
+    // does nothing; with `target` nobody else hears it; `position` is where the text appears.
     methods.add_method(
         "say",
-        |_, this, (text, speak_type): (String, Option<u8>)| {
+        |_, this, (text, speak_type, _ghost, target, position): SayArgs| {
             let speak_type = speak_type.unwrap_or(1);
-            call_lua_player_say(this.0, text, speak_type).map_err(mlua::Error::runtime)?;
+            let target = match target {
+                Some(Value::UserData(ud)) => Some(ud.borrow::<CreatureRef>()?.0),
+                _ => None,
+            };
+            let at = match position {
+                Some(position) if !position.is_nil() => {
+                    Some(crate::lua_game::parse_lua_position(position)?)
+                }
+                _ => None,
+            };
+            call_lua_player_say(this.0, text, speak_type, target, at)
+                .map_err(mlua::Error::runtime)?;
             Ok(true)
         },
     );

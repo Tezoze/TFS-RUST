@@ -18,7 +18,7 @@ dashmap = { workspace = true }
 mlua = { workspace = true }
 rand = "0.10"
 bitflags = { workspace = true }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { workspace = true }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }
 ron = { workspace = true }

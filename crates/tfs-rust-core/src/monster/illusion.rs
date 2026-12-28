@@ -114,7 +114,9 @@ impl GameWorld {
             look_mount: 0,
             look_type_ex: crate::login_out::wire_look_type_ex(self, o.look_type_ex),
         };
-        let msg = self.codec.encode_creature_outfit(wire_id, &wire);
+        let msg = self
+            .codec
+            .encode_creature_outfit(wire_id, &self.codec.known_look(wire));
         // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)` (`operate.cc:61-90`): knowers in
         // game state only.
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());

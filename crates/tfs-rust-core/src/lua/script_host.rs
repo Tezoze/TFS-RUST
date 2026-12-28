@@ -797,8 +797,16 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         Ok(Some(ok))
     }
 
-    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()> {
-        self.lua_script_player_say(creature_id, text, speak_type)
+    fn player_say(
+        &mut self,
+        creature_id: u64,
+        text: String,
+        speak_type: u8,
+        target: Option<u64>,
+        at: Option<(u16, u16, u8)>,
+    ) -> ScriptResult<()> {
+        let at = at.map(|(x, y, z)| Position { x, y, z });
+        self.lua_script_player_say(creature_id, text, speak_type, target, at)
     }
 
     fn player_show_text_dialog(

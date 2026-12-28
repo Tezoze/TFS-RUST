@@ -158,6 +158,19 @@ analyticsHistoryRetentionDays = 365
 -- Never less than 10.
 shutdownSaveTimeout = 120
 
+-- Copies of the database. The server makes one every backupEveryHours, and one before an update
+-- of the server changes the database. It needs mariadb-dump or mysqldump, which come with the
+-- client programs of the database. Characters online are copied as of their last save.
+-- `tfs-rust --backup` makes a copy now, `tfs-rust --restore <file>` puts one back into an
+-- empty database (docs/COMPILING.md).
+backupEveryHours = 6 -- 0 = the server makes none by itself
+-- They hold the password hashes of all accounts. For a broken disk, keep copies on another
+-- one too.
+backupFolder = "backups"
+-- The newest ones that stay, and for how many days the last one of each day does.
+backupKeepRecent = 8
+backupKeepDays = 30
+
 -- Load testing only. true loads data/scripts load-test scripts such as
 -- hunt_pressure.lua, which kills random wild monsters every second to simulate
 -- hunting load. Keep false on any server players use.

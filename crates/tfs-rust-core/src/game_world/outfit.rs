@@ -60,6 +60,7 @@ impl GameWorld {
             }
         };
 
+        let current = self.codec.known_look(current);
         let msg = match &self.codec {
             Codec::V772(_) => {
                 if otclient {
@@ -229,7 +230,9 @@ impl GameWorld {
                 outfit.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
             ),
         };
-        let msg = self.codec.encode_creature_outfit(wire_id, &wire);
+        let msg = self
+            .codec
+            .encode_creature_outfit(wire_id, &self.codec.known_look(wire));
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
     }
 

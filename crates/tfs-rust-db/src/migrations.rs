@@ -184,12 +184,51 @@ async fn heal_and_adopt_existing_schema(pool: &DbPool, migrator: &Migrator) -> R
     Ok(())
 }
 
+async fn load_migrator(path: &Path) -> Result<Migrator> {
+    Migrator::new(path)
+        .await
+        .map_err(|e| DbError::Invalid(format!("Failed to load migrations: {e}")))
+}
+
+/// What [`run_migrations`] is about to do to a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NextUpdate {
+    /// Nothing, or it creates the tables of an empty one.
+    Nothing,
+    /// Run this many migrations on a database with something in it.
+    Migrations(usize),
+    /// Try again: the last start was stopped by an error in the middle of a migration.
+    Again,
+}
+
+/// Changes nothing.
+pub async fn next_update(pool: &DbPool, path: &Path) -> Result<NextUpdate> {
+    let migrator = load_migrator(path).await?;
+    let mut done: Vec<i64> = Vec::new();
+    if table_exists(pool, "_sqlx_migrations").await? {
+        let rows: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT version, success FROM _sqlx_migrations")
+                .fetch_all(pool.inner())
+                .await?;
+        if rows.iter().any(|(_, success)| !success) {
+            return Ok(NextUpdate::Again);
+        }
+        done.extend(rows.into_iter().map(|(version, _)| version));
+    }
+    if done.is_empty() && !table_exists(pool, "accounts").await? {
+        return Ok(NextUpdate::Nothing);
+    }
+    let due = migrator.iter().filter(|m| !done.contains(&m.version));
+    Ok(match due.count() {
+        0 => NextUpdate::Nothing,
+        n => NextUpdate::Migrations(n),
+    })
+}
+
 pub async fn run_migrations(pool: &DbPool, path: &Path) -> Result<()> {
     info!("Running database migrations from {:?}", path);
 
-    let migrator = Migrator::new(path)
-        .await
-        .map_err(|e| DbError::Invalid(format!("Failed to load migrations: {e}")))?;
+    let migrator = load_migrator(path).await?;
 
     heal_and_adopt_existing_schema(pool, &migrator).await?;
 

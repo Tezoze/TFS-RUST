@@ -122,6 +122,9 @@ impl GameWorld {
                 match created {
                     Ok(Some(iid)) => {
                         self.apply_loot_block_attributes(iid, block);
+                        // `Create` enters it in the cron (`ChangeObject`, map.cc:1981): it
+                        // also decays while the monster lives.
+                        self.start_decay(iid);
                         let coins = if into_bag { 1 } else { value.max(1) };
                         crate::analytics::economy::note_loot_coins(
                             self,

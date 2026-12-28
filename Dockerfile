@@ -32,8 +32,9 @@ LABEL org.opencontainers.image.title="tfs-rust" \
       org.opencontainers.image.source="https://github.com/Tezoze/TFS-RUST" \
       org.opencontainers.image.licenses="GPL-2.0-only"
 
+# mariadb-client: the server copies its database with mariadb-dump.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 bash \
+    && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 bash mariadb-client \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1000 --home-dir /srv --create-home tfs
 
@@ -55,9 +56,11 @@ ENV TFS_CONFIG=/srv/config.lua \
     TFS_DATA_DIR=/srv/data \
     TFS_RSA_PEM=/srv/key.pem \
     TFS_MIGRATIONS_DIR=/srv/migrations \
-    TFS_LIVE_MAP_DIR=/srv/state
+    TFS_LIVE_MAP_DIR=/srv/state \
+    TFS_BACKUP_DIR=/srv/state/backups
 
-# The live map file (`persistMapItems`) is written here; mount a volume to keep it.
+# The live map file (`persistMapItems`) and the copies of the database are written here; mount
+# a volume to keep them.
 VOLUME /srv/state
 
 WORKDIR /srv

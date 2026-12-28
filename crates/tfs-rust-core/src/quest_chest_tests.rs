@@ -94,6 +94,18 @@ fn a_chest_gives_its_reward_once() {
     assert_eq!(count_of(&world, COPPER_KEY), 1, "the chest is empty now");
 }
 
+/// `UseChest` only asks whether the quest value is 0. NPCs set 0 when a player lost the thing.
+#[test]
+fn a_chest_gives_again_when_its_quest_value_is_0() {
+    let mut world = quest_world();
+    let player = quester(&mut world, "Quester");
+    assert!(open(&mut world, player, 1014));
+    world.player_set_storage(player, 14, 0).expect("set");
+    assert!(open(&mut world, player, 1014));
+    assert_eq!(count_of(&world, COPPER_KEY), 2);
+    assert_eq!(world.player_get_storage(player, 14), 1);
+}
+
 #[test]
 fn a_bag_from_a_chest_holds_its_things() {
     let mut world = quest_world();

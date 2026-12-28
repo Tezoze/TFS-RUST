@@ -175,6 +175,7 @@ fn capture_say_applier(
         creature_id,
         text,
         speak_type,
+        ..
     } = mutation
     {
         CAPTURED_SAY.with(|c| *c.borrow_mut() = Some((creature_id, text, speak_type)));

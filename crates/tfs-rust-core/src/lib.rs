@@ -18,6 +18,7 @@ mod actions;
 mod aid_move_events;
 pub mod analytics;
 mod attack_wave_queue;
+mod backup;
 mod bank;
 mod bed;
 mod bed_use_772;
@@ -26,6 +27,8 @@ mod carry_and_walk_772;
 pub mod chat;
 mod check_data;
 mod clear_field;
+#[cfg(test)]
+mod client_limits_tests;
 pub mod combat;
 mod communication_log;
 pub mod condition;
@@ -45,6 +48,7 @@ pub mod cylinder;
 mod damage_notify;
 #[cfg(test)]
 mod data_pack_lua_tests;
+mod database_target;
 mod death;
 mod decay;
 #[cfg(test)]
@@ -152,6 +156,8 @@ pub mod spawn;
 pub mod spell;
 pub mod stability;
 mod stack_move_772;
+#[cfg(test)]
+mod stack_order_tests;
 mod stamina;
 mod stepping_tiles;
 mod subsystem_counters;
@@ -214,6 +220,7 @@ pub(crate) use player::ping as player_ping;
 pub(crate) use player::stats as game_world_player;
 
 pub use aid_move_events::NativeAidMoveRegistry;
+pub use backup::{backup_now, restore_backup};
 pub use check_data::check_data;
 pub use combat::{
     CombatDamage, CombatDenyReason, CombatListCredit, CombatParams, PlayerPvpSnapshot,

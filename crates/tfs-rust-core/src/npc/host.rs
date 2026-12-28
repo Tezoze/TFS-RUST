@@ -395,8 +395,8 @@ impl GameWorld {
     /// 772 `TNPC::GetFrom` / `DeleteAtCreature` — `crnonpl.cc:1896-1908`, `operate.cc:2728-2751`.
     ///
     /// Stackable items remove a total of `amount` (partial-stack support). Non-stackable items
-    /// remove `amount` whole objects. A hard cap prevents malformed behaviour files from deleting
-    /// unbounded items. `data` is reserved for Phase 2 fluid/key subtype threading.
+    /// remove `amount` whole objects. There is no upper limit: it fails when the player carries fewer.
+    /// `data` is reserved for Phase 2 fluid/key subtype threading.
     pub fn npc_get_from(
         &mut self,
         player: CreatureId,
@@ -407,18 +407,6 @@ impl GameWorld {
         if amount == 0 {
             return Ok(());
         }
-        const MAX_ITEMS: u32 = 500;
-        let amount = if amount > MAX_ITEMS {
-            tracing::warn!(
-                player = ?player,
-                %item_id,
-                requested = amount,
-                "npc_get_from: amount exceeds cap of {MAX_ITEMS}"
-            );
-            MAX_ITEMS
-        } else {
-            amount
-        };
         let it = self.items_db.items.get(&item_id);
         let effective_data = if it.is_some_and(npc_item_uses_session_data) {
             data

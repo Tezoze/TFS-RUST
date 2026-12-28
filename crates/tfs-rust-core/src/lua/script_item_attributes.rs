@@ -5,6 +5,7 @@
 use tfs_rust_common::{Position, ScriptAttrValue};
 use tfs_rust_lua::ScriptResult;
 
+use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 use crate::item::Item;
@@ -16,6 +17,9 @@ const MAX_TEXT_CHARS: usize = 8192;
 const MAX_KEY_CHARS: usize = 255;
 /// Bound for attack, defense and armor, so damage formulas cannot overflow.
 const MAX_COMBAT_VALUE: i64 = 10_000;
+/// Heaviest weight a script may give an item, in hundredths of an ounce, so what a player
+/// carries cannot overflow.
+const MAX_WEIGHT: i64 = 1_000_000;
 
 /// Attributes that are texts.
 const TEXTS: ItemAttrFlags = ItemAttrFlags::DESCRIPTION
@@ -31,6 +35,7 @@ const NUMBERS: ItemAttrFlags = ItemAttrFlags::DATE
     .union(ItemAttrFlags::DEFENSE)
     .union(ItemAttrFlags::EXTRA_DEFENSE)
     .union(ItemAttrFlags::ARMOR)
+    .union(ItemAttrFlags::WEIGHT)
     .union(ItemAttrFlags::CHARGES);
 
 /// The one attribute `attr_bits` names; `None` for zero, several or unknown bits.
@@ -150,9 +155,27 @@ impl GameWorld {
             ItemAttrFlags::DEFENSE => attrs.set_defense(combat),
             ItemAttrFlags::EXTRA_DEFENSE => attrs.set_extra_defense(combat),
             ItemAttrFlags::ARMOR => attrs.set_armor(combat),
+            ItemAttrFlags::WEIGHT => {
+                attrs.set_weight_attr(value.clamp(0, MAX_WEIGHT) as u32);
+                self.weight_changed(item_u64);
+            }
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Whoever carries the item carries more or less now.
+    fn weight_changed(&mut self, item_u64: u64) {
+        let item = self.resolve_item_u64(item_u64);
+        match item.and_then(|i| self.items.get(i)?.parent) {
+            Some(Cylinder::Inventory { player_id, .. }) => {
+                self.recompute_player_inventory_weight(player_id);
+            }
+            Some(Cylinder::Container { item_id, .. }) => {
+                self.notify_container_owner_carry_weight(item_id);
+            }
+            _ => {}
+        }
     }
 
     /// Drops an attribute, so the item answers with its type's own value again. `Ok(false)`
@@ -179,6 +202,9 @@ impl GameWorld {
         {
             attrs.reset(flag);
             drop_empty_attributes(item);
+        }
+        if flag == ItemAttrFlags::WEIGHT {
+            self.weight_changed(item_u64);
         }
         Ok(true)
     }

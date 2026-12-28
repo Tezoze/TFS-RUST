@@ -436,6 +436,8 @@ pub enum LuaMutation {
         creature_id: u64,
         text: String,
         speak_type: u8,
+        target: Option<u64>,
+        at: Option<(u16, u16, u8)>,
     },
     /// `player:showTextDialog(itemId, text)` — E6. `0x96` text window.
     /// TFS `luaPlayerShowTextDialog`; 772 `SendEditText` (`sending.cc:1088`).
@@ -1321,11 +1323,20 @@ impl crate::script_host::ScriptHost for () {
         })?;
         Ok(take_mutation_bool_result())
     }
-    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()> {
+    fn player_say(
+        &mut self,
+        creature_id: u64,
+        text: String,
+        speak_type: u8,
+        target: Option<u64>,
+        at: Option<(u16, u16, u8)>,
+    ) -> ScriptResult<()> {
         apply_test_mutation(LuaMutation::PlayerSay {
             creature_id,
             text,
             speak_type,
+            target,
+            at,
         })
     }
     fn player_show_text_dialog(

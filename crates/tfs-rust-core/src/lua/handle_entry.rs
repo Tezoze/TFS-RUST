@@ -47,6 +47,9 @@ impl GameWorld {
         let item_id = self
             .resolve_item_u64(item_u64)
             .ok_or(ScriptError::ItemNotFound)?;
+        if !self.client_has_item(new_type) {
+            return Ok(false);
+        }
         self.transform_item(item_id, new_type, sub_type)
     }
 

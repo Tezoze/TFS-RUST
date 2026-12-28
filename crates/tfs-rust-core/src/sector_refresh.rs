@@ -26,7 +26,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
-use crate::item::attributes::ItemAttributes;
+use crate::item::attributes::{DecayState, ItemAttributes};
 use crate::tile::{Tile, TileBody, flags};
 
 /// 7.72 sector edge (`map.c` `x / 32`).
@@ -96,10 +96,17 @@ impl RefreshItemSnap {
                 .filter_map(|&child| Self::from_item(child, items, reg))
                 .collect()
         });
+        let mut attributes = item.attributes.clone();
+        // The original does not run; what is made from it starts anew.
+        if let Some(attributes) = attributes.as_mut()
+            && attributes.has_decay_state()
+        {
+            attributes.set_decaying(DecayState::False);
+        }
         Some(Self {
             item_type: item.item_type,
             count: item.count,
-            attributes: item.attributes.clone(),
+            attributes,
             children,
         })
     }

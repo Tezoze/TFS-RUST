@@ -67,8 +67,9 @@ volumes:
 [OWN_CONTENT.md](OWN_CONTENT.md) explains what you can change in them.
 
 The `tfs-state` volume holds the live map file (`persistMapItems = true`), so items on
-the ground survive a new container. The image points `TFS_LIVE_MAP_DIR` at it; without
-that variable the file sits beside the map in the data pack.
+the ground survive a new container, and the copies of the database. The image points
+`TFS_LIVE_MAP_DIR` and `TFS_BACKUP_DIR` at it; without them the file sits beside the map in
+the data pack and the copies go to `backupFolder`.
 
 MariaDB is not published on the host, so it cannot clash with a local database. To
 reach it from a host binary, add `ports: ["3306:3306"]` to the `db` service.
@@ -85,6 +86,28 @@ Stopping the container sends SIGINT, which logs everyone out, saves and exits. C
 waits up to 3 minutes (`stop_grace_period`) for that save. With plain `docker run`, pass
 `--stop-timeout 180`: Docker's default of 10 seconds can kill the server before the save
 commits, and everyone online then rolls back to their last save.
+
+## Backups
+
+The server copies its database every 6 hours and before an update changes it
+([COMPILING.md](COMPILING.md#backups) has the details). The copies are in the `tfs-state`
+volume, which `docker compose down -v` deletes together with the database. Take them out of it
+from time to time:
+
+```bash
+docker compose exec tfs tfs-rust --backup                  # make one now
+docker compose cp tfs:/srv/state/backups/. ./backups       # all of them, to ./backups here
+```
+
+To put one back, stop the server, empty the database, restore, and start again. The second
+command deletes everything that is in the database now:
+
+```bash
+docker compose stop tfs
+docker compose exec db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE forgottenserver; CREATE DATABASE forgottenserver"'
+docker compose run --rm tfs --restore /srv/state/backups/forgottenserver_2026-12-28_04-30-00.sql.gz
+docker compose start tfs
+```
 
 ## The image
 

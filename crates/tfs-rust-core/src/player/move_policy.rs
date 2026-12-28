@@ -24,7 +24,8 @@ pub fn on_player_move_item(
     let Some(item_ref) = world.items.get(item) else {
         return Err(ReturnValue::NotPossible);
     };
-    if policy.is_quest_object_aid(item_ref.action_id()) {
+    // A thing with a unique id belongs to its place (TFS `Item::isMoveable`, `!uniqueId`). The map of 7.72 has no unique ids.
+    if policy.is_quest_object_aid(item_ref.action_id()) || item_ref.unique_id() != 0 {
         return Err(ReturnValue::NotMoveable);
     }
     let item_type = item_ref.item_type;
@@ -156,6 +157,23 @@ mod tests {
         ensure_walkable_tile(&mut world.map, to, ItemTypeId(100));
         assert_eq!(
             on_player_move_item(&mut world, iid, &Cylinder::Tile { pos: to }),
+            Err(ReturnValue::NotMoveable)
+        );
+    }
+
+    #[test]
+    fn a_thing_with_a_unique_id_stays_in_its_place() {
+        let mut world = minimal_world();
+        let pos = Position::new(100, 100, 7);
+        ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        let iid = insert_item_on_tile(&mut world, pos, ItemTypeId(2148), 0);
+        let to = Cylinder::Tile { pos };
+        assert_eq!(on_player_move_item(&mut world, iid, &to), Ok(()));
+        if let Some(item) = world.items.get_mut(iid) {
+            item.set_unique_id(4011);
+        }
+        assert_eq!(
+            on_player_move_item(&mut world, iid, &to),
             Err(ReturnValue::NotMoveable)
         );
     }

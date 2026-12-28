@@ -222,6 +222,9 @@ impl GameWorld {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or(ScriptError::CreatureNotFound)?;
+        if !self.client_has_item(item_type) {
+            return Err("the client does not have this item".into());
+        }
         let count = count.max(1);
         let new_item = Item::new(item_type, count);
         let iid = self.items.insert(new_item);
@@ -386,7 +389,8 @@ impl GameWorld {
         let parent = self
             .resolve_or_repair_item_parent(item_id)
             .ok_or_else(|| "item has no parent".to_string())?;
-        let item_count = i32::from(self.items.get(item_id).map_or(1, |i| i.count));
+        // An empty mug an NPC gave has count 0 (`npc_give_to`), but is one thing all the same.
+        let item_count = i32::from(self.items.get(item_id).map_or(1, |i| i.count)).max(1);
         let remove_count = if count < 0 {
             item_count
         } else {
@@ -429,6 +433,9 @@ impl GameWorld {
             .get(container_id)
             .map(|_| ())
             .ok_or(ScriptError::ContainerNotFound)?;
+        if !self.client_has_item(item_type) {
+            return Ok(None);
+        }
         self.hydrate_container_if_needed(container_id);
         let stackable = self
             .items_db
@@ -480,6 +487,9 @@ impl GameWorld {
             .get(cid)
             .map(|_| ())
             .ok_or(ScriptError::CreatureNotFound)?;
+        if !self.client_has_item(item_type) {
+            return Ok(None);
+        }
         let stackable = self
             .items_db
             .items

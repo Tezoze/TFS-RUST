@@ -779,7 +779,9 @@ impl GameWorld {
             tfs_rust_net::creature_encode::OutfitWire::default(),
             outfit_wire,
         ] {
-            let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
+            let msg = self
+                .codec
+                .encode_creature_outfit(wire_id, &self.codec.known_look(outfit));
             self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
         }
     }

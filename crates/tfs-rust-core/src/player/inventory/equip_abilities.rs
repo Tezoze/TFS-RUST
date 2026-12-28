@@ -515,7 +515,9 @@ impl GameWorld {
                 look_type_ex: 0,
             }
         };
-        let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
+        let msg = self
+            .codec
+            .encode_creature_outfit(wire_id, &self.codec.known_look(outfit));
         // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)` (`operate.cc:61-90`): knowers in
         // game state only.
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());

@@ -348,18 +348,20 @@ impl GameWorld {
         speak_type: u8,
         text: &str,
     ) {
-        self.broadcast_creature_say_from(speaker, speak_type, text, None);
+        self.broadcast_creature_say_from(speaker, speak_type, text, None, None);
     }
 
     /// [`Self::broadcast_creature_say_viewport`] from `at` instead of the speaker's tile.
     /// 7.72 `Talk` reads the speaker's coordinates before `CheckForSpell`, so a spell that
     /// moves its caster (rope, levitate) is still heard where it was cast (`operate.c`).
+    /// With `only`, nobody else hears it (TFS `internalCreatureSay` with a list of one).
     pub(crate) fn broadcast_creature_say_from(
         &mut self,
         speaker: CreatureId,
         speak_type: u8,
         text: &str,
         at: Option<Position>,
+        only: Option<CreatureId>,
     ) {
         // C++ `Game::internalCreatureSay` — `game.cpp` / `gameserver/src/game.cpp`.
         // Era-aware wire: 1098 writes `name + u16 level + speakType + pos + text`;
@@ -402,6 +404,10 @@ impl GameWorld {
                 .map(|(conn, viewer, _)| (conn, viewer))
                 .collect()
         };
+        let viewers: Vec<_> = viewers
+            .into_iter()
+            .filter(|(_conn, viewer)| only.is_none_or(|only| only == *viewer))
+            .collect();
         // One `LogCommunication` for the event (`operate.cc:2405`), then a listener
         // per viewer who has the log-communication right.
         let sid = self.log_player_speech(speaker, i32::from(speak_type), 0, text);
@@ -559,6 +565,10 @@ impl GameWorld {
     // C++ ref: src/game.cpp:4816 Game::addMagicEffect
     pub fn broadcast_magic_effect(&mut self, pos: Position, effect_id: u8) {
         use tfs_rust_net::codec::wire::MagicEffectWire;
+        let limits = self.codec.client_limits();
+        if limits.is_some_and(|client| !(1..=client.effects).contains(&effect_id)) {
+            return;
+        }
         let pkt = self
             .codec
             .encode_magic_effect(&MagicEffectWire { pos, effect_id })
@@ -573,7 +583,8 @@ impl GameWorld {
     /// (`magic.cc:912`); shape spells only call `Missile` when the ends differ
     /// (`magic.cc:445`, `:530`), which their callers check.
     pub fn broadcast_distance_shoot(&mut self, from: Position, to: Position, shoot_type: u8) {
-        if shoot_type == 0 {
+        let limits = self.codec.client_limits();
+        if shoot_type == 0 || limits.is_some_and(|client| shoot_type > client.missiles) {
             return;
         }
         use tfs_rust_net::codec::wire::DistanceShootWire;

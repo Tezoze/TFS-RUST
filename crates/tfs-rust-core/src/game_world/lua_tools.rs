@@ -54,7 +54,24 @@ impl GameWorld {
         Ok(true)
     }
 
+    /// Whether the client can show the item. One it does not have stops it, so scripts and
+    /// gamemasters cannot create such an item.
+    pub(crate) fn client_has_item(&self, item_type: ItemTypeId) -> bool {
+        let Some(client) = self.codec.client_limits() else {
+            return true;
+        };
+        let known = (self.items_db.items.get(&item_type))
+            .is_none_or(|it| client.items.contains(&it.client_id));
+        if !known {
+            tracing::warn!(%item_type, "not created: the client does not have this item");
+        }
+        known
+    }
+
     fn lua_create_item_instance(&self, item_type: ItemTypeId, count: u16) -> Option<Item> {
+        if !self.client_has_item(item_type) {
+            return None;
+        }
         let it = self.items_db.items.get(&item_type)?;
         Some(Item::from_item_type(it, count))
     }
@@ -277,7 +294,7 @@ impl GameWorld {
                 }
             };
             self.codec
-                .encode_creature_outfit(wire_id, &outfit)
+                .encode_creature_outfit(wire_id, &self.codec.known_look(outfit))
                 .into_bytes()
         };
         if !invisible && let Some(own) = self.sessions.creature_to_conn.get(&cid).copied() {

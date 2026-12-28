@@ -32,6 +32,8 @@ data/npc/backup/
 *.backup
 *.tmp
 .tmp/
+# Copies of the database (backupFolder). They hold password hashes.
+/backups/
 # Live map saves (persistMapItems): runtime state, rewritten by every save.
 /data/world/*-live.bin
 /data/world/*-live.bin.corrupt-*
