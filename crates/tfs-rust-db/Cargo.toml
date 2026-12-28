@@ -14,6 +14,10 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
 tfs-rust-common = { workspace = true }
+chrono = { workspace = true }
+flate2 = { workspace = true }
+percent-encoding = "2"
+url = "2"
 
 [lints]
 workspace = true

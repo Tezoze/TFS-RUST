@@ -85,6 +85,33 @@ ItemChanges(
 whole 8.60 catalog. `item_catalog.py --check` (run in CI) fails when a changes file repeats
 a value of the layer below or is not laid out as the tool writes it.
 
+### The place of an item in the stack
+
+The client sorts the things on a field by its own `Tibia.dat`: ground, border, bottom, top, creatures,
+ordinary objects. The server names a thing by its place in that stack, so it must sort them the same way
+(`AlwaysOnTop` with `always_on_top_order` 1, 2 or 3; without the flag an item is an ordinary object).
+A wrong one crashes the 8.00 client when a player steps off it.
+
+- 8.0 made closed doors, small stones, ant trails and more into ordinary objects, and wooden floors into
+  borders. The 7.72 base is right for the 7.72 client and stays.
+- `Stackable` must be the client's too. The client reads one more byte for such an item, and without it reads
+  the rest of the map wrongly.
+- `tools/items-860/stack_order.py` compares both catalogs with the clients, corrects the changes files and
+  writes the lists in `crates/tfs-rust-content/tests/fixtures/`. The test `stack_order` reads those, so it
+  needs no client. Run the tool after adding items.
+- An open door lies on top and a closed one is an ordinary object. When a door changes, the server
+  takes it out of the stack and puts it in again (`changed_items_restack`, on from 8.0).
+
+### Looks, effects and missiles
+
+The 8.00 client has creature looks up to 266, magic effects up to 35 and missiles up to 28; the 8.60 client
+367, 70 and 42. A higher number stops the client. The server does not send one (`Codec::client_limits`), and the
+tests `client_limits_tests` find it in the data. A file of `versions/800` that 8.60 uses too must keep to the 8.00
+numbers, or ask for `CLIENT_VERSION`.
+
+Items are the same: the 8.00 client has 100 to 7475, the 8.60 client 100 to 11703. Scripts and gamemasters
+cannot create another one.
+
 ## What goes through the overlays
 
 | Loader | Folder |

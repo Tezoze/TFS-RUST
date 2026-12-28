@@ -26,6 +26,9 @@ impl GameWorld {
         count: u16,
     ) -> Option<ItemId> {
         self.creatures.get(cid)?;
+        if !self.client_has_item(item_type) {
+            return None;
+        }
         let item = match self.items_db.items.get(&item_type) {
             Some(it) => Item::from_item_type(it, count),
             None => Item::new(item_type, count),
@@ -222,6 +225,8 @@ impl GameWorld {
                             NotificationParent::None,
                             false,
                         );
+                        // `ChangeObject` of a new object puts it on the cron (`CronExpire`).
+                        self.start_decay(iid);
                         return Placed::Done;
                     }
                 }

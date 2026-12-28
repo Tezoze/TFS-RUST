@@ -566,9 +566,16 @@ pub trait ScriptHost {
         effect: i32,
     ) -> ScriptResult<Option<bool>>;
 
-    /// `creature:say(text[, type])` — E5. Viewport broadcast only; does **not**
+    /// `creature:say(text[, type[, ghost[, target[, position]]]])` — E5. Viewport broadcast only; does **not**
     /// parse spells (`player_say`). 772 `Talk` (`TALK_SAY=1`); TFS `luaCreatureSay`.
-    fn player_say(&mut self, creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()>;
+    fn player_say(
+        &mut self,
+        creature_id: u64,
+        text: String,
+        speak_type: u8,
+        target: Option<u64>,
+        at: Option<(u16, u16, u8)>,
+    ) -> ScriptResult<()>;
 
     /// `player:showTextDialog(itemId, text)` — E6. `0x96` text window.
     /// TFS `luaPlayerShowTextDialog`; 772 `SendEditText` (`sending.cc:1088`).

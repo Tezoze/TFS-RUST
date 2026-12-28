@@ -34,6 +34,13 @@ const COUNT: Kind = Kind::Whole(0, u32::MAX as i64);
 /// 1 or more.
 const FROM_ONE: Kind = Kind::Whole(1, u32::MAX as i64);
 
+fn a_folder(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("write the name of a folder, such as \"backups\"".to_owned());
+    }
+    Ok(())
+}
+
 const KNOWN: &[(&str, Kind)] = &[
     ("clientVersion", Kind::Client),
     ("mechanicsVersion", COUNT),
@@ -115,6 +122,11 @@ const KNOWN: &[(&str, Kind)] = &[
     ("serverSaveShutdown", Kind::Flag),
     ("onlinePlayerSaveInterval", Kind::Whole(0, 60)),
     ("shutdownSaveTimeout", COUNT),
+    // Copies of the database.
+    ("backupEveryHours", Kind::Whole(0, 24 * 365)),
+    ("backupFolder", Kind::Word(a_folder)),
+    ("backupKeepRecent", FROM_ONE),
+    ("backupKeepDays", COUNT),
     // Analytics.
     ("analyticsEnabled", Kind::Flag),
     ("analyticsRetentionDays", COUNT),

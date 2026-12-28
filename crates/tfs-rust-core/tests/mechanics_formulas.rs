@@ -173,6 +173,9 @@ fn shipped_800_formulas_are_772_plus_the_7_8_to_8_0_rules() {
     assert!(era_800.spell_rules_2007 && era_800.skill_conditions);
     era_800.spell_rules_2007 = loaded_772.profile.spell_rules_2007;
     era_800.skill_conditions = loaded_772.profile.skill_conditions;
+    // Doors of 8.0 change their place in the stack when they open.
+    assert!(era_800.changed_items_restack && !loaded_772.profile.changed_items_restack);
+    era_800.changed_items_restack = loaded_772.profile.changed_items_restack;
     // 800.lua `berserk`: weapon berserk; 772 keeps the classic one.
     assert_eq!(era_800.berserk.model, BerserkModel::Weapon);
     assert_eq!(loaded_772.profile.berserk.model, BerserkModel::Classic);

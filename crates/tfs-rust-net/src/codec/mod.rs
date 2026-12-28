@@ -915,6 +915,43 @@ impl Codec {
             Self::V860(_) => ProtocolVersion::V860,
         }
     }
+
+    /// The items, and the last creature look, magic effect and missile in the client's `Tibia.dat`. One that is
+    /// not there stops the client. `None`: not checked.
+    pub fn client_limits(self) -> Option<ClientLimits> {
+        let (items, looks, effects, missiles) = match self {
+            Self::V800(_) => (7475, 266, 35, 28),
+            Self::V860(_) => (11703, 367, 70, 42),
+            Self::V772(_) | Self::V1098(_) => return None,
+        };
+        Some(ClientLimits {
+            items: 100..=items,
+            looks,
+            effects,
+            missiles,
+        })
+    }
+
+    /// A look the client does not have is shown as a citizen.
+    pub fn known_look(
+        self,
+        mut outfit: crate::creature_encode::OutfitWire,
+    ) -> crate::creature_encode::OutfitWire {
+        const CITIZEN: u16 = 128;
+        if (self.client_limits()).is_some_and(|client| outfit.look_type > client.looks) {
+            outfit.look_type = CITIZEN;
+            outfit.look_addons = 0;
+        }
+        outfit
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientLimits {
+    pub items: std::ops::RangeInclusive<u16>,
+    pub looks: u16,
+    pub effects: u8,
+    pub missiles: u8,
 }
 
 macro_rules! delegate_codec {

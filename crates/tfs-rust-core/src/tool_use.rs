@@ -865,7 +865,8 @@ fn on_use_quest(world: &mut GameWorld, req: &ToolUseRequest) -> bool {
     let Some(cid) = world.resolve_creature_u64(req.player) else {
         return false;
     };
-    if world.player_get_storage(cid, chest.storage_value) != -1 {
+    // `UseChest`: `GetQuestValue(QuestNr) != 0` is empty. An NPC sets 0 when a quest item got lost.
+    if world.player_quest_value_772(cid, chest.storage_value) != 0 {
         let name = chest_item_name(world, req.item);
         world
             .lua_script_player_send_text_message(

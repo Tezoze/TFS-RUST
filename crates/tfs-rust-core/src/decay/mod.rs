@@ -9,6 +9,7 @@
 //! live decays, not historical schedule/cancel churn.
 
 pub(crate) mod apply;
+mod boot;
 pub(crate) mod depot;
 
 use crate::ids::ItemId;

@@ -81,7 +81,8 @@ fn spoken_mana_cost(spell: &InstantSpellDef, level: i32, max_mana: i32) -> u32 {
 }
 
 impl GameWorld {
-    /// `creature:say(text[, type])` — E5. Viewport broadcast only.
+    /// `creature:say(text[, type[, ghost[, target[, position]]]])` — E5. Viewport broadcast only,
+    /// from `at` instead of the speaker's tile, to `target` alone if there is one.
     /// Must not call [`Self::player_say`] (that path parses spells).
     /// TFS `luaCreatureSay` → `Game::internalCreatureSay`; 772 `Talk` (`TALK_SAY=1`).
     pub fn lua_script_player_say(
@@ -89,11 +90,20 @@ impl GameWorld {
         creature_u64: u64,
         text: String,
         speak_type: u8,
+        target_u64: Option<u64>,
+        at: Option<tfs_rust_common::Position>,
     ) -> ScriptResult<()> {
         let cid = self
             .resolve_creature_u64(creature_u64)
             .ok_or_else(|| "say: creature not found".to_string())?;
-        self.broadcast_creature_say_viewport(cid, speak_type, &text);
+        let target = match target_u64 {
+            Some(id) => Some(
+                self.resolve_creature_u64(id)
+                    .ok_or_else(|| "say: target not found".to_string())?,
+            ),
+            None => None,
+        };
+        self.broadcast_creature_say_from(cid, speak_type, &text, at, target);
         Ok(())
     }
 
@@ -671,7 +681,7 @@ impl GameWorld {
         } else {
             text.to_string()
         };
-        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, &said, talk_pos);
+        self.broadcast_creature_say_from(cid, TALKTYPE_SAY, &said, talk_pos, None);
         crate::npc::deliver_npc_say_stimuli(self, cid, &said);
 
         true // Text consumed — chat broadcast already done above.
@@ -1749,7 +1759,9 @@ impl GameWorld {
                 look_type_ex: 0,
             }
         };
-        let msg = self.codec.encode_creature_outfit(wire_id, &outfit);
+        let msg = self
+            .codec
+            .encode_creature_outfit(wire_id, &self.codec.known_look(outfit));
         // `AnnounceChangedCreature(CREATURE_OUTFIT_CHANGED)` (`operate.cc:61-90`): knowers in
         // game state only.
         self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());

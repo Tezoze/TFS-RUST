@@ -84,7 +84,7 @@ pub struct MapData {
 pub struct OtbmFile {
     path: PathBuf,
     data: Vec<u8>,
-    root: Node,
+    nodes: Vec<Node>,
     pub width: u16,
     pub height: u16,
     pub spawn_file: Option<String>,
@@ -109,8 +109,9 @@ impl OtbmLoader {
     /// Parse an already-read OTBM buffer. `path` is for error messages only.
     pub fn from_bytes(path: &Path, data: Vec<u8>) -> Result<OtbmFile> {
         let t0 = std::time::Instant::now();
-        let root = parse_otb_tree(&data, path)?;
-        let root_props = unescaped_props(&data, &root, path)?;
+        let nodes = parse_otb_tree(&data, path)?;
+        let root = NodeRef(&nodes);
+        let root_props = unescaped_props(&data, root, path)?;
         if root_props.len() < 16 {
             return Err(TfsRustError::Content {
                 file: path.to_string_lossy().into_owned(),
@@ -121,11 +122,7 @@ impl OtbmLoader {
         let width = u16::from_le_bytes([root_props[4], root_props[5]]);
         let height = u16::from_le_bytes([root_props[6], root_props[7]]);
 
-        let Some(map_node) = root
-            .children
-            .iter()
-            .find(|node| node.node_type == OTBM_MAP_DATA)
-        else {
+        let Some(map_node) = root.children().find(|node| node.node_type == OTBM_MAP_DATA) else {
             return Err(TfsRustError::Content {
                 file: path.to_string_lossy().into_owned(),
                 message: "missing OTBM_MAP_DATA node".to_string(),
@@ -137,7 +134,7 @@ impl OtbmLoader {
 
         let mut towns = HashMap::new();
         let mut waypoints = HashMap::new();
-        for child in &map_node.children {
+        for child in map_node.children() {
             match child.node_type {
                 OTBM_TOWNS => parse_towns(&data, child, &mut towns, path)?,
                 OTBM_WAYPOINTS => parse_waypoints(&data, child, &mut waypoints, path)?,
@@ -154,7 +151,7 @@ impl OtbmLoader {
         Ok(OtbmFile {
             path: path.to_path_buf(),
             data,
-            root,
+            nodes,
             width,
             height,
             spawn_file,
@@ -170,6 +167,10 @@ impl OtbmFile {
         &self.path
     }
 
+    fn root(&self) -> NodeRef<'_> {
+        NodeRef(&self.nodes)
+    }
+
     /// Walk `OTBM_TILE` / `OTBM_HOUSETILE` nodes in file order.
     ///
     /// `on_tile` must convert (or copy) the slice before returning — `things` is
@@ -180,9 +181,8 @@ impl OtbmFile {
         F: FnMut(Position, Option<u32>, u32, &[TileThing]) -> Result<()>,
     {
         let Some(map_node) = self
-            .root
-            .children
-            .iter()
+            .root()
+            .children()
             .find(|node| node.node_type == OTBM_MAP_DATA)
         else {
             return Err(TfsRustError::Content {
@@ -194,7 +194,7 @@ impl OtbmFile {
         let mut houses = HashMap::new();
         let mut things = Vec::new();
         let mut tile_props = Vec::new();
-        for child in &map_node.children {
+        for child in map_node.children() {
             if child.node_type == OTBM_TILE_AREA {
                 parse_tile_area(
                     &self.data,
@@ -217,11 +217,11 @@ impl OtbmFile {
     /// no `tile_store` seed blobs; those rows are not in the OTBM.
     pub fn tally_item_ids(&self) -> Result<ItemIdTally> {
         let mut tally = ItemIdTally::default();
-        self.tally_node(&self.root, false, &mut tally)?;
+        self.tally_node(self.root(), false, &mut tally)?;
         Ok(tally)
     }
 
-    fn tally_node(&self, node: &Node, in_house: bool, tally: &mut ItemIdTally) -> Result<()> {
+    fn tally_node(&self, node: NodeRef<'_>, in_house: bool, tally: &mut ItemIdTally) -> Result<()> {
         let house = in_house || node.node_type == OTBM_HOUSETILE;
         if node.node_type == OTBM_ITEM {
             let props = unescaped_props(&self.data, node, &self.path)?;
@@ -259,7 +259,7 @@ impl OtbmFile {
                 }
             }
         }
-        for child in &node.children {
+        for child in node.children() {
             self.tally_node(child, house, tally)?;
         }
         Ok(())
@@ -300,12 +300,48 @@ const OTBM_ATTR_ITEM: u8 = 9;
 const OTBM_ATTR_EXT_SPAWN_FILE: u8 = 11;
 const OTBM_ATTR_EXT_HOUSE_FILE: u8 = 13;
 
+/// One node of the file. All nodes lie in a single `Vec` in file order, so the nodes inside
+/// a node come right after it.
+///
+/// One allocation on purpose. With a `Vec` of children in each node, the freed tree left
+/// hundreds of MB of gaps among the tiles and items of the map, which the allocator never
+/// gave back to the system (930 MB on a map with 9.4 million tiles).
 #[derive(Debug, Clone)]
 struct Node {
     node_type: u8,
-    props_begin: usize,
-    props_end: usize,
-    children: Vec<Self>,
+    props_begin: u32,
+    props_end: u32,
+    /// How many nodes this one spans: itself and everything inside it.
+    span: u32,
+}
+
+/// A node (the first of the slice) with everything inside it (the rest).
+#[derive(Clone, Copy)]
+struct NodeRef<'a>(&'a [Node]);
+
+impl<'a> NodeRef<'a> {
+    /// The nodes directly inside this one, in file order.
+    fn children(self) -> impl Iterator<Item = NodeRef<'a>> {
+        let mut rest = &self.0[1..];
+        std::iter::from_fn(move || {
+            let span = rest.first()?.span as usize;
+            let (child, after) = rest.split_at(span);
+            rest = after;
+            Some(NodeRef(child))
+        })
+    }
+
+    fn has_children(self) -> bool {
+        self.0.len() > 1
+    }
+}
+
+impl std::ops::Deref for NodeRef<'_> {
+    type Target = Node;
+
+    fn deref(&self) -> &Node {
+        &self.0[0]
+    }
 }
 
 fn parse_map_data_attributes(
@@ -338,126 +374,101 @@ fn parse_map_data_attributes(
     Ok((spawn, house))
 }
 
-fn parse_otb_tree(data: &[u8], path: &Path) -> Result<Node> {
+/// The nodes of the file in file order, the root first.
+fn parse_otb_tree(data: &[u8], path: &Path) -> Result<Vec<Node>> {
+    let error = |message: &str| TfsRustError::Content {
+        file: path.to_string_lossy().into_owned(),
+        message: message.to_string(),
+    };
     if data.len() < 6 {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: "OTBM file too small".to_string(),
-        });
+        return Err(error("OTBM file too small"));
+    }
+    // `Node` keeps its offsets as `u32`.
+    if u32::try_from(data.len()).is_err() {
+        return Err(error("OTBM file over 4 GB"));
     }
 
     let id = &data[0..4];
     if id != b"OTBM" && id != [0, 0, 0, 0] {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: "invalid OTBM identifier".to_string(),
-        });
+        return Err(error("invalid OTBM identifier"));
     }
 
     if data[4] != NODE_START {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: "invalid OTBM root start marker".to_string(),
-        });
+        return Err(error("invalid OTBM root start marker"));
     }
-    parse_node_recursive(data, 4, path)
-}
 
-fn parse_node_recursive(data: &[u8], start_idx: usize, path: &Path) -> Result<Node> {
-    let mut idx = start_idx;
-    if idx >= data.len() || data[idx] != NODE_START {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: "expected node start".to_string(),
-        });
-    }
-    idx += 1;
-    if idx >= data.len() {
-        return Err(TfsRustError::Content {
-            file: path.to_string_lossy().into_owned(),
-            message: "missing node type".to_string(),
-        });
-    }
-    let node_type = data[idx];
-    idx += 1;
-
-    let props_begin = idx;
-    let mut props_end = idx;
-    let mut children = Vec::new();
-
+    let mut nodes: Vec<Node> = Vec::new();
+    // Indices of the nodes that have not ended yet, the root first.
+    let mut open: Vec<usize> = Vec::new();
+    let mut idx = 4;
     while idx < data.len() {
         match data[idx] {
-            NODE_START => {
-                if children.is_empty() {
-                    props_end = idx;
+            marker @ (NODE_START | NODE_END) => {
+                // The props of a node end at its first child or at its own end.
+                if let Some(&at) = open.last()
+                    && at + 1 == nodes.len()
+                {
+                    nodes[at].props_end = idx as u32;
                 }
-                let child = parse_node_recursive(data, idx, path)?;
-                idx = child_end_offset(data, idx, path)?;
-                children.push(child);
-            }
-            NODE_END => {
-                if children.is_empty() {
-                    props_end = idx;
-                }
-                break;
-            }
-            ESCAPE => idx += 2,
-            _ => idx += 1,
-        }
-    }
-
-    Ok(Node {
-        node_type,
-        props_begin,
-        props_end,
-        children,
-    })
-}
-
-fn child_end_offset(data: &[u8], start_idx: usize, path: &Path) -> Result<usize> {
-    let mut depth = 0usize;
-    let mut idx = start_idx;
-    while idx < data.len() {
-        match data[idx] {
-            NODE_START => {
-                depth += 1;
-                idx += 1;
-            }
-            NODE_END => {
-                depth = depth.saturating_sub(1);
-                idx += 1;
-                if depth == 0 {
-                    return Ok(idx);
+                if marker == NODE_START {
+                    let Some(&node_type) = data.get(idx + 1) else {
+                        return Err(error("missing node type"));
+                    };
+                    idx += 2;
+                    open.push(nodes.len());
+                    nodes.push(Node {
+                        node_type,
+                        props_begin: idx as u32,
+                        props_end: idx as u32,
+                        span: 1,
+                    });
+                } else {
+                    idx += 1;
+                    if let Some(at) = open.pop() {
+                        nodes[at].span = (nodes.len() - at) as u32;
+                    }
+                    // What follows the root is not read.
+                    if open.is_empty() {
+                        break;
+                    }
                 }
             }
             ESCAPE => idx += 2,
             _ => idx += 1,
         }
     }
-    Err(TfsRustError::Content {
-        file: path.to_string_lossy().into_owned(),
-        message: "unterminated child node".to_string(),
-    })
+    // Only the root may miss its end marker.
+    if open.len() > 1 {
+        return Err(error("unterminated child node"));
+    }
+    nodes[0].span = nodes.len() as u32;
+    Ok(nodes)
 }
 
-fn unescape_props_into(data: &[u8], node: &Node, out: &mut Vec<u8>, path: &Path) -> Result<()> {
-    if node.props_begin > node.props_end || node.props_end > data.len() {
+fn unescape_props_into(
+    data: &[u8],
+    node: NodeRef<'_>,
+    out: &mut Vec<u8>,
+    path: &Path,
+) -> Result<()> {
+    let (begin, end) = (node.props_begin as usize, node.props_end as usize);
+    if begin > end || end > data.len() {
         return Err(TfsRustError::Content {
             file: path.to_string_lossy().into_owned(),
             message: "invalid OTBM property range".to_string(),
         });
     }
     out.clear();
-    let need = node.props_end.saturating_sub(node.props_begin);
+    let need = end - begin;
     if out.capacity() < need {
         out.reserve(need);
     }
-    let mut idx = node.props_begin;
-    while idx < node.props_end {
+    let mut idx = begin;
+    while idx < end {
         let b = data[idx];
         if b == ESCAPE {
             idx += 1;
-            if idx >= node.props_end {
+            if idx >= end {
                 return Err(TfsRustError::Content {
                     file: path.to_string_lossy().into_owned(),
                     message: "dangling OTBM escape in props".to_string(),
@@ -472,7 +483,7 @@ fn unescape_props_into(data: &[u8], node: &Node, out: &mut Vec<u8>, path: &Path)
     Ok(())
 }
 
-fn unescaped_props(data: &[u8], node: &Node, path: &Path) -> Result<Vec<u8>> {
+fn unescaped_props(data: &[u8], node: NodeRef<'_>, path: &Path) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     unescape_props_into(data, node, &mut out, path)?;
     Ok(out)
@@ -480,7 +491,7 @@ fn unescaped_props(data: &[u8], node: &Node, path: &Path) -> Result<Vec<u8>> {
 
 fn parse_tile_area<F>(
     data: &[u8],
-    area: &Node,
+    area: NodeRef<'_>,
     houses: &mut HashMap<u32, HouseData>,
     things: &mut Vec<TileThing>,
     tile_props: &mut Vec<u8>,
@@ -501,7 +512,7 @@ where
     let base_y = u16::from_le_bytes([props[2], props[3]]);
     let z = props[4];
 
-    for tile in &area.children {
+    for tile in area.children() {
         if tile.node_type != OTBM_TILE && tile.node_type != OTBM_HOUSETILE {
             continue;
         }
@@ -552,7 +563,7 @@ where
             }
         }
 
-        for item_node in &tile.children {
+        for item_node in tile.children() {
             if item_node.node_type != OTBM_ITEM {
                 return Err(TfsRustError::Content {
                     file: path.to_string_lossy().into_owned(),
@@ -560,7 +571,7 @@ where
                 });
             }
             let raw = unescaped_props(data, item_node, path)?;
-            if item_node.children.is_empty() {
+            if !item_node.has_children() {
                 things.push(TileThing::ItemNodeProps(raw));
             } else {
                 let children = item_node_children(data, item_node, (x, y, z), path)?;
@@ -579,12 +590,12 @@ where
 /// The `OTBM_ITEM` children of an item node, recursively (container contents).
 fn item_node_children(
     data: &[u8],
-    node: &Node,
+    node: NodeRef<'_>,
     at: (u16, u16, u8),
     path: &Path,
 ) -> Result<Vec<OtbmItemNode>> {
-    let mut out = Vec::with_capacity(node.children.len());
-    for child in &node.children {
+    let mut out = Vec::new();
+    for child in node.children() {
         if child.node_type != OTBM_ITEM {
             let (x, y, z) = at;
             return Err(TfsRustError::Content {
@@ -602,11 +613,11 @@ fn item_node_children(
 
 fn parse_towns(
     data: &[u8],
-    towns: &Node,
+    towns: NodeRef<'_>,
     out: &mut HashMap<u32, TownData>,
     path: &Path,
 ) -> Result<()> {
-    for town in &towns.children {
+    for town in towns.children() {
         if town.node_type != OTBM_TOWN {
             continue;
         }
@@ -634,11 +645,11 @@ fn parse_towns(
 
 fn parse_waypoints(
     data: &[u8],
-    waypoints: &Node,
+    waypoints: NodeRef<'_>,
     out: &mut HashMap<String, Position>,
     path: &Path,
 ) -> Result<()> {
-    for waypoint in &waypoints.children {
+    for waypoint in waypoints.children() {
         if waypoint.node_type != OTBM_WAYPOINT {
             continue;
         }
@@ -899,5 +910,71 @@ mod tests {
         assert_eq!(ids, vec![Some(2853), Some(2834)]);
         assert_eq!(chest.children[0].children[0].item_id(), Some(3031));
         assert!(chest.children[1].children.is_empty());
+    }
+
+    fn open_error(bytes: Vec<u8>) -> String {
+        match OtbmLoader::from_bytes(Path::new("bad.otbm"), bytes) {
+            Ok(_) => panic!("a damaged map must not load"),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_map_cut_off_inside_a_node_does_not_load() {
+        let whole = fixture_bytes();
+        // Without its last byte only the root is open, and every other node is complete.
+        let root_open = whole[..whole.len() - 1].to_vec();
+        let otbm = OtbmLoader::from_bytes(Path::new("cut.otbm"), root_open).expect("root open");
+        assert_eq!(otbm.towns.len(), 1);
+        // One byte less and the map data node is open too.
+        let cut = open_error(whole[..whole.len() - 2].to_vec());
+        assert!(cut.contains("unterminated child node"), "{cut}");
+        // Cut right after the start marker of the map data node.
+        let start = whole
+            .windows(2)
+            .position(|w| w == [NODE_START, OTBM_MAP_DATA])
+            .expect("map data node");
+        let cut = open_error(whole[..=start].to_vec());
+        assert!(cut.contains("missing node type"), "{cut}");
+    }
+
+    #[test]
+    fn marker_bytes_in_props_do_not_open_or_close_nodes() {
+        let mut root_props = vec![0u8; 16];
+        root_props[4..8].copy_from_slice(&[NODE_START, NODE_END, ESCAPE, 0]);
+        let mut file = b"OTBM".to_vec();
+        emit_node(&mut file, 0, &root_props, |root| {
+            emit_node(root, OTBM_MAP_DATA, &[], |map| {
+                let area = [NODE_START, 0, NODE_END, 0, 7];
+                emit_node(map, OTBM_TILE_AREA, &area, |tiles| {
+                    for dx in [0, 1] {
+                        emit_node(tiles, OTBM_TILE, &[dx, 0], |tile| {
+                            emit_node(tile, OTBM_ITEM, &[NODE_END, ESCAPE], |_| {});
+                        });
+                    }
+                });
+            });
+        });
+        // What follows the root is not part of the map.
+        file.extend_from_slice(&[NODE_START, 9, NODE_END]);
+        let otbm = OtbmLoader::from_bytes(Path::new("markers.otbm"), file).expect("parse");
+        assert_eq!((otbm.width, otbm.height), (0xFFFE, 0x00FD));
+        let mut seen = Vec::new();
+        otbm.visit_tiles(|pos, _, _, things| {
+            let [TileThing::ItemNodeProps(raw)] = things else {
+                panic!("expected one item, got {things:?}");
+            };
+            seen.push((pos, item_id_from_otbm_item_props(raw)));
+            Ok(())
+        })
+        .expect("visit");
+        let id = Some(0xFDFF);
+        assert_eq!(
+            seen,
+            vec![
+                (Position::new(0xFE, 0xFF, 7), id),
+                (Position::new(0xFF, 0xFF, 7), id),
+            ]
+        );
     }
 }

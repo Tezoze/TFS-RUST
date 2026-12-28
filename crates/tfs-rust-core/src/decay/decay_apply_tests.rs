@@ -350,6 +350,25 @@ fn expire_stop_at_due_round_stores_one_round() {
     );
 }
 
+/// `ChangeObject` (`map.cc`): only an `EXPIRESTOP` type hands its time on. A tree out of its
+/// package, or a body cut with a knife, has the whole time of its new type.
+#[test]
+fn a_decaying_thing_that_becomes_another_one_starts_over() {
+    let mut world = minimal_world();
+    world.mechanics.profile.decay_clock = crate::formulas::DecayClockModel::RoundNumber;
+    for (id, seconds) in [(2812, 21_600), (2986, 100)] {
+        let mut kind = ItemType::default();
+        kind.decay_time = seconds;
+        kind.decay_to = 0;
+        register_type(&mut world, ItemTypeId(id), kind);
+    }
+    let iid = world.items.insert(Item::new_single(2812));
+    world.start_decay(iid);
+    world.clock.round_nr += 1000;
+    world.change_item_type(iid, ItemTypeId(2986));
+    assert_eq!(world.item_decay_remaining_ms(iid), Some(100_000));
+}
+
 #[test]
 fn item_decay_remaining_ms_uses_round_clock() {
     use crate::formulas::DecayClockModel;

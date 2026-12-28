@@ -407,6 +407,8 @@ def main():
                 rows[i] = new_e
     for i in rows:
         rows[i] = apply_fixes(rows[i], stats)
+    import stack_order  # imports this file
+    stats['stacked as the client does'] += len(stack_order.correct(rows, t860))
     if a.stats_log:
         a.stats_log.write_text(''.join(f'--- {b.strip()}\n+++ {e.strip()}\n\n' for b, e in log))
     dst = item_catalog.write_changes(860, rows, a.repo)

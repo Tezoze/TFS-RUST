@@ -78,7 +78,7 @@ it has no place for. The next house save would delete them, so it does not start
 houses and item types instead. Nothing is written before that check, apart from migrations.
 Correct the config and start again.
 
-To lose those items on purpose, back up the database and start once with
+To lose those items on purpose, copy the database (`tfs-rust --backup`) and start once with
 `TFS_ACCEPT_HOUSE_LOSS` set to the number in the message. Another number is not accepted, so a
 value left behind does not cover a later mistake. In Docker, a refused server restarts and is
 refused again until you act: see `docker compose logs tfs`.
@@ -124,6 +124,7 @@ Environment variables override the config file:
 | `TFS_PUBLIC_IP`, `TFS_GAME_PORT` | Game server address sent to clients after login |
 | `TFS_SERVER_NAME`, `TFS_MOTD` | Override `serverName` and `motd` |
 | `TFS_MIGRATIONS_DIR` | Migrations directory |
+| `TFS_BACKUP_DIR` | Folder for the copies of the database; overrides `backupFolder` |
 | `TFS_ACCEPT_HOUSE_LOSS` | Start although that many house items are lost ([above](#one-database-per-server)) |
 | `TFS_IO_WORKER_THREADS` | Tokio I/O workers (default 2) |
 | `RUST_LOG` | Log filter, e.g. `info,tfs_rust_core=debug` |
@@ -167,6 +168,38 @@ TimeoutStopSec=180
 `KillSignal=SIGINT` makes a stop save everyone first; keep `TimeoutStopSec` above
 `shutdownSaveTimeout`. Set `serverSaveShutdown = false` to save without exiting.
 
+## Backups
+
+The server copies its database every 6 hours, and before an update of the server changes it.
+The copies are compressed SQL files in `backups/`, such as
+`forgottenserver_2026-12-28_04-30-00.sql.gz`. The newest 8 stay, and the last one of each of 30
+days; the `backup*` keys in `config.lua` change all of this. The game does not wait for a copy
+and no table is locked.
+
+It uses `mariadb-dump` or `mysqldump`, which must be on the `PATH`. They come with the database's
+client programs, such as `mariadb-client` on Debian and Ubuntu. A copy that fails is an error in
+the log, `THE DATABASE WAS NOT COPIED` with the reason, and the server goes on without it. Look
+once after the first start that a file is there.
+
+```bash
+tfs-rust --backup            # make a copy now, also while the server runs
+tfs-rust --restore <file>    # put a copy back
+```
+
+`--restore` only writes into an empty database. The safest way is a new one: create it, put its
+name into `mysqlDatabase`, restore, and start the server. The old one stays as it is until you
+delete it. A copy of an older server is updated by the next start.
+
+What a copy does not have:
+
+- What characters online did since their last save. They are saved at logout, at the daily save
+  and when the server stops.
+- Items on the ground (`persistMapItems`), which are in a file beside the map.
+- Procedures and events that you added to the database by hand. Triggers and views are in it, and
+  belong to the user who puts them back.
+- Protection from a broken disk, as long as `backupFolder` is on the same one. Copy the files
+  to another computer too. They hold the password hashes of all accounts, so keep them private.
+
 ## Before opening the server to the public
 
 - Do not load `docker/seed_dev_account.sql`, or delete account `1` afterwards: it is a
@@ -180,6 +213,7 @@ TimeoutStopSec=180
   account online together.
 - Analytics rows are deleted after `analyticsRetentionDays` and
   `analyticsHistoryRetentionDays`; the dashboard in `tools/dashboard` is optional.
+- Check that `backups/` fills, and keep copies on another computer too ([Backups](#backups)).
 - Run the server under a supervisor (see above) so it comes back after the daily save.
 
 ## Test
@@ -213,6 +247,7 @@ cargo sqlx prepare --workspace -- --workspace
 | `cannot read RSA PEM` | Run from the repository root or set `TFS_RSA_PEM`. |
 | A script, monster or map does not load | `tfs-rust --check-data` reads all content without a database and prints what is wrong. |
 | `database connect` fails | Check MariaDB is running and the credentials, or set `DATABASE_URL`. |
+| `THE DATABASE WAS NOT COPIED` | The message says why. Usually `mariadb-dump` is not installed ([Backups](#backups)). |
 | LuaJIT fails to compile | Install a C compiler and `make` (MSVC tools on Windows). |
 | `config.lua: ... must be` or `is ...: write` | A key has a value the server cannot use. The message names the keys and what may stand there. |
 | Port 7171 or 7172 in use | Stop the other server: `ss -tlnp \| grep -E '7171\|7172'`. |

@@ -2279,7 +2279,7 @@ mod e5_e6_e7_script_tests {
         let cid = insert_player(&mut world, test_player("Talker", pos));
         let id = cid.data().as_ffi();
         world
-            .lua_script_player_say(id, "exura".into(), 1)
+            .lua_script_player_say(id, "exura".into(), 1, None, None)
             .expect("say");
         let mana = match world.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.mana,

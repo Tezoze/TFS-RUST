@@ -1,5 +1,6 @@
 pub mod account;
 pub mod analytics;
+pub mod backup;
 pub mod death;
 pub mod error;
 pub mod house;
@@ -20,6 +21,7 @@ pub use account::{
     gameworld_authentication_by_number, loginserver_authentication,
     loginserver_authentication_by_number, update_account_type, update_premium_ends_at,
 };
+pub use backup::{Backup, BackupSettings, BackupTarget};
 pub use death::{DeathStore, KillStatisticDelta, PlayerDeathRow};
 pub use error::DbError;
 pub use house::{
@@ -32,7 +34,9 @@ pub use market::{
     HistoryInsert, MarketHistoryRecord, MarketOffer, MarketOfferRecord, MarketOfferType,
     MarketStore,
 };
-pub use migrations::{default_migrations_dir, resolve_migrations_dir, run_migrations};
+pub use migrations::{
+    NextUpdate, default_migrations_dir, next_update, resolve_migrations_dir, run_migrations,
+};
 pub use password::{PasswordHashConfig, hash_bcrypt, hash_bcrypt_async, sha1_password_hex};
 pub use player::{
     GuildMembershipRow, LoadedPlayerData, PlayerItemPayload, PlayerRecord, PlayerSaveData,

@@ -17,10 +17,12 @@ use tfs_rust_net::{
     Codec, GameWireConfig, LoginWireConfig, OutRegistry, Server, open_game_command_channels,
 };
 
+use crate::backup::AutomaticBackup;
 use crate::config::{
-    ConfigManager, DbConfig, MysqlPoolConfig, NetConfig, password_hash_config_from,
+    ConfigManager, MysqlPoolConfig, NetConfig, password_hash_config_from,
     resolve_mechanics_version, resolve_protocol_version,
 };
+use crate::database_target::DatabaseTarget;
 use crate::event_dispatcher::NullEventDispatcher;
 use crate::game_loop::{ShutdownSignal, run_game_loop, wait_for_shutdown_signal};
 use crate::game_world::GameWorld;
@@ -64,6 +66,7 @@ fn resolve_pem_path() -> anyhow::Result<PathBuf> {
 /// `config.lua` `mapName` (default `forgotten` → `world/forgotten.otbm` + `world/forgotten-houses.xml`),
 /// `TFS_MAP_OTBM` (overrides `mapName`),
 /// `TFS_CONFIG` (default `config.lua`),
+/// `TFS_BACKUP_DIR` (overrides `backupFolder`),
 /// `TFS_LOGIN_ADDR` / `TFS_GAME_ADDR` / `TFS_PUBLIC_IP` / `TFS_GAME_PORT` / `TFS_SERVER_NAME` / `TFS_MOTD` / `TFS_MOTD_NUM`.
 pub async fn run() -> anyhow::Result<()> {
     let io_handle = tokio::runtime::Handle::current();
@@ -188,7 +191,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let data_paths = data_paths(mechanics_version);
 
     // `_database_lock`: held until the last save is written, at the end of this function.
-    let (db, save_db, analytics_db, _database_lock) =
+    let (db, save_db, analytics_db, _database_lock, backup) =
         connect_database(config.as_ref(), &io_handle).await?;
 
     let map_rel = resolve_map_relative_path(config.as_ref(), &data_paths)?;
@@ -556,6 +559,9 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let game_accept_jh = io_handle.spawn(async move {
         game_server.accept_loop_with_game(game_cfg).await;
     });
+    if let Some(backup) = backup {
+        backup.keep();
+    }
     if let Err(e) = game_jh.await {
         tracing::error!(?e, "game loop task join error");
     }
@@ -611,6 +617,7 @@ async fn connect_database(
     tfs_rust_db::DbPool,
     Option<tfs_rust_db::DbPool>,
     tfs_rust_db::DatabaseLock,
+    Option<AutomaticBackup>,
 )> {
     // C++ ref: src/configmanager.cpp:178-184 (MySQL defaults and keys)
     let pool_cfg = MysqlPoolConfig::from_config(config)
@@ -623,56 +630,9 @@ async fn connect_database(
         "database pool: mysqlConnection* from config.lua"
     );
     let pool_options = pool_cfg.to_db_pool_options();
-    enum Target {
-        Url(String),
-        Keys(DbConfig),
-    }
-    let target = match std::env::var("DATABASE_URL") {
-        Ok(url) => {
-            info!(
-                "database: using DATABASE_URL from environment (overrides config.lua mysql* keys)"
-            );
-            Target::Url(url)
-        }
-        Err(_) => {
-            let db_cfg = DbConfig::from_config(config)
-                .map_err(|e| anyhow::anyhow!("config database settings: {e}"))?;
-            info!(
-                host = %db_cfg.host,
-                port = db_cfg.port,
-                socket = db_cfg.socket.as_deref().unwrap_or("none"),
-                user = %db_cfg.user,
-                database = %db_cfg.database,
-                "database: using mysql* keys from config.lua (set DATABASE_URL to override)"
-            );
-            Target::Keys(db_cfg)
-        }
-    };
-    let connect = async |options: &tfs_rust_db::DbPoolConnectOptions| match &target {
-        Target::Url(url) => tfs_rust_db::DbPool::connect(url, options).await,
-        Target::Keys(db_cfg) => {
-            // Passed as separate values, never spliced into a URL: a password may hold
-            // `@`, `:`, `/`, `#`, `%` or `?`.
-            let parts = tfs_rust_db::DbConnectParts {
-                host: &db_cfg.host,
-                port: db_cfg.port,
-                user: &db_cfg.user,
-                password: &db_cfg.pass,
-                database: &db_cfg.database,
-                socket: db_cfg.socket.as_deref(),
-            };
-            tfs_rust_db::DbPool::connect_parts(&parts, options).await
-        }
-    };
-    let through = match &target {
-        Target::Keys(DbConfig {
-            socket: Some(path), ..
-        }) => format!(" through mysqlSock {path}"),
-        _ => String::new(),
-    };
-    let db = connect(&pool_options)
-        .await
-        .map_err(|e| anyhow::anyhow!("database connect{through}: {e}"))?;
+    let target = DatabaseTarget::from_config(config)?;
+    let backup = AutomaticBackup::from_config(config, &target)?;
+    let db = target.connect(&pool_options).await?;
     let to_lock = db.clone();
     let lock = io_handle
         .spawn(
@@ -683,9 +643,7 @@ async fn connect_database(
         .map_err(|e| anyhow::anyhow!("database lock: {e}"))?;
     // Saves get their own few connections so logins and Lua queries cannot starve them.
     let save_db = match pool_cfg.to_save_pool_options() {
-        Some(save_options) => connect(&save_options)
-            .await
-            .map_err(|e| anyhow::anyhow!("database connect (save pool): {e}"))?,
+        Some(save_options) => target.connect(&save_options).await.context("save pool")?,
         None => db.clone(),
     };
     // Analytics gets its own two connections so it never competes with logins or saves.
@@ -696,7 +654,7 @@ async fn connect_database(
             max_connections: 2,
             ..tfs_rust_db::DbPoolConnectOptions::default()
         };
-        match connect(&analytics_options).await {
+        match target.connect(&analytics_options).await {
             Ok(pool) => Some(pool),
             Err(e) => {
                 tracing::warn!(error = %e, "analytics: off (could not open its database pool)");
@@ -710,10 +668,13 @@ async fn connect_database(
     crate::lua::database::bind_lua_db_pool(db.clone());
     let migrations_dir =
         tfs_rust_db::resolve_migrations_dir().map_err(|e| anyhow::anyhow!("{e}"))?;
+    if let Some(backup) = &backup {
+        backup.before_update(&db, &migrations_dir).await;
+    }
     tfs_rust_db::run_migrations(&db, &migrations_dir)
         .await
         .map_err(|e| anyhow::anyhow!("database migrations: {e}"))?;
-    Ok((db, save_db, analytics_db, lock))
+    Ok((db, save_db, analytics_db, lock, backup))
 }
 
 /// How long a start waits for the server before it to let go of the database.

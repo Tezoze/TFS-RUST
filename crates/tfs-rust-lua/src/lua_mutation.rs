@@ -700,9 +700,15 @@ pub fn call_lua_add_skill_tries(
     with_script_host(|host| host.player_add_skill_tries(creature_id, skill, tries))
 }
 
-/// `creature:say(text[, type])` — E5. Viewport say; no spell parser.
-pub fn call_lua_player_say(creature_id: u64, text: String, speak_type: u8) -> ScriptResult<()> {
-    with_script_host(|host| host.player_say(creature_id, text, speak_type))
+/// `creature:say(text[, type[, ghost[, target[, position]]]])` — E5. Viewport say; no spell parser.
+pub fn call_lua_player_say(
+    creature_id: u64,
+    text: String,
+    speak_type: u8,
+    target: Option<u64>,
+    at: Option<(u16, u16, u8)>,
+) -> ScriptResult<()> {
+    with_script_host(|host| host.player_say(creature_id, text, speak_type, target, at))
 }
 
 /// `player:showTextDialog(itemId, text)` — E6. Read-only `0x96` window.

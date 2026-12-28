@@ -662,8 +662,6 @@ impl GameWorld {
         let is_ground = item_type_info.is_some_and(|t| t.is_ground_tile());
         let is_magic_field = item_type_info.is_some_and(|t| t.is_magic_field());
         let is_splash = item_type_info.is_some_and(|t| t.is_splash());
-        let always_on_top = item_type_info.is_some_and(|t| t.always_on_top());
-        let new_order = item_type_info.map_or(0, |t| t.always_on_top_order);
 
         // TFS `Tile::addThing` magic-field replace (`tile.cpp:917-938`) / 772 `CreateField`.
         if is_magic_field {
@@ -683,31 +681,11 @@ impl GameWorld {
             self.remove_existing_liquid_pools_on_tile(pos);
         }
 
+        self.stack_item_on_tile(pos, item_id, item_type)?;
+        if let Some(it) = self.items_db.items.get(&item_type)
+            && let Some(tile) = self.map.get_tile_mut(pos)
         {
-            let tile = self.map.get_tile_mut(pos).ok_or(ReturnValue::NotPossible)?;
-            if always_on_top {
-                // Compute the sorted insertion index: first position where existing order >= new.
-                // C++ `tile.cpp:901`: `if (itemType.alwaysOnTopOrder <= Item::items[(*it)->getID()].alwaysOnTopOrder)`.
-                let insert_at = tile
-                    .body()
-                    .top_items()
-                    .iter()
-                    .position(|&existing_id| {
-                        let existing_order = self
-                            .items
-                            .get(existing_id)
-                            .and_then(|it| self.items_db.items.get(&it.item_type))
-                            .map_or(0, |t| t.always_on_top_order);
-                        new_order <= existing_order
-                    })
-                    .unwrap_or_else(|| tile.body().top_items().len());
-                tile.add_top_item_at(item_id, insert_at);
-            } else {
-                tile.add_item(item_id);
-            }
-            if let Some(it) = self.items_db.items.get(&item_type) {
-                crate::map::apply_item_tile_flags(tile.body_mut(), it, &self.items_db);
-            }
+            crate::map::apply_item_tile_flags(tile.body_mut(), it, &self.items_db);
         }
 
         if let Some(item) = self.items.get_mut(item_id) {
@@ -739,6 +717,60 @@ impl GameWorld {
             self.item_collision_772(item_id);
         }
         Ok(item_id)
+    }
+
+    /// Put an item into the list of the field its type belongs to: always-on-top items sorted by
+    /// their order, before the first with the same or a higher one, any other as the newest.
+    fn stack_item_on_tile(
+        &mut self,
+        pos: Position,
+        item_id: ItemId,
+        item_type: ItemTypeId,
+    ) -> Result<(), ReturnValue> {
+        let order = |id: ItemTypeId| {
+            let it = self.items_db.items.get(&id);
+            it.map_or(0, |t| t.always_on_top_order)
+        };
+        let always_on_top =
+            (self.items_db.items.get(&item_type)).is_some_and(|t| t.always_on_top());
+        let new_order = order(item_type);
+        let tile = self.map.get_tile_mut(pos).ok_or(ReturnValue::NotPossible)?;
+        if always_on_top {
+            // C++ `tile.cpp:901`: `if (itemType.alwaysOnTopOrder <= Item::items[(*it)->getID()].alwaysOnTopOrder)`.
+            let top = tile.body().top_items();
+            let insert_at = top
+                .iter()
+                .position(|&id| {
+                    new_order <= self.items.get(id).map_or(0, |other| order(other.item_type))
+                })
+                .unwrap_or(top.len());
+            tile.add_top_item_at(item_id, insert_at);
+        } else {
+            tile.add_item(item_id);
+        }
+        Ok(())
+    }
+
+    /// The item changed its type between always on top and ordinary, as a door does on 8.0 when
+    /// it opens. The client is told that it is gone and then that it is there, and sorts it as
+    /// its new type; `old_stack` is where it lay before the change.
+    pub(crate) fn restack_changed_item(
+        &mut self,
+        pos: Position,
+        item_id: ItemId,
+        old_stack: (u8, u8),
+    ) {
+        let Some(item_type) = self.items.get(item_id).map(|item| item.item_type) else {
+            return;
+        };
+        self.broadcast_tile_item_remove(pos, old_stack.0, old_stack.1);
+        if let Some(tile) = self.map.get_tile_mut(pos) {
+            tile.remove_item_by_id(item_id);
+        }
+        self.stack_item_on_tile(pos, item_id, item_type)
+            .log_refused();
+        let (tvp_stack, cip_stack) = self.item_stack_pos_pair(pos, item_id);
+        self.broadcast_tile_item_add(pos, item_id, tvp_stack, cip_stack);
     }
 
     /// Remove splash/pool items before `CreatePool` — 772 deletes every existing

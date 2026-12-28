@@ -698,6 +698,10 @@ pub struct MechanicsProfile {
     /// through walls (TibiaWiki "Find Person" rev 111694 and "Heal Friend" rev 120147, 2007;
     /// rev 257871 and 277544, 2010). On from 8.0.
     pub spell_rules_2007: bool,
+    /// An item that changes its type between "always on top" and ordinary takes its new place
+    /// in the stack of the field. The 8.0 client made closed doors ordinary objects, while open
+    /// ones stay on top.
+    pub changed_items_restack: bool,
     /// 8.6 "no loot bags" (`formulas.corpseLootLoose`): a dead monster's loot lies loose in
     /// its corpse instead of in a bag (TibiaWiki Updates/8.6). Off: the 7.72 spawn bag.
     pub corpse_loot_loose: bool,
@@ -1192,6 +1196,7 @@ impl MechanicsProfile {
                 attack_spells_delay_swing: version.raw() >= 840,
                 unified_spell_text: version.raw() >= 860,
                 spell_rules_2007: version.raw() >= 800,
+                changed_items_restack: version.raw() >= 800,
                 corpse_loot_loose: version.raw() >= 860,
                 elemental_conditions: version.raw() >= 810,
                 weapon_under_level_percent: if version.raw() >= 800 { 50 } else { 0 },
@@ -1323,6 +1328,7 @@ impl MechanicsProfile {
                 attack_spells_delay_swing: false,
                 unified_spell_text: false,
                 spell_rules_2007: false,
+                changed_items_restack: false,
                 // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
                 corpse_loot_loose: false,
                 // The 10.98 path keeps its earlier behaviour for these.
@@ -1946,6 +1952,8 @@ mod tests {
         assert!(era_800.thrown_weapons_stay && era_800.one_shield_only);
         assert!(era_800.weapon_extra_defense && era_800.spell_rules_2007);
         assert!(era_800.skill_conditions);
+        assert!(era_800.changed_items_restack && !era_772.changed_items_restack);
+        era_800.changed_items_restack = era_772.changed_items_restack;
         assert!(!era_772.skill_conditions && !era_772.one_shield_only);
         era_800.weapon_under_level_percent = era_772.weapon_under_level_percent;
         era_800.thrown_weapons_stay = era_772.thrown_weapons_stay;
@@ -2077,6 +2085,7 @@ mod tests {
         era_860.haste_speed_offsets = era_800.haste_speed_offsets;
         era_860.unified_spell_text = era_800.unified_spell_text;
         era_860.spell_rules_2007 = era_800.spell_rules_2007;
+        era_860.changed_items_restack = era_800.changed_items_restack;
         era_860.corpse_loot_loose = era_800.corpse_loot_loose;
         era_860.elemental_conditions = era_800.elemental_conditions;
         era_860.weapon_under_level_percent = era_800.weapon_under_level_percent;

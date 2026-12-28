@@ -472,6 +472,7 @@ impl GameWorld {
         };
         world.register_loaded_map_containers();
         world.snapshot_in_place_refresh_tiles();
+        world.start_map_decay();
         world
     }
 

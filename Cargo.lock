@@ -2975,12 +2975,16 @@ name = "tfs-rust-db"
 version = "1.0.0"
 dependencies = [
  "bcrypt",
+ "chrono",
+ "flate2",
+ "percent-encoding",
  "sha1",
  "sqlx",
  "tfs-rust-common",
  "thiserror",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

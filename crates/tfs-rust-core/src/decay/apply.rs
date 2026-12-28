@@ -24,6 +24,12 @@ enum DecayFire {
     None,
 }
 
+/// A unique id, or an action id of the quests.
+fn has_quest_number(item: &Item) -> bool {
+    item.attributes.as_ref().is_some_and(|a| a.has_unique_id())
+        || (1000..=2000).contains(&item.action_id())
+}
+
 impl GameWorld {
     /// TVP `Item::canDecay` — uniqueId, quest actionId band, unloaded depot, typed duration.
     ///
@@ -33,11 +39,7 @@ impl GameWorld {
         let Some(item) = self.items.get(item_id) else {
             return false;
         };
-        if item.attributes.as_ref().is_some_and(|a| a.has_unique_id()) {
-            return false;
-        }
-        let action_id = item.action_id();
-        if (1000..=2000).contains(&action_id) {
+        if has_quest_number(item) {
             return false;
         }
         let Some(decay_time) = self
@@ -59,7 +61,24 @@ impl GameWorld {
         if self.effective_decay_to(item) < 0 {
             return false;
         }
-        !self.in_unloaded_depot(item_id)
+        !self.in_unloaded_depot(item_id) && !self.in_quest_chest(item_id)
+    }
+
+    /// Whether `item_id` is a reward that still lies in the quest chest on the map (8.0, 8.60).
+    /// Finders get copies of it, so it has to last. The chests of 7.72 are empty: `Create`
+    /// makes their rewards (`moveuse.dat`).
+    fn in_quest_chest(&self, item_id: ItemId) -> bool {
+        let mut parent = self.items.get(item_id).and_then(|i| i.parent);
+        while let Some(Cylinder::Container { item_id, .. }) = parent {
+            let Some(container) = self.items.get(item_id) else {
+                return false;
+            };
+            parent = container.parent;
+            if matches!(parent, Some(Cylinder::Tile { .. })) {
+                return has_quest_number(container);
+            }
+        }
+        false
     }
 
     /// Instance decay on a type that has no `duration` (puzzle lever on the switched id).
@@ -254,11 +273,15 @@ impl GameWorld {
             }
         }
 
-        let old_decay_time = self
+        let restack = tile_pos
+            .filter(|_| self.changes_stack_class(item_id, old_type, new_type))
+            .map(|pos| (pos, self.item_stack_pos_pair(pos, item_id)));
+
+        let (old_stop_time, old_decay_time) = self
             .items_db
             .items
             .get(&old_type)
-            .map_or(0, |t| t.decay_time);
+            .map_or((false, 0), |t| (t.stop_time, t.decay_time));
         let remaining = if let Some(clock) = saved_clock {
             // Entry already left the heap. `CronInfo` stored at least 1 clock unit.
             let _ = self.stop_decay(item_id);
@@ -295,12 +318,12 @@ impl GameWorld {
                 item.set_decaying(DecayState::False);
             }
         } else if new_decay_time > 0 {
-            // A popped cron stamps remainder 1 at the due round (`map.cc`). That
-            // sentinel is not leftover time — the successor arms its own decay.
-            let duration_ms = if saved_clock.is_some() || remaining == 0 {
-                (new_decay_time as i32).saturating_mul(1000)
-            } else {
+            // `Delay` stays -1, the whole time of the new type, unless the old type is an
+            // `EXPIRESTOP` with time left (`map.cc:1939-1943`, `:1981`).
+            let duration_ms = if old_stop_time && remaining > 0 {
                 remaining.min(i32::MAX as u64) as i32
+            } else {
+                (new_decay_time as i32).saturating_mul(1000)
             };
             if let Some(item) = self.items.get_mut(item_id) {
                 item.set_duration(duration_ms);
@@ -323,7 +346,40 @@ impl GameWorld {
             crate::map::apply_item_tile_flags(tile.body_mut(), &new_it, &self.items_db);
         }
 
-        self.notify_item_appearance_changed(item_id, old_type);
+        if let Some((pos, old_stack)) = restack {
+            self.restack_changed_item(pos, item_id, old_stack);
+            self.notify_trades(item_id);
+        } else {
+            self.notify_item_appearance_changed(item_id, old_type);
+        }
+    }
+
+    /// Whether the change moves an item of a field over the creatures or under them. Since 8.0
+    /// closed doors are ordinary objects and open ones lie on top; 7.72 has no such pair, and
+    /// `ChangeObject` (`map.cc:1908`) leaves the object where it is.
+    fn changes_stack_class(
+        &self,
+        item_id: ItemId,
+        old_type: ItemTypeId,
+        new_type: ItemTypeId,
+    ) -> bool {
+        let class = |id: ItemTypeId| {
+            let it = self.items_db.items.get(&id)?;
+            (!it.is_ground_tile()).then(|| it.always_on_top())
+        };
+        self.mechanics.profile.changed_items_restack
+            && matches!((class(old_type), class(new_type)), (Some(was), Some(now)) if was != now)
+            && self.item_is_on_its_tile(item_id)
+    }
+
+    fn item_is_on_its_tile(&self, item_id: ItemId) -> bool {
+        match self.items.get(item_id).and_then(|i| i.parent) {
+            Some(Cylinder::Tile { pos }) => (self.map.get_tile(pos)).is_some_and(|t| {
+                let body = t.body();
+                body.top_items().contains(&item_id) || body.down_items().contains(&item_id)
+            }),
+            _ => false,
+        }
     }
 
     /// TFS `Game::internalDecayItem` — transform to `decay_to` or remove.
