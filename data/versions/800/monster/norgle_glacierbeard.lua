@@ -1,0 +1,56 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/warlord/norgle glacierbeard.xml.
+return {
+  schema = 1,
+  name = "Norgle Glacierbeard",
+  description = "Norgle Glacierbeard",
+  race = "blood",
+  experience = 2100,
+  speed = 57,
+  mana_cost = 0,
+  health = 4300,
+  max_health = 4300,
+  outfit = {
+    look_type = 257,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 80,
+      attack = 50,
+    },
+  },
+  defenses = {
+    armor = 25,
+    defense = 27,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  voices = {
+    { text = "I'll extinguish you warmbloods.", yell = false },
+    { text = "REVENGE!", yell = false },
+    { text = "Far too hot.", yell = false },
+    { text = "DISGUSTING WARMBLOODS!", yell = false },
+    { text = "Revenge is sweetest when served cold.", yell = false },
+  },
+}

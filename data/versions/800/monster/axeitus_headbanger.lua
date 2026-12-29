@@ -1,0 +1,67 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/greenhorn/axeitus headbanger.xml.
+return {
+  schema = 1,
+  name = "Axeitus Headbanger",
+  description = "Axeitus Headbanger",
+  race = "blood",
+  experience = 140,
+  speed = 45,
+  mana_cost = 0,
+  health = 365,
+  max_health = 365,
+  outfit = {
+    look_type = 71,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 30,
+      attack = 40,
+    },
+    {
+      name = "physical",
+      delay = 80,
+      min = 0,
+      max = -50,
+      range = 5,
+      radius = 1,
+      target = true,
+      shoot = "smallstone",
+    },
+  },
+  defenses = {
+    armor = 15,
+    defense = 17,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    fire = 105,
+  },
+  voices = {
+    { text = "Hicks!", yell = false },
+    { text = "Stand still! Both of you! hicks", yell = false },
+    { text = "This victory will earn me a casket of beer.", yell = false },
+  },
+}

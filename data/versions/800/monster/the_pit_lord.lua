@@ -1,0 +1,80 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/warlord/the pit lord.xml.
+return {
+  schema = 1,
+  name = "The Pit Lord",
+  description = "The Pit Lord",
+  race = "blood",
+  experience = 2500,
+  speed = 95,
+  mana_cost = 0,
+  health = 4500,
+  max_health = 4500,
+  outfit = {
+    look_type = 55,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 85,
+      attack = 80,
+    },
+    {
+      name = "physical",
+      delay = 100,
+      min = -100,
+      max = -250,
+      shoot = "largerock",
+    },
+  },
+  defenses = {
+    armor = 46,
+    defense = 44,
+    spells = {
+      {
+        name = "speed",
+        delay = 100,
+        duration = 2500,
+        speed = 95,
+        effect = "redshimmer",
+      },
+      {
+        name = "healing",
+        delay = 65,
+        min = 20,
+        max = 50,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    earth = 65,
+  },
+  voices = {
+    { text = "I'LL GET YOU ALL!", yell = true },
+    { text = "I won't let you escape!", yell = false },
+    { text = "I'll crush you beneath my feet!", yell = false },
+  },
+}

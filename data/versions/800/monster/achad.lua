@@ -1,0 +1,61 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/greenhorn/achad.xml.
+return {
+  schema = 1,
+  name = "Achad",
+  description = "Achad",
+  race = "blood",
+  experience = 70,
+  speed = 52,
+  mana_cost = 0,
+  health = 185,
+  max_health = 185,
+  outfit = {
+    look_type = 146,
+    look_head = 93,
+    look_body = 93,
+    look_legs = 57,
+    look_feet = 97,
+    look_addons = 3,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 30,
+      attack = 40,
+    },
+  },
+  defenses = {
+    armor = 20,
+    defense = 19,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    fire = 90,
+  },
+  voices = {
+    { text = "You won't pass me.", yell = false },
+    { text = "I have travelled far to fight here.", yell = false },
+  },
+}

@@ -1,0 +1,78 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/warlord/darakan the executioner.xml.
+return {
+  schema = 1,
+  name = "Darakan the Executioner",
+  description = "Darakan The Executioner",
+  race = "blood",
+  experience = 1600,
+  speed = 62,
+  mana_cost = 0,
+  health = 3500,
+  max_health = 3500,
+  outfit = {
+    look_type = 255,
+    look_head = 78,
+    look_body = 114,
+    look_legs = 114,
+    look_feet = 114,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 50,
+      attack = 70,
+    },
+    {
+      name = "physical",
+      delay = 100,
+      min = -72,
+      max = -130,
+      shoot = "spear",
+    },
+  },
+  defenses = {
+    armor = 30,
+    defense = 31,
+    spells = {
+      {
+        name = "healing",
+        delay = 65,
+        min = 20,
+        max = 50,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    fire = 115,
+  },
+  voices = {
+    { text = "FIGHT LIKE A BARBARIAN!", yell = true },
+    { text = "VICTORY IS MINE!", yell = true },
+    { text = "I AM your father!", yell = false },
+    { text = "To be the man you have to beat the man!", yell = false },
+  },
+}

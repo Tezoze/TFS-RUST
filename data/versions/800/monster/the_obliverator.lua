@@ -1,0 +1,88 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/warlord/the obliverator.xml.
+return {
+  schema = 1,
+  name = "The Obliverator",
+  description = "The Obliverator",
+  race = "fire",
+  experience = 6000,
+  speed = 100,
+  mana_cost = 0,
+  health = 9500,
+  max_health = 9500,
+  outfit = {
+    look_type = 35,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 90,
+      attack = 140,
+    },
+    {
+      name = "fire",
+      delay = 20,
+      min = -100,
+      max = -250,
+      range = 5,
+      radius = 7,
+      target = true,
+      effect = "firearea",
+      shoot = "fire",
+    },
+    {
+      name = "energy",
+      delay = 30,
+      min = -200,
+      max = -500,
+      length = 8,
+      spread = 0,
+      effect = "energy",
+    },
+  },
+  defenses = {
+    armor = 40,
+    defense = 45,
+    spells = {
+      {
+        name = "healing",
+        delay = 5,
+        min = 50,
+        max = 200,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = true,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    energy = 50,
+  },
+  voices = {
+    { text = "NO ONE WILL BEAT ME!", yell = false },
+  },
+  summons = {
+    max = 3,
+    { name = "fire elemental", delay = 50 },
+  },
+}

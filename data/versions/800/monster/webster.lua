@@ -1,0 +1,83 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/warlord/webster.xml.
+return {
+  schema = 1,
+  name = "Webster",
+  description = "Webster",
+  race = "undead",
+  experience = 1200,
+  speed = 105,
+  mana_cost = 0,
+  health = 1750,
+  max_health = 1750,
+  outfit = {
+    look_type = 263,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 40,
+      attack = 100,
+    },
+    {
+      name = "speed",
+      delay = 65,
+      range = 1,
+      radius = 1,
+      duration = 40,
+      speed = -65,
+      target = true,
+      effect = "redshimmer",
+    },
+    {
+      name = "energy",
+      delay = 75,
+      min = -13,
+      max = -80,
+      range = 7,
+      shoot = "energy",
+    },
+  },
+  defenses = {
+    armor = 29,
+    defense = 34,
+    spells = {
+      {
+        name = "speed",
+        delay = 100,
+        duration = 2500,
+        speed = 95,
+        effect = "redshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    energy = 120,
+  },
+  voices = {
+    { text = "You are lost!", yell = false },
+    { text = "Come my little morsel.", yell = false },
+  },
+}
