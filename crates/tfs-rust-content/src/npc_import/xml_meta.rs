@@ -72,7 +72,7 @@ pub fn parse_npc_xml(path: &Path) -> ImportResult<XmlNpcMeta> {
         meta.movement.radius = r.parse().unwrap_or(0);
     }
     if let Some(s) = root.attribute("speed") {
-        meta.movement.speed = s.parse().unwrap_or(100);
+        meta.movement.speed = NpcMovement::from_tfs_speed(s.parse().unwrap_or(100));
     }
 
     for child in root.children().filter(roxmltree::Node::is_element) {

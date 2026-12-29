@@ -183,3 +183,23 @@ fn healers_heal_while_busy_on_800() {
         );
     }
 }
+
+/// The fastest NPC of 7.72 has 40 and most have 10. 100, the usual number of TFS, is almost three times too fast.
+#[test]
+fn no_npc_walks_faster_than_those_of_7_72() {
+    for version in [
+        ProtocolVersion::V772,
+        ProtocolVersion::V800,
+        ProtocolVersion::V860,
+    ] {
+        let world = world_for(version);
+        assert!(world.npcs_db.len() > 300, "{version:?}");
+        let fast: Vec<_> = world
+            .npcs_db
+            .iter()
+            .filter(|npc| npc.movement.speed > 40)
+            .map(|npc| (&npc.name, npc.movement.speed))
+            .collect();
+        assert!(fast.is_empty(), "{version:?}: {fast:?}");
+    }
+}

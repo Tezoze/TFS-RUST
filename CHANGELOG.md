@@ -88,6 +88,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-28 — A map object with a unique id can no longer be moved by players, as in TFS. Applies to all versions.
 - 2026-12-24 — A quest chest gives its reward while the player's quest value is 0, as in 7.72, so an NPC can let a player fetch a lost quest item again. Applies to all versions.
 - 2026-12-24 — An NPC who asks for more than 500 of an item takes all of them. Before, 500 were taken and the player got the reward. Applies to all versions.
+- 2026-12-29 — An NPC file without a speed gets 10, as most NPCs of 7.72 have. It got 100, the usual number of TFS, and walked almost three times as fast. The converters of TFS NPC files change the number too. Applies to all versions.
 
 ### Saves and stability
 
