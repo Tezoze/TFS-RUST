@@ -1,0 +1,98 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/scrapper/the dark dancer.xml.
+return {
+  schema = 1,
+  name = "The Dark Dancer",
+  description = "The Dark Dancer",
+  race = "blood",
+  experience = 435,
+  speed = 45,
+  mana_cost = 0,
+  health = 805,
+  max_health = 805,
+  outfit = {
+    look_type = 58,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 4,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 20,
+      attack = 30,
+      poison_cycles = 11,
+    },
+    {
+      name = "speed",
+      delay = 35,
+      range = 5,
+      duration = 10000,
+      effect = "redshimmer",
+    },
+    {
+      name = "manadrain",
+      delay = 30,
+      min = 0,
+      max = -110,
+      range = 5,
+      effect = "redshimmer",
+    },
+    {
+      name = "physical",
+      delay = 70,
+      min = -50,
+      max = -90,
+      range = 5,
+      effect = "mortarea",
+    },
+  },
+  defenses = {
+    armor = 11,
+    defense = 12,
+    spells = {
+      {
+        name = "healing",
+        delay = 45,
+        min = 75,
+        max = 135,
+        effect = "blueshimmer",
+      },
+      {
+        name = "invisible",
+        delay = 50,
+        duration = 5000,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    fire = 60,
+  },
+  voices = {
+    { text = "I hope you like my voice!", yell = false },
+  },
+  summons = {
+    max = 3,
+    { name = "Ghoul", delay = 20 },
+  },
+}

@@ -77,8 +77,18 @@ impl Default for NpcMovement {
     fn default() -> Self {
         Self {
             radius: 0,
-            speed: 100,
+            speed: Self::USUAL_SPEED,
         }
+    }
+}
+
+impl NpcMovement {
+    /// `GoStrength` of most NPCs of 7.72.
+    pub const USUAL_SPEED: u16 = 10;
+
+    /// TFS files have the finished speed, `2 * GoStrength + 80` (`crmain.cc:445`); 100 is usual.
+    pub fn from_tfs_speed(speed: u16) -> u16 {
+        speed.saturating_sub(80) / 2
     }
 }
 

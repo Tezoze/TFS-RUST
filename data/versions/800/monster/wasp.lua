@@ -1,0 +1,66 @@
+-- data/monster/wasp.lua with the loot of 7.8 to 8.0 (last lines), by tools/sabrehaven-800/convert_loot.py.
+return {
+  schema = 1,
+  name = "wasp",
+  description = "a wasp",
+  race = "venom",
+  experience = 24,
+  carry_strength = 100,
+  speed = 120,
+  mana_cost = 280,
+  health = 35,
+  max_health = 35,
+  outfit = {
+    look_type = 44,
+    look_head = 0,
+    look_body = 0,
+    look_legs = 0,
+    look_feet = 0,
+    corpse = 4080,
+  },
+  change_target = { chance = 10 },
+  target_strategy = { nearest = 60, weakest = 0, most_damage = 0, random = 40 },
+  lose_target = { chance = 10 },
+  flags = {
+    hostile = true,
+    summonable = true,
+    illusionable = true,
+    pushable = true,
+    convinceable = true,
+    can_push_items = false,
+    can_push_creatures = false,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 23,
+      attack = 12,
+      poison_cycles = 25,
+      skill_factor = 1100,
+      skill_next_level = 100,
+      skill_add_count = 1,
+    },
+  },
+  defenses = {
+    armor = 4,
+    defense = 8,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = true,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = false,
+  },
+  voices = {
+    { text = "Bsssssss", yell = false },
+  },
+  loot = {
+    { id = 5902, chance = 3000 }, -- honeycomb
+  },
+}

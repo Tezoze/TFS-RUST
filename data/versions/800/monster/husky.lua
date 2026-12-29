@@ -1,0 +1,50 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/husky.xml.
+return {
+  schema = 1,
+  name = "husky",
+  description = "a husky",
+  race = "blood",
+  experience = 0,
+  speed = 71,
+  mana_cost = 420,
+  health = 140,
+  max_health = 140,
+  outfit = {
+    look_type = 258,
+    corpse = 7316,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = false,
+    summonable = true,
+    illusionable = true,
+    pushable = true,
+    convinceable = true,
+    can_push_items = false,
+    can_push_creatures = false,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+  },
+  defenses = {
+    armor = 5,
+    defense = 5,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = false,
+  },
+  voices = {
+    { text = "Yoooohuuuu!", yell = false },
+    { text = "Grrrrrrr", yell = false },
+    { text = "Ruff, ruff!", yell = false },
+  },
+}

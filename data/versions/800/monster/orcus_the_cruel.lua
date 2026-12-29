@@ -1,0 +1,61 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/arena/greenhorn/orcus the cruel.xml.
+return {
+  schema = 1,
+  name = "Orcus the Cruel",
+  description = "Orcus The Cruel",
+  race = "blood",
+  experience = 280,
+  speed = 75,
+  mana_cost = 0,
+  health = 480,
+  max_health = 480,
+  outfit = {
+    look_type = 59,
+    corpse = 7349,
+  },
+  change_target = { chance = 5, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 50,
+      attack = 60,
+    },
+    {
+      name = "physical",
+      delay = 40,
+      min = 0,
+      max = -70,
+      range = 5,
+      shoot = "throwingknife",
+    },
+  },
+  defenses = {
+    armor = 39,
+    defense = 40,
+  },
+  immunities = {
+    fire = true,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    energy = 80,
+    earth = 120,
+  },
+}

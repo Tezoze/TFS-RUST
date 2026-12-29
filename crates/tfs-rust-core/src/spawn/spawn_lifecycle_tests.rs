@@ -1090,7 +1090,10 @@ fn spawn_npc_default_movement_when_minimal_def() {
         panic!("expected Npc");
     };
     assert_eq!(n.base.outfit.look_type, 136);
-    assert_eq!(n.base.speed, 100);
+    assert_eq!(
+        n.base.speed,
+        i32::from(tfs_rust_content::npcs::NpcMovement::USUAL_SPEED)
+    );
     assert_eq!(n.runtime.radius, 0);
     assert_eq!(n.speech_bubble, 0);
 }

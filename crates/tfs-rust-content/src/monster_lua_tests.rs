@@ -412,7 +412,12 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
     let db = load_version(ProtocolVersion::V860, &items);
     let base = load_monster_dir(&root.join("data/monster"), &items).expect("base");
     assert_eq!(base.monsters.len(), 160);
-    assert_eq!(db.monsters.len(), 160 + 222, "the monsters of 7.8 to 8.60");
+    // Two only the 8.0 folder has: Ghazbaran and the magic pillar.
+    assert_eq!(
+        db.monsters.len(),
+        160 + 285 + 2,
+        "the monsters of 7.8 to 8.60"
+    );
     assert!(!base.monsters.contains_key("frost dragon"));
 
     // TibiaWiki "Frost Dragon", 2010: hp 1800, exp 2100.
@@ -611,13 +616,23 @@ fn monsters_772_ignore_the_860_overlay() {
     for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
         let db = load_version(v, &items);
         let base = load_monster_dir(&data_monster(), &items).expect("base");
-        assert_eq!(db.monsters.len(), base.monsters.len());
+        // 8.0 adds the monsters of its new areas. Those of 7.72 stay, some with more loot.
+        let new = if v == ProtocolVersion::V800 { 128 } else { 0 };
+        assert_eq!(db.monsters.len(), base.monsters.len() + new);
         for (key, m) in &base.monsters {
             let o = db.monsters.get(key).expect("same creatures");
             assert_eq!(
-                o.filename, m.filename,
-                "{key} loads from data/monster on {v:?}"
+                (o.health_max, o.experience),
+                (m.health_max, m.experience),
+                "{key} on {v:?}"
             );
+            for block in &m.loot {
+                let kept = |b: &&LootBlock| (b.id, b.chance) == (block.id, block.chance);
+                assert!(o.loot.iter().any(|b| kept(&b)), "{key} drops {}", block.id);
+            }
+            if v == ProtocolVersion::V772 {
+                assert_eq!(o.filename, m.filename, "{key} loads from data/monster");
+            }
         }
         let dragon = db.get_by_name("dragon").expect("dragon");
         assert!(dragon.defenses.immunity_poison);
@@ -634,4 +649,42 @@ fn events_name_the_scripts_of_a_monster() {
     let boss = parse_monster_lua(src, "boss.lua", &empty_items()).expect("parse");
     assert_eq!(boss.events, ["BossHit", "BossDeath"]);
     assert!(parse_file("dragon").events.is_empty());
+}
+
+/// Speeds are those of 7.72: `GoStrength`, and per cent in spells. A source with the numbers of TFS has
+/// `2 * GoStrength + 80` and per mille, which made the arena of 8.0 run at double speed and more.
+#[test]
+fn speeds_of_8_0_and_8_60_are_not_those_of_tfs() {
+    use tfs_rust_common::ProtocolVersion;
+    let data = repo_root().join("data");
+    let speeds = |v: ProtocolVersion| {
+        let items = ItemDatabase::load_version(&data, v).expect("items");
+        let db = load_version(v, &items);
+        let speeds = db.monsters.iter().map(|(key, m)| (key.clone(), m.speed));
+        speeds.collect::<std::collections::HashMap<_, _>>()
+    };
+    let (old, new) = (speeds(ProtocolVersion::V800), speeds(ProtocolVersion::V860));
+    for (name, speed) in old {
+        assert!(speed <= 230, "{name}: {speed}, the fastest of 7.72 has 230");
+        if let Some(&later) = new.get(&name).filter(|s| **s > 0) {
+            assert_ne!(speed, 2 * later + 80, "{name}");
+        }
+    }
+    let mut spells = 0;
+    for version in ["800", "860"] {
+        let folder = data.join("versions").join(version).join("monster");
+        for file in std::fs::read_dir(folder).expect("monsters") {
+            let path = file.expect("file").path();
+            let text = std::fs::read_to_string(&path).expect("text");
+            for line in text.lines().filter(|l| l.starts_with("    ")) {
+                let value = line.trim().strip_prefix("speed = ");
+                if let Some(value) = value.and_then(|v| v.trim_end_matches(',').parse::<i32>().ok())
+                {
+                    assert!((-135..=200).contains(&value), "{path:?}: {value}");
+                    spells += 1;
+                }
+            }
+        }
+    }
+    assert!(spells > 100, "{spells} spells");
 }

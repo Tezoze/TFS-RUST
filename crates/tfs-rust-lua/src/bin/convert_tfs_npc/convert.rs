@@ -6,8 +6,8 @@ use mlua::{Function, Lua, Table, Value};
 use tfs_rust_content::npc_import::XmlNpcMeta;
 use tfs_rust_content::npcs::{
     DialogueAction, DialogueExpr, DialoguePolicy, DialoguePredicate, DialogueProgram, DialogueRule,
-    DialogueSituation, ExprOp, NpcCallbackId, PendingNpcDefinition, ServiceDiscount, ServiceKind,
-    ServiceOffer, ServicePurse, SessionVar, SourceSpan,
+    DialogueSituation, ExprOp, NpcCallbackId, NpcMovement, PendingNpcDefinition, ServiceDiscount,
+    ServiceKind, ServiceOffer, ServicePurse, SessionVar, SourceSpan,
 };
 
 const SHIM: &str = include_str!("shim.lua");
@@ -730,10 +730,7 @@ pub fn convert(
         def.movement.radius = r.max(0) as u16;
     }
     if let Some(s) = int("baseSpeed") {
-        def.movement.speed = s.max(0) as u16;
-    }
-    if def.movement.speed == 0 {
-        def.movement.speed = 100;
+        def.movement.speed = NpcMovement::from_tfs_speed(s.max(0) as u16);
     }
     if let Some(h) = int("maxHealth").or_else(|| int("health")) {
         def.health_max = h.max(1) as u32;

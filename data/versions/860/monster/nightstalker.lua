@@ -88,6 +88,12 @@ return {
       {
         name = "outfit",
         delay = 25,
+        monster = "the count",
+        duration = 4000,
+      },
+      {
+        name = "outfit",
+        delay = 25,
         monster = "grim reaper",
         duration = 4000,
       },
