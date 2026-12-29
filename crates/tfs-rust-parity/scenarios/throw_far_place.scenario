@@ -1,0 +1,20 @@
+# An object dragged from the floor onto a high place of an open container (a backpack has 20): the place is a number
+# in the window, not a floor, so 16 and above are as good as any.
+name throw_far_place
+seed 5
+beats 260
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+item 3277 0 1 60
+item 3357 1 -1
+item 2853 -1 1
+item 3052 1 1
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 40 p1 send u8:0x78 pos:0:1 u16:3277 u8:1 cont:0:15 u8:1
+at 80 p1 send u8:0x78 pos:0:1 u16:3277 u8:1 cont:0:16 u8:5
+at 120 p1 send u8:0x78 pos:1:-1 u16:3357 u8:1 cont:0:19 u8:1
+at 160 p1 send u8:0x78 pos:-1:1 u16:2853 u8:1 cont:0:40 u8:1
+at 200 p1 send u8:0x78 pos:1:1 u16:3052 u8:1 cont:3:17 u8:1
+wire

@@ -1,0 +1,11 @@
+# A life ring worn by a player with full hitpoints and mana: the health, the mana and the round each send the
+# player's data (crskill.c TSkillHitpoints::Set, TSkillMana::Set, crmain.c ProcessCreatures).
+name life_ring_full
+seed 5
+beats 260
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 right 3052
+at 20 p1 send u8:0x78 inv:right u16:3052 u8:0 inv:finger u8:1
+wire

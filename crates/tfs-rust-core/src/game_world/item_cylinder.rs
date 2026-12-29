@@ -433,10 +433,13 @@ impl GameWorld {
         count: u32,
         flags: CylinderFlags,
     ) -> Result<Cylinder, ReturnValue> {
-        let count = count.max(1);
-        let Some(item_type) = self.items.get(item_id).map(|i| i.item_type) else {
+        let Some((item_type, amount)) = self.items.get(item_id).map(|i| (i.item_type, i.count))
+        else {
             return Err(ReturnValue::NotPossible);
         };
+        // The search asks for the whole object, also when only a part of a stack moves
+        // (`CheckInventoryDestination` with `Split` false).
+        let count = count.max(1).max(u32::from(amount));
         let stackable = self
             .items_db
             .items
@@ -445,22 +448,30 @@ impl GameWorld {
 
         // Pass 1 (`cract.cc:501-522`): every body slot that accepts the object is taken in
         // turn; the first one that is not a hand or the ammo slot ends the search. So a hand
-        // or ammo object lands in the LAST free one of right hand, left hand and ammo.
+        // or ammo object lands in the LAST free one of right hand, left hand and ammo. An
+        // occupied slot has no room, also for more of a stack; only an object for both hands
+        // may stay where it is (`CheckInventoryDestination`). Its weight comes later.
+        let two_handed = self
+            .items_db
+            .items
+            .get(&item_type)
+            .is_some_and(|it| it.slot_position & crate::inventory::SLOTP_TWO_HAND != 0);
         let mut found = None;
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
-            if self
-                .player_query_add(cid, slot, item_id, count, flags)
-                .is_err()
+            if let Some(there) = self.get_player_inventory_item(cid, slot)
+                && !(two_handed && there == item_id)
             {
                 continue;
             }
-            // For same-type stackable destinations, ensure there is room to merge.
-            if let Some(dest_id) = self.get_player_inventory_item(cid, slot)
-                && self.items_stack_mergeable(item_id, dest_id)
-                && self.items.get(dest_id).is_some_and(|d| d.count >= 100)
-            {
+            if matches!(
+                self.player_query_add(cid, slot, item_id, count, flags),
+                Err(rv) if !matches!(
+                    rv,
+                    ReturnValue::NotEnoughCapacity | ReturnValue::NeedExchange
+                )
+            ) {
                 continue;
             }
             found = Some(slot);
@@ -490,68 +501,44 @@ impl GameWorld {
             let Some(container_id) = self.get_player_inventory_item(cid, slot) else {
                 continue;
             };
-            if container_id == item_id
-                || !self.items_db.is_container(
-                    self.items
-                        .get(container_id)
-                        .map_or(ItemTypeId(0), |i| i.item_type),
-                )
-            {
+            let is_container = self
+                .items
+                .get(container_id)
+                .is_some_and(|i| self.items_db.is_container(i.item_type));
+            // `IsHeldByContainer(Con, Obj)`: not into itself.
+            if container_id == item_id || !is_container {
                 continue;
             }
-
-            // 772 `CheckContainerDestination` for auto-stack: prefer an existing partial stack.
-            let mut accepted = None;
-            if stackable && let Some(cont) = self.container_registry.get(container_id) {
-                let cont_items: Vec<ItemId> = cont.items.clone();
-                for (idx, &child) in cont_items.iter().enumerate() {
-                    if child == item_id {
-                        continue;
-                    }
-                    if self.items_stack_mergeable(item_id, child)
-                        && self.items.get(child).is_some_and(|c| c.count < 100)
-                        && self
-                            .container_query_add(
-                                container_id,
-                                idx as i32,
-                                item_id,
-                                count,
-                                flags,
-                                Some(cid),
-                            )
-                            .is_ok()
-                    {
-                        accepted = Some(idx as i32);
-                        break;
-                    }
+            self.hydrate_container_if_needed(container_id);
+            // 8.60 auto-stacking: a stack of its kind with room takes it, even in a full bag.
+            let partial = (stackable && self.mechanics.profile.container_autostack_any_slot)
+                .then(|| {
+                    let items = &self.container_registry.get(container_id)?.items;
+                    items.iter().position(|&child| {
+                        child != item_id
+                            && self.items_stack_mergeable(item_id, child)
+                            && self.items.get(child).is_some_and(|c| c.count < 100)
+                    })
+                })
+                .flatten();
+            let index = match partial {
+                Some(index) => index as i32,
+                None if self
+                    .container_registry
+                    .get(container_id)
+                    .is_some_and(|c| !c.is_full())
+                    || self.container_is_chest(container_id) =>
+                {
+                    crate::cylinder::INDEX_WHEREEVER
                 }
-            }
-            if accepted.is_none()
-                && self
-                    .container_query_add(
-                        container_id,
-                        crate::cylinder::INDEX_WHEREEVER,
-                        item_id,
-                        count,
-                        flags,
-                        Some(cid),
-                    )
-                    .is_ok()
-            {
-                accepted = Some(crate::cylinder::INDEX_WHEREEVER);
-            }
-            if let Some(index) = accepted {
-                found = Some(Cylinder::Container {
-                    item_id: container_id,
-                    index,
-                });
-            }
+                None => continue,
+            };
+            found = Some(Cylinder::Container {
+                item_id: container_id,
+                index,
+            });
         }
-        if let Some(cylinder) = found {
-            return Ok(cylinder);
-        }
-
-        Err(ReturnValue::NotEnoughRoom)
+        found.ok_or(ReturnValue::NotEnoughRoom)
     }
 
     /// Validate that an item exists in the specified cylinder.

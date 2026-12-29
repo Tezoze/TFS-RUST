@@ -260,6 +260,21 @@ impl GameWorld {
         }
 
         self.check_move_object(acting_player, &from_cylinder, &to_cylinder, item_id)?;
+        // The "up" arrow of a bag worn on the body aims at the body slot the bag lies in, and
+        // that slot is taken: `CheckInventoryDestination` (operate.c) refuses.
+        if let (
+            Some(actor),
+            Cylinder::Container {
+                item_id: bag,
+                index,
+            },
+        ) = (acting_player, &to_cylinder)
+            && *index == crate::cylinder::INDEX_MOVE_UP
+            && let Some(Cylinder::Inventory { slot, .. }) = self.resolve_item_parent_cylinder(*bag)
+            && self.creatures.player(actor).is_some()
+        {
+            return Err(self.taken_slot_refusal(actor, item_id, slot));
+        }
         self.note_item_move_for_house_save(acting_player, &from_cylinder, &to_cylinder);
 
         // 772 `Move` `CloseContainer(Obj, true)` for `CreatureID == 0`.
@@ -340,6 +355,14 @@ impl GameWorld {
             // `CUMULATIVE && Count == 0`).
             1
         };
+
+        // `Merge` throws `TOOMANYPARTS` for a pile without room for all of it, and `Move` then
+        // lays the stack down as its own.
+        if matches!(to_work, Cylinder::Tile { .. })
+            && to_merge_item.is_some_and(|id| id != item_id && self.stack_merge_room(id) < m)
+        {
+            to_merge_item = None;
+        }
 
         if to_merge_item == Some(item_id) {
             return Ok(item_id);

@@ -1,0 +1,31 @@
+# An object dropped "anywhere" on the body (slot 0, cract.c TCreature::Move): a taken slot is passed over, also for
+# more of the same stack, and the search asks for the whole stack where only a part of it moves. Then the containers
+# worn. A named slot that is taken answers about the slot first, and only then that there is no room.
+name throw_any_slot
+seed 5
+beats 260
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2853
+equip p1 feet 3552
+equip p1 ammo 3031 49
+equip p1 right 3031 10
+equip p1 left 3031 100
+player p2 2 0
+vocation p2 knight
+equip p2 bag 2854
+equip p2 ammo 3057
+equip p2 right 3277 51
+player p3 -2 0
+vocation p3 knight
+equip p3 neck 3057
+equip p3 torso 3361
+equip p3 left 3031 51
+at 40 p1 send u8:0x78 inv:feet u16:3552 u8:0 inv:0 u8:1
+at 80 p1 send u8:0x78 inv:right u16:3031 u8:0 inv:0 u8:5
+at 40 p2 send u8:0x78 inv:right u16:3277 u8:0 inv:0 u8:1
+at 80 p2 send u8:0x78 inv:right u16:3277 u8:0 inv:0 u8:51
+at 40 p3 send u8:0x78 inv:left u16:3031 u8:0 inv:neck u8:1
+at 80 p3 send u8:0x78 inv:left u16:3031 u8:0 inv:torso u8:51
+wire

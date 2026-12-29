@@ -1,0 +1,28 @@
+# A stack thrown on a pile of its kind joins it only when the pile has room for all of it (operate.c Merge throws
+# TOOMANYPARTS); otherwise it lies on the pile as its own stack.
+name throw_onto_pile
+seed 5
+beats 200
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 right 3447 50
+equip p1 ammo 3031 40
+player p2 3 0
+vocation p2 knight
+equip p2 left 3577 2
+equip p2 ammo 3725 99
+item 3447 -1 -1 60
+item 3031 1 1 60
+item 3577 3 -2 100
+item 3725 4 1 40
+watch -1 -1
+watch 1 1
+watch 3 -2
+watch 4 1
+at 40 p1 send u8:0x78 inv:right u16:3447 u8:0 pos:-1:-1 u8:50
+at 80 p1 send u8:0x78 inv:ammo u16:3031 u8:0 pos:1:1 u8:40
+at 40 p2 send u8:0x78 inv:left u16:3577 u8:0 pos:3:-2 u8:100
+at 80 p2 send u8:0x78 inv:ammo u16:3725 u8:0 pos:4:1 u8:61
+at 120 p2 send u8:0x78 inv:ammo u16:3725 u8:0 pos:4:1 u8:38
+wire
