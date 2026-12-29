@@ -61,8 +61,8 @@ return {
     },
   },
   defenses = {
-    armor = None,
-    defense = None,
+    armor = 0,
+    defense = 0,
     spells = {
       {
         name = "healing",
