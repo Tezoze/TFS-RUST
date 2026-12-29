@@ -158,6 +158,33 @@ fn refresh_keeps_stack_order_and_does_not_merge() {
     assert_eq!(stack_types(&world, pos), before);
 }
 
+/// A startup script gives a chest its number and takes a thing away. A refresh keeps both.
+#[test]
+fn refresh_keeps_what_the_startup_scripts_did() {
+    let mut world = world();
+    let (pos, other) = (Position::new(80, 80, 7), Position::new(81, 80, 7));
+    lay_field(&mut world, pos, true);
+    lay_field(&mut world, other, true);
+    let chest = place_original(&mut world, pos, Item::new_single(CHEST));
+    let coins = place_original(&mut world, other, Item::new(GOLD, 7));
+    world.register_loaded_map_containers();
+    world.snapshot_in_place_refresh_tiles();
+
+    world.items[chest].set_action_id(4711);
+    world
+        .internal_remove_item_from_tile(other, coins, 7)
+        .expect("a script takes the coins");
+    world.keep_startup_changes();
+    drop_on(&mut world, pos, Item::new(GOLD, 5));
+    drop_on(&mut world, other, Item::new(GOLD, 5));
+
+    assert_eq!(world.refresh_map(), 2);
+    let chest = world.map.get_tile(pos).unwrap().body().down_items()[0];
+    assert_eq!(world.items[chest].item_type, CHEST);
+    assert_eq!(world.items[chest].action_id(), 4711);
+    assert_eq!(stack_types(&world, other), (vec![], vec![]));
+}
+
 /// A chest's contents change in place, never through the tile stack. The boot snapshot
 /// still has them, so the refresh refills the chest.
 #[test]

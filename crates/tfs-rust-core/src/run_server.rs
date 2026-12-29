@@ -375,6 +375,7 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
         Err(e) => tracing::warn!(error = %e, "load players_record failed"),
     }
     crate::lua::scope::fire_on_startup(&mut world);
+    world.keep_startup_changes();
     info!(
         map_chunks = world.map.grid.chunk_count(),
         map_tiles = world.map.grid.populated_tile_count(),
