@@ -1,0 +1,106 @@
+-- 8.0 creature: data/versions/860/monster/dark_magician.lua without the loot that is newer than 8.0.
+return {
+  schema = 1,
+  name = "dark magician",
+  description = "a dark magician",
+  race = "blood",
+  experience = 185,
+  speed = 50,
+  mana_cost = 0,
+  health = 325,
+  max_health = 325,
+  outfit = {
+    look_type = 133,
+    look_head = 116,
+    look_body = 95,
+    look_legs = 50,
+    look_feet = 132,
+    look_addons = 2,
+    corpse = 6080,
+  },
+  change_target = { chance = 10 },
+  target_strategy = { nearest = 100, weakest = 0, most_damage = 0, random = 0 },
+  lose_target = { chance = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    can_push_creatures = true,
+    target_distance = 4,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 30,
+      attack = 15,
+    },
+    {
+      name = "fire",
+      delay = 5,
+      min = -5,
+      max = -40,
+      range = 7,
+      shoot = "fire",
+    },
+    {
+      name = "energy",
+      delay = 7,
+      min = -20,
+      max = -30,
+      range = 7,
+      shoot = "energy",
+    },
+  },
+  defenses = {
+    armor = 15,
+    defense = 15,
+    spells = {
+      {
+        name = "healing",
+        delay = 5,
+        min = 60,
+        max = 80,
+        effect = "greenshimmer",
+      },
+      {
+        name = "invisible",
+        delay = 13,
+        duration = 10000,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = true,
+  },
+  elements = {
+    energy = 80,
+    earth = 80,
+    fire = 90,
+    ice = 90,
+    holy = 80,
+    death = 105,
+  },
+  voices = {
+    { text = "Feel the power of my runes!" },
+    { text = "Killing you gets expensive!" },
+    { text = "My secrets are mine alone!" },
+    { text = "Stand still!" },
+  },
+  loot = {
+    { id = 3031, chance = 75100, count_max = 55 }, -- gold coin
+    { id = 3147, chance = 10000 }, -- blank rune
+    { id = 3069, chance = 200 }, -- necrotic rod (8.60, very rare)
+  },
+}

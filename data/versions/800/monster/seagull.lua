@@ -1,0 +1,45 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/781/seagull.xml.
+return {
+  schema = 1,
+  name = "seagull",
+  description = "a seagull",
+  race = "blood",
+  experience = 0,
+  speed = 80,
+  mana_cost = 250,
+  health = 25,
+  max_health = 25,
+  outfit = {
+    look_type = 223,
+    corpse = 6076,
+  },
+  change_target = { chance = 0, interval = 1000 },
+  target_strategy = { nearest = 100, weakest = 0, most_damage = 0, random = 0 },
+  flags = {
+    hostile = true,
+    summonable = true,
+    illusionable = false,
+    pushable = true,
+    convinceable = true,
+    can_push_items = false,
+    can_push_creatures = false,
+    target_distance = 11,
+    run_health = 0,
+  },
+  attacks = {
+  },
+  defenses = {
+    armor = 5,
+    defense = 5,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = false,
+  },
+}

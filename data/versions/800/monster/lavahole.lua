@@ -1,0 +1,53 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/781/lavahole.xml.
+return {
+  schema = 1,
+  name = "lavahole",
+  description = "a lavahole",
+  race = "undead",
+  experience = 0,
+  speed = 0,
+  mana_cost = 0,
+  health = 100,
+  max_health = 100,
+  outfit = {
+    look_type_ex = 391,
+  },
+  change_target = { chance = 10, interval = 1000 },
+  target_strategy = { nearest = 90, weakest = 0, most_damage = 0, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = false,
+    can_push_creatures = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "fire",
+      delay = 30,
+      min = 0,
+      max = -111,
+      range = 7,
+      shoot = "fire",
+      effect = "fire",
+    },
+  },
+  defenses = {
+    armor = 1,
+    defense = 1,
+  },
+  immunities = {
+    fire = true,
+    energy = true,
+    poison = true,
+    physical = true,
+    outfit = true,
+    life_drain = true,
+    paralyze = true,
+    invisible = true,
+  },
+}

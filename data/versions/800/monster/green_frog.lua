@@ -1,0 +1,53 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/781/green frog.xml.
+return {
+  schema = 1,
+  name = "green frog",
+  description = "a green frog",
+  race = "venom",
+  experience = 0,
+  speed = 95,
+  mana_cost = 305,
+  health = 25,
+  max_health = 25,
+  outfit = {
+    look_type = 224,
+    look_head = 69,
+    look_body = 66,
+    look_legs = 69,
+    look_feet = 66,
+    corpse = 6079,
+  },
+  change_target = { chance = 50, interval = 1000 },
+  target_strategy = { nearest = 100, weakest = 0, most_damage = 0, random = 0 },
+  flags = {
+    hostile = true,
+    summonable = true,
+    illusionable = true,
+    pushable = true,
+    convinceable = true,
+    can_push_items = false,
+    can_push_creatures = false,
+    target_distance = 6,
+    run_health = 60,
+  },
+  attacks = {
+  },
+  defenses = {
+    armor = 3,
+    defense = 2,
+  },
+  immunities = {
+    fire = false,
+    energy = false,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = false,
+    paralyze = false,
+    invisible = false,
+  },
+  voices = {
+    { text = "Ribbit!", yell = false },
+    { text = "Ribbit! Ribbit!", yell = false },
+  },
+}

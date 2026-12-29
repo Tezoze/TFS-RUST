@@ -412,10 +412,10 @@ fn monsters_860_overlay_has_the_8_60_creatures() {
     let db = load_version(ProtocolVersion::V860, &items);
     let base = load_monster_dir(&root.join("data/monster"), &items).expect("base");
     assert_eq!(base.monsters.len(), 160);
-    // 33 only the 8.0 folder has: the fighters of the Barbarian Arena, The Count and Ghazbaran.
+    // Two only the 8.0 folder has: Ghazbaran and the magic pillar.
     assert_eq!(
         db.monsters.len(),
-        160 + 222 + 33,
+        160 + 285 + 2,
         "the monsters of 7.8 to 8.60"
     );
     assert!(!base.monsters.contains_key("frost dragon"));
@@ -616,15 +616,23 @@ fn monsters_772_ignore_the_860_overlay() {
     for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
         let db = load_version(v, &items);
         let base = load_monster_dir(&data_monster(), &items).expect("base");
-        // 8.0 adds the Barbarian Arena and a few monsters of the ice islands.
-        let new = if v == ProtocolVersion::V800 { 37 } else { 0 };
+        // 8.0 adds the monsters of its new areas. Those of 7.72 stay, some with more loot.
+        let new = if v == ProtocolVersion::V800 { 128 } else { 0 };
         assert_eq!(db.monsters.len(), base.monsters.len() + new);
         for (key, m) in &base.monsters {
             let o = db.monsters.get(key).expect("same creatures");
             assert_eq!(
-                o.filename, m.filename,
-                "{key} loads from data/monster on {v:?}"
+                (o.health_max, o.experience),
+                (m.health_max, m.experience),
+                "{key} on {v:?}"
             );
+            for block in &m.loot {
+                let kept = |b: &&LootBlock| (b.id, b.chance) == (block.id, block.chance);
+                assert!(o.loot.iter().any(|b| kept(&b)), "{key} drops {}", block.id);
+            }
+            if v == ProtocolVersion::V772 {
+                assert_eq!(o.filename, m.filename, "{key} loads from data/monster");
+            }
         }
         let dragon = db.get_by_name("dragon").expect("dragon");
         assert!(dragon.defenses.immunity_poison);

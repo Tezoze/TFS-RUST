@@ -1,0 +1,62 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/781/magic pillar.xml.
+return {
+  schema = 1,
+  name = "magic pillar",
+  description = "a magic pillar",
+  race = "undead",
+  experience = 0,
+  speed = 0,
+  mana_cost = 0,
+  health = 9950,
+  max_health = 9950,
+  outfit = {
+    look_type_ex = 2190,
+  },
+  change_target = { chance = 10, interval = 1000 },
+  target_strategy = { nearest = 90, weakest = 0, most_damage = 0, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = false,
+    can_push_creatures = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 1,
+      attack = 1,
+    },
+    {
+      name = "poison",
+      delay = 1,
+      min = -50,
+      max = -100,
+      range = 7,
+      shoot = "energy",
+      effect = "fire",
+    },
+  },
+  defenses = {
+    armor = 1,
+    defense = 1,
+  },
+  immunities = {
+    fire = true,
+    energy = true,
+    poison = true,
+    physical = true,
+    outfit = true,
+    life_drain = true,
+    paralyze = true,
+    invisible = true,
+  },
+  summons = {
+    max = 3,
+    { name = "demon", delay = 10, max = 4 },
+  },
+}

@@ -1,0 +1,106 @@
+-- 8.0 creature of SabrehavenServer, by tools/sabrehaven-800/convert_monsters.py from its monster/800/ungreez.xml.
+return {
+  schema = 1,
+  name = "Ungreez",
+  description = "Ungreez",
+  race = "blood",
+  experience = 5000,
+  speed = 80,
+  mana_cost = 10000,
+  health = 8200,
+  max_health = 8200,
+  outfit = {
+    look_type = 35,
+    corpse = 5995,
+  },
+  change_target = { chance = 10, interval = 1000 },
+  target_strategy = { nearest = 70, weakest = 10, most_damage = 10, random = 10 },
+  flags = {
+    hostile = true,
+    summonable = false,
+    illusionable = false,
+    pushable = false,
+    convinceable = false,
+    can_push_items = true,
+    can_push_creatures = true,
+    target_distance = 1,
+    run_health = 0,
+  },
+  attacks = {
+    {
+      name = "melee",
+      skill = 80,
+      attack = 120,
+    },
+    {
+      name = "manadrain",
+      delay = 13,
+      min = 0,
+      max = -110,
+      range = 7,
+      shoot = "death",
+    },
+    {
+      name = "fire",
+      delay = 14,
+      min = -150,
+      max = -250,
+      range = 7,
+      radius = 7,
+      target = true,
+      shoot = "fire",
+      effect = "firearea",
+    },
+    {
+      name = "energy",
+      delay = 18,
+      min = -200,
+      max = -400,
+      shoot = "energy",
+      effect = "energy",
+    },
+    {
+      name = "energy",
+      delay = 12,
+      min = -300,
+      max = -380,
+      length = 8,
+      spread = 0,
+      effect = "energy",
+    },
+  },
+  defenses = {
+    armor = 55,
+    defense = 55,
+    spells = {
+      {
+        name = "healing",
+        delay = 15,
+        min = 90,
+        max = 150,
+        effect = "blueshimmer",
+      },
+    },
+  },
+  immunities = {
+    fire = true,
+    energy = true,
+    poison = false,
+    physical = false,
+    outfit = false,
+    life_drain = true,
+    paralyze = true,
+    invisible = true,
+  },
+  elements = {
+    physical = 75,
+  },
+  voices = {
+    { text = "I'll teach you that even heros can die", yell = true },
+    { text = "You will die begging like the others did", yell = true },
+  },
+  loot = {
+    { id = 3031, chance = 100000, count_max = 90 }, -- gold coin
+    { id = 3731, chance = 100000, count_max = 6 }, -- fire mushroom
+  },
+}
