@@ -93,6 +93,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### Saves and stability
 
+- 2026-12-29 — A map refresh keeps what startup scripts did: the numbers they give to levers, doors and chests, and the things they take away. It undid them until the next restart. With `persistMapItems` on it still does.
 - 2026-12-07 — All player saves go through one ordered queue, so an older snapshot can never overwrite a newer one. A completed trade saves both players in one transaction. Shutdown, reboot and Ctrl+C save everyone again, and a crash saves everyone before exiting without committing a half-finished step.
 - 2026-12-07 — Players are saved on logout and at server save, as in 7.72. The periodic online save is kept behind a config flag, off by default. House items and their owners are saved together, closing a crash dupe.
 - 2026-12-07 — Lua database queries no longer block the game thread. Login limits per IP, a handshake timeout and a wrong-password lockout were added, and each connection may queue at most two game packets.

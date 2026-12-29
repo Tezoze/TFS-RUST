@@ -189,6 +189,18 @@ impl GameWorld {
         }
     }
 
+    /// After the startup scripts: what they made of the map is the original. They give
+    /// levers and chests their numbers, and a refresh must not take those off again. With
+    /// `persistMapItems` the fields hold what was saved by then, so the originals taken
+    /// while the map loaded stay.
+    pub(crate) fn keep_startup_changes(&mut self) {
+        if self.config.persist_map_items().unwrap_or(false) {
+            return;
+        }
+        self.map.refresh_snapshots.clear();
+        self.snapshot_in_place_refresh_tiles();
+    }
+
     /// Whether a field holds a container or a text object — things that change without a
     /// tile stack change.
     pub(crate) fn tile_holds_in_place_objects(&self, pos: Position) -> bool {
