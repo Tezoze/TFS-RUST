@@ -1,0 +1,67 @@
+# Moving an object inside the container it is already in (operate.c Move, CheckContainerDestination): it goes to
+# the front, wherever it is dropped, its own place too, unless the container is full. A stack dropped on itself
+# takes itself in as far as it has room (cract.c TCreature::Move); a bag cannot go into itself.
+name within_own_bag
+seed 5
+beats 520
+arena 7
+player p1 0 0
+vocation p1 knight
+equip p1 bag 2854
+equip p1 left 3264
+equip p1 right 2920
+equip p1 finger 3052
+equip p1 ammo 3031 60
+player p2 2 0
+vocation p2 knight
+equip p2 bag 2853
+equip p2 left 3264
+equip p2 right 2920
+equip p2 finger 3052
+equip p2 ammo 3447 60
+equip p2 head 3354
+equip p2 torso 3361
+equip p2 legs 3559
+equip p2 feet 3552
+player p3 -2 0
+vocation p3 knight
+equip p3 bag 2854
+equip p3 left 2853
+equip p3 right 2920
+equip p3 ammo 3031 100
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 5 p2 send u8:0x82 inv:bag u16:2853 u8:0 u8:0
+at 5 p3 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 30 p1 send u8:0x78 inv:left u16:3264 u8:0 cont:0:0 u8:1
+at 50 p1 send u8:0x78 inv:right u16:2920 u8:0 cont:0:0 u8:1
+at 70 p1 send u8:0x78 inv:finger u16:3052 u8:0 cont:0:0 u8:1
+at 90 p1 send u8:0x78 inv:ammo u16:3031 u8:0 cont:0:0 u8:60
+# An empty place, another object, the bag itself in its slot.
+at 120 p1 send u8:0x78 cont:0:3 u16:3264 u8:3 cont:0:10 u8:1
+at 150 p1 send u8:0x78 cont:0:3 u16:2920 u8:3 cont:0:1 u8:1
+at 180 p1 send u8:0x78 cont:0:3 u16:3052 u8:3 inv:bag u8:1
+# Its own place, at the end and at the front.
+at 210 p1 send u8:0x78 cont:0:3 u16:3031 u8:3 cont:0:3 u8:60
+at 240 p1 send u8:0x78 cont:0:2 u16:2920 u8:2 cont:0:2 u8:1
+at 270 p1 send u8:0x78 cont:0:0 u16:2920 u8:0 cont:0:0 u8:1
+# p2 fills the bag: eight places.
+at 30 p2 send u8:0x78 inv:left u16:3264 u8:0 cont:0:0 u8:1
+at 50 p2 send u8:0x78 inv:right u16:2920 u8:0 cont:0:0 u8:1
+at 70 p2 send u8:0x78 inv:finger u16:3052 u8:0 cont:0:0 u8:1
+at 90 p2 send u8:0x78 inv:ammo u16:3447 u8:0 cont:0:0 u8:60
+at 110 p2 send u8:0x78 inv:head u16:3354 u8:0 cont:0:0 u8:1
+at 130 p2 send u8:0x78 inv:torso u16:3361 u8:0 cont:0:0 u8:1
+at 150 p2 send u8:0x78 inv:legs u16:3559 u8:0 cont:0:0 u8:1
+at 170 p2 send u8:0x78 inv:feet u16:3552 u8:0 cont:0:0 u8:1
+at 210 p2 send u8:0x78 cont:0:7 u16:3264 u8:7 cont:0:0 u8:1
+at 240 p2 send u8:0x78 cont:0:7 u16:3264 u8:7 cont:0:7 u8:1
+at 270 p2 send u8:0x78 cont:0:4 u16:3447 u8:4 cont:0:4 u8:60
+at 300 p2 send u8:0x78 cont:0:4 u16:3447 u8:4 cont:0:4 u8:10
+at 30 p3 send u8:0x78 inv:ammo u16:3031 u8:0 cont:0:0 u8:100
+at 50 p3 send u8:0x78 inv:left u16:2853 u8:0 cont:0:9 u8:1
+at 70 p3 send u8:0x78 inv:right u16:2920 u8:0 cont:0:9 u8:1
+at 120 p3 send u8:0x78 cont:0:2 u16:3031 u8:2 cont:0:2 u8:100
+at 150 p3 send u8:0x78 cont:0:0 u16:3031 u8:0 cont:0:0 u8:30
+at 180 p3 send u8:0x78 cont:0:3 u16:2853 u8:3 cont:0:3 u8:1
+at 210 p3 send u8:0x78 cont:0:3 u16:2853 u8:3 cont:0:9 u8:1
+wire
