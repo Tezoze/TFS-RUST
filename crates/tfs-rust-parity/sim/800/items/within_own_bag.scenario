@@ -1,0 +1,16 @@
+# On 8.0 too, an item dropped on its own place in a container goes to the front, as in 7.72
+# (scenarios/within_own_bag.scenario): the rope is third, then first.
+name sim_800_items_within_own_bag
+version 800
+seed 5
+beats 60
+arena 5
+player p1 0 0
+equip p1 bag 2854
+stow p1 3264
+stow p1 3267
+stow p1 3003
+at 5 p1 send u8:0x82 inv:bag u16:2854 u8:0 u8:0
+at 20 p1 send u8:0x78 cont:0:2 u16:3003 u8:2 cont:0:2 u8:1
+at 40 p1 send u8:0x78 cont:0:0 u16:3003 u8:0 inv:left u8:1
+expect 59 p1 slot left 3003

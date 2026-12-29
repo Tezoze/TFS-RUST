@@ -22,6 +22,8 @@ use crate::tile::flags as tilestate;
 use crate::top_move_772::push_up_a_floor_blocked;
 use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
+const FULL_STACK: u16 = 100;
+
 impl GameWorld {
     // === B.5: Player Throw (item move from client) ===
     // C++ ref: src/game.cpp:644 Game::playerMoveThing, :905 Game::playerMoveItem
@@ -118,6 +120,9 @@ impl GameWorld {
                         return Ok(());
                     }
                 }
+                if from_pos == to_pos && from_pos.x == 0xFFFF && from_pos.y & 0x40 != 0 {
+                    return self.move_item_onto_its_own_place(cid, from_pos, item_id, count);
+                }
                 if from_pos == to_pos && from_pos.x == 0xFFFF {
                     return self.move_item_into_its_own_slot(cid, from_pos.y, item_id, count);
                 }
@@ -136,6 +141,49 @@ impl GameWorld {
         }
     }
 
+    /// `TCreature::Move` of an object onto its own place in an open container (`cract.c`): it
+    /// goes to the front, as from any place of that container, or finds it full
+    /// (`CheckContainerDestination`). A stack merges with itself as far as it has room, and
+    /// only what is left goes to the front. A container is its own destination.
+    fn move_item_onto_its_own_place(
+        &mut self,
+        cid: CreatureId,
+        place: Position,
+        item_id: ItemId,
+        count: u8,
+    ) -> Result<(), ReturnValue> {
+        let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
+        if self.items_db.is_container(item.item_type) {
+            return Err(ReturnValue::ThisIsImpossible);
+        }
+        let mut count = u16::from(count);
+        let kind = self.items_db.items.get(&item.item_type);
+        if kind.is_some_and(|t| t.stackable()) {
+            count = count
+                .min(item.count)
+                .saturating_sub(FULL_STACK.saturating_sub(item.count));
+            if count == 0 {
+                return Ok(());
+            }
+        }
+        // 7.8 loot protection (`pvp_rules.rs`).
+        if self.loot_protection_denies(cid, item_id) {
+            return Err(ReturnValue::YouAreNotTheOwner);
+        }
+        let Some(from @ Cylinder::Container { item_id: bag, .. }) =
+            self.internal_get_cylinder(cid, place)
+        else {
+            return Err(ReturnValue::NotPossible);
+        };
+        let front = Cylinder::Container {
+            item_id: bag,
+            index: crate::cylinder::INDEX_WHEREEVER,
+        };
+        let flags = CylinderFlags::NONE;
+        self.internal_move_item(Some(cid), from, front, item_id, count, flags, None)?;
+        Ok(())
+    }
+
     /// `TCreature::Move` of a carried object into the slot it is in (`cract.c`): the object
     /// there is itself. A container becomes its own destination (`CROSSREFERENCE`), a stack
     /// merges with itself as far as it has room, and what is left finds the slot taken. Only
@@ -148,7 +196,6 @@ impl GameWorld {
         item_id: ItemId,
         count: u8,
     ) -> Result<(), ReturnValue> {
-        const FULL_STACK: u16 = 100;
         let item = self.items.get(item_id).ok_or(ReturnValue::NotPossible)?;
         if self.items_db.is_container(item.item_type) {
             return Err(ReturnValue::ThisIsImpossible);
