@@ -455,7 +455,8 @@ impl GameWorld {
                     // The walk to the object was planned when the packet came. One that is out
                     // of reach by now is refused (`CheckMoveObject`, `ObjectAccessible(1)`).
                     if obj.pos.x != 0xFFFF && !self.object_in_range(cid, obj.pos, 1) {
-                        self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                        let refusal = self.far_move_refusal(cid, bound, dest);
+                        self.apply_todo_result_catch(cid, refusal);
                         TodoExecuteKind::Wait
                     } else {
                         // F8 S4 — `TDMove` execute (`cract.cc:823-826`). C++ `CalculateDelay`
@@ -485,7 +486,8 @@ impl GameWorld {
                     {
                         k.base_mut().delay_attack_ms(self.clock.server_ms, 2000);
                     }
-                    self.apply_todo_result_catch(cid, ReturnValue::NotPossible);
+                    let refusal = self.far_move_refusal(cid, bound, dest);
+                    self.apply_todo_result_catch(cid, refusal);
                     TodoExecuteKind::Wait
                 }
             }
@@ -532,6 +534,29 @@ impl GameWorld {
         self.creature_todo_release_lock_if_drained(cid);
 
         Some(kind)
+    }
+
+    /// The answer to a queued move whose object is out of reach by now. `TCreature::Move`
+    /// looks for the window it goes into before `CheckMoveObject` looks at the object, so a
+    /// closed window is named first; an object that is gone comes before both.
+    fn far_move_refusal(
+        &self,
+        cid: CreatureId,
+        bound: Option<crate::thing::Thing>,
+        dest: Position,
+    ) -> ReturnValue {
+        const PARENT_OF_WINDOW: u8 = 254;
+        let exists = match bound {
+            Some(crate::thing::Thing::Item(id)) => self.items.contains_key(id),
+            Some(crate::thing::Thing::Creature(id)) => self.creatures.contains_key(id),
+            None => true,
+        };
+        let into_window = dest.x == 0xFFFF && dest.y & 0x40 != 0 && dest.z != PARENT_OF_WINDOW;
+        if exists && into_window && self.internal_get_cylinder(cid, dest).is_none() {
+            ReturnValue::DestinationOutOfReach
+        } else {
+            ReturnValue::NotPossible
+        }
     }
 
     /// `DISTUSE`: the item works on a target out of reach.
@@ -581,7 +606,10 @@ impl GameWorld {
             }
             // 772 `Use` → `ObjectAccessible(CreatureID, Obj1, 1)` (`operate.cc:2495`).
             // Hangables on HOOKSOUTH/HOOKEAST tiles are interior-side only (`info.cc:266-295`).
-            if obj1.pos.x != 0xFFFF && !self.object_accessible(cid, obj1.pos, item_id, 1) {
+            if obj1.pos.x != 0xFFFF
+                && (!self.object_accessible(cid, obj1.pos, item_id, 1)
+                    || self.use_object_is_covered(obj1.pos, item_id))
+            {
                 return Err(ReturnValue::NotPossible);
             }
             let preferred_cid = if matches!(

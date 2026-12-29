@@ -11,6 +11,7 @@ Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVers
 - 2026-12-09 — One scenario per 7.72 `moveuse.dat` Use, step-on and step-off rule. The hand-written scripts are measured against them; the reports in `expected/` list where they still differ. Disputes between fusion32's decompile and the original 7.72 binary are settled by the binary.
 - 2026-12-22 — `parity fuzz` runs random scenarios on the decompile and this server at once and shrinks each difference to the few lines that cause it; `parity versus` compares single scenarios live. Both need a local oracle, so CI does not run them.
 - 2026-12-23 — The fuzzer also makes monster homes that respawn, near the players and out of their way, and players who wear coloured lights, cast the light spells and move worn objects between slots. Its players know most of the spells they cast, and it casts all 66 of them.
+- 2026-12-30 — `parity fuzz-throws` runs random object moves only: floor, body slots, bags in bags, every count, closed windows, walls and holes.
 
 ### 7.72 gameplay matched to the decompile
 
@@ -87,6 +88,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-24 — An item that runs out, and that an NPC or a script puts into a player's empty hand, runs out from then on, as in the original 7.72 server. Before, it waited until it was moved or the player logged in again. Applies to all versions.
 - 2026-12-28 — A map object with a unique id can no longer be moved by players, as in TFS. Applies to all versions.
 - 2026-12-30 — An item dropped on its own place in a backpack or bag goes to the front, as in 7.72, unless the container is full. Before, "There is not enough room" came. Applies to all versions. Lab scenario: `within_own_bag`.
+- 2026-12-30 — Moving objects, found by the throw fuzzer: an object can be dragged from the floor to the 17th and later places of an open container; a stack thrown on a pile without room for all of it lies on top as its own stack; the "up" arrow of a worn bag refuses, as the body slot is taken; "anywhere" on the body passes over taken slots; an object under another loose one cannot be opened (not in 7.4); refusals for taken slots and closed windows have the original's text. A life ring sends the player's data for health, mana and round.
 - 2026-12-24 — A quest chest gives its reward while the player's quest value is 0, as in 7.72, so an NPC can let a player fetch a lost quest item again. Applies to all versions.
 - 2026-12-24 — An NPC who asks for more than 500 of an item takes all of them. Before, 500 were taken and the player got the reward. Applies to all versions.
 - 2026-12-29 — An NPC file without a speed gets 10, as most NPCs of 7.72 have. It got 100, the usual number of TFS, and walked almost three times as fast. The converters of TFS NPC files change the number too. Applies to all versions.

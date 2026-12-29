@@ -9,6 +9,7 @@
 //! parity versus <scenario>...                  # both sides live, prints the diffs
 //! parity fuzz <out dir> [seconds] [first case] [jobs] # random scenarios, both sides live
 //! ```
+//! `fuzz-throws`, with the same arguments, runs cases of object moves only.
 //! `versus` and `fuzz` need `ORACLE` (the oracle binary) and `RUNTIME` (the directory
 //! holding its `.tibia`), as `tools/regen-golden.sh` does.
 //! `TFS_DATA_DIR` overrides the `data/` directory (default: this checkout's).
@@ -151,12 +152,13 @@ fn real_main() -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
-        Some("fuzz") if args.len() >= 2 => {
+        Some(kind @ ("fuzz" | "fuzz-throws")) if args.len() >= 2 => {
             let number = |i: usize, default: u64| -> Result<u64> {
                 args.get(i)
                     .map_or(Ok(default), |v| v.parse().with_context(|| v.clone()))
             };
             let options = fuzz::Options {
+                throws: kind == "fuzz-throws",
                 game: env_path("ORACLE")?,
                 runtime: env_path("RUNTIME")?,
                 out: PathBuf::from(&args[1]),

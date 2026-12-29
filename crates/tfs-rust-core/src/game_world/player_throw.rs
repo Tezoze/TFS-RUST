@@ -56,7 +56,8 @@ impl GameWorld {
 
         // 772 `receiving.cc` `CheckSpecialCoordinates` / `CheckVisibility`.
         if from_pos.x != 0xFFFF {
-            if from_pos.z > 15 || to_pos.z > 15 {
+            // In a container `z` is the place in it, not a floor.
+            if from_pos.z > 15 || (to_pos.x != 0xFFFF && to_pos.z > 15) {
                 return Err(ReturnValue::NotPossible);
             }
             if !self.can_see_position(cid, from_pos) {
@@ -668,13 +669,26 @@ impl GameWorld {
             self.resolve_inventory_any(cid, item_id, u32::from(count), CylinderFlags::NONE)?
         } else if to_pos.x != 0xFFFF && self.map.get_tile(to_pos).is_none() {
             // A map spot with no tile is a 7.72 map container with no ground:
-            // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`).
+            // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`),
+            // after `CheckTopMoveObject` looked at what lies on the object.
+            if self.mechanics.profile.only_top_item_moves
+                && from_pos.x != 0xFFFF
+                && self.top_move_object_772(from_pos, None) != Some(Thing::Item(item_id))
+            {
+                return Err(ReturnValue::NotPossible);
+            }
             return Err(ReturnValue::NotEnoughRoom);
         } else if to_pos.x == 0xFFFF && to_pos.y & 0x40 != 0 {
-            // A closed window has no container: `DestCon == NONE` → `OUTOFRANGE`
-            // (`cract.cc` `TCreature::Move`, special-coordinate branch).
-            self.internal_get_cylinder(cid, to_pos)
-                .ok_or(ReturnValue::DestinationOutOfReach)?
+            // A closed window has no container: `DestCon == NONE` → `OUTOFRANGE`, or
+            // `NOTACCESSIBLE` when the window's parent was meant (`cract.cc`
+            // `TCreature::Move`, special-coordinate branch).
+            const PARENT_OF_WINDOW: u8 = 254;
+            let closed = if to_pos.z == PARENT_OF_WINDOW {
+                ReturnValue::NotPossible
+            } else {
+                ReturnValue::DestinationOutOfReach
+            };
+            self.internal_get_cylinder(cid, to_pos).ok_or(closed)?
         } else {
             self.internal_get_cylinder(cid, to_pos)
                 .ok_or(ReturnValue::NotPossible)?
@@ -842,7 +856,12 @@ impl GameWorld {
     }
 
     /// `CheckInventoryDestination(Obj, slot)` (operate.c) for a slot another object lies in.
-    fn taken_slot_refusal(&mut self, cid: CreatureId, obj: ItemId, slot: u8) -> ReturnValue {
+    pub(crate) fn taken_slot_refusal(
+        &mut self,
+        cid: CreatureId,
+        obj: ItemId,
+        slot: u8,
+    ) -> ReturnValue {
         use crate::inventory::{InventorySlot, SLOTP_TWO_HAND};
         let two_handed = self
             .items

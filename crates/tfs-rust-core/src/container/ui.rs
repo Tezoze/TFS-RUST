@@ -819,6 +819,22 @@ impl GameWorld {
         best
     }
 
+    /// 772 `CheckTopUseObject`: whether another loose object lies on `item_id`, which must be
+    /// moved away first. 7.4 has no such rule, as for moves (`onlyTopItemMoves`).
+    pub(crate) fn use_object_is_covered(&self, pos: Position, item_id: ItemId) -> bool {
+        let loose = |id: ItemId| {
+            self.items
+                .get(id)
+                .and_then(|i| self.items_db.items.get(&i.item_type))
+                .is_some_and(|it| !it.is_ground_tile() && !it.always_on_top() && !it.is_splash())
+        };
+        self.mechanics.profile.only_top_item_moves
+            && loose(item_id)
+            && self
+                .tile_top_use_item(pos)
+                .is_some_and(|best| best != item_id && loose(best))
+    }
+
     /// Whether `obj` names the ground of a field whose top use object is something else.
     pub(crate) fn ground_use_is_covered(
         &self,

@@ -280,9 +280,10 @@ impl GameWorld {
                 )?;
             }
             Place::Slot(cid, slot) => {
-                // `CheckInventoryDestination`: an occupied body slot has no room.
+                // `CheckInventoryDestination`: an occupied body slot has no room, but whether
+                // the object belongs there at all comes first.
                 if self.get_player_inventory_item(cid, slot).is_some() {
-                    return Err(ReturnValue::NotEnoughRoom);
+                    return Err(self.taken_slot_refusal(cid, obj, slot));
                 }
                 match self.player_query_add(cid, slot, obj, u32::from(count), flags) {
                     Err(ReturnValue::NeedExchange) => return Err(ReturnValue::NotEnoughRoom),

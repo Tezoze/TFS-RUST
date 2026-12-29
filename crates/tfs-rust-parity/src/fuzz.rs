@@ -9,6 +9,8 @@
 //! once, then runs each `<scenario>\t<trace>` line from stdin in a forked child and
 //! answers `@done <exit code>`.
 
+mod throws;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -435,6 +437,16 @@ struct Gen {
 }
 
 impl Gen {
+    fn new(case: u64) -> Self {
+        Self {
+            rng: Rng(case),
+            players: Vec::new(),
+            monsters: Vec::new(),
+            taken: BTreeSet::new(),
+            beats: 100,
+        }
+    }
+
     fn near(&mut self, r: i32) -> (i32, i32) {
         (self.rng.range(-r, r), self.rng.range(-r, r))
     }
@@ -903,13 +915,7 @@ fn carried_objects(lines: &[String], player: &str) -> Vec<(String, String)> {
 
 /// Case `case`: from scratch, or from one of `corpus`.
 pub fn case_lines(case: u64, corpus: &[Vec<String>]) -> Vec<String> {
-    let mut generator = Gen {
-        rng: Rng(case),
-        players: Vec::new(),
-        monsters: Vec::new(),
-        taken: BTreeSet::new(),
-        beats: 100,
-    };
+    let mut generator = Gen::new(case);
     if corpus.is_empty() || generator.rng.chance(50) {
         generator.fresh(case)
     } else {
@@ -1030,20 +1036,29 @@ fn shrink(
 
 /// Groups findings: the stream and the kinds of lines the smallest case still needs.
 fn signature(kind: &str, lines: &[String]) -> String {
-    let verbs: BTreeSet<&str> = lines
+    let verbs: BTreeSet<String> = lines
         .iter()
         .filter_map(|l| {
             let w: Vec<&str> = l.split_whitespace().collect();
             match w.as_slice() {
-                ["at", _, _, verb, ..] => Some(*verb),
+                ["at", _, _, "send", "u8:0x78", from, _, _, to, ..] => {
+                    let place = |token: &str| token.split(':').next().unwrap_or("").to_string();
+                    let to = if from == to {
+                        "itself".to_string()
+                    } else {
+                        place(to)
+                    };
+                    Some(format!("throw_{}_{to}", place(from)))
+                }
+                ["at", _, _, verb, ..] => Some((*verb).to_string()),
                 [first, ..] if matches!(*first, "monster" | "npc" | "hole" | "floor" | "home") => {
-                    Some(*first)
+                    Some((*first).to_string())
                 }
                 _ => None,
             }
         })
         .collect();
-    let verbs: Vec<&str> = verbs.into_iter().collect();
+    let verbs: Vec<String> = verbs.into_iter().collect();
     format!("{kind}-{}", verbs.join("-"))
 }
 
@@ -1081,6 +1096,8 @@ fn corpus(dir: &Path) -> Result<Vec<Vec<String>>> {
 }
 
 pub struct Options {
+    /// Only object moves (`fuzz/throws.rs`), not the mixed cases.
+    pub throws: bool,
     pub game: PathBuf,
     pub runtime: PathBuf,
     pub out: PathBuf,
@@ -1105,7 +1122,11 @@ pub fn run(content: &Content, crate_dir: &Path, options: &Options) -> Result<()>
         let mut oracle = Oracle::start(&options.game, &options.runtime, &dir)?;
         while start.elapsed() < options.time {
             let case = next.fetch_add(1, Ordering::Relaxed);
-            let lines = case_lines(case, &corpus);
+            let lines = if options.throws {
+                Gen::new(case).throws(case)
+            } else {
+                case_lines(case, &corpus)
+            };
             let verdict = versus(content, &mut oracle, &text_of(&lines))?;
             if matches!(verdict, Verdict::Refused(_)) {
                 refused.fetch_add(1, Ordering::Relaxed);
@@ -1182,6 +1203,22 @@ mod tests {
             Scenario::parse(&text_of(&lines))
                 .unwrap_or_else(|e| panic!("case {case}: {e:#}\n{}", lines.join("\n")));
         }
+    }
+
+    #[test]
+    fn a_throw_case_parses_and_moves_between_all_kinds_of_places() {
+        let mut ways = BTreeSet::new();
+        for case in 0..500 {
+            let lines = Gen::new(case).throws(case);
+            assert_eq!(lines, Gen::new(case).throws(case));
+            Scenario::parse(&text_of(&lines))
+                .unwrap_or_else(|e| panic!("case {case}: {e:#}\n{}", lines.join("\n")));
+            for line in &lines {
+                ways.insert(signature("wire", std::slice::from_ref(line)));
+            }
+        }
+        let throws: Vec<&String> = ways.iter().filter(|w| w.contains("throw")).collect();
+        assert_eq!(throws.len(), 12, "{throws:?}");
     }
 
     #[test]

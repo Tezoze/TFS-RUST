@@ -37,6 +37,10 @@ the fewest lines whose first difference is still the same one, then written with
 report; at most three are kept per group. A case depends only on its number and the
 committed scenarios.
 
+`parity fuzz-throws <out dir> [seconds] [first case] [jobs]` does the same with nothing but
+object moves: between the floor, body slots, bags and bags in bags, with every count, onto
+closed windows, walls and holes, by one or two players.
+
 `parity versus <scenario>...` runs scenarios on both sides and prints the diffs.
 
 A finding is a lead, not a verdict. Known not to be bugs:

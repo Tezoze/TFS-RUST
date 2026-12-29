@@ -1,0 +1,17 @@
+# An object under another loose one: it cannot be opened, and thrown where no floor is the answer is about the
+# object ("not possible"), not about the place.
+name throw_covered_object
+seed 5
+beats 160
+arena 7
+player p1 0 0
+vocation p1 knight
+item 2853 1 1
+item 3412 1 1
+item 3412 -2 -2
+item 3031 -2 -2 51
+hole -3 -4
+at 20 p1 send u8:0x82 pos:1:1 u16:2853 u8:1 u8:3
+at 60 p1 send u8:0x78 pos:-2:-2 u16:3412 u8:1 pos:-3:-4 u8:1
+at 120 p1 send u8:0x78 pos:-2:-2 u16:3031 u8:2 pos:-3:-4 u8:51
+wire

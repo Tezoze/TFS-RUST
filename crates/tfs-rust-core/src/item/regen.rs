@@ -78,6 +78,10 @@ impl GameWorld {
         } else {
             self.send_player_stats(cid);
         }
+        // `TSkillMana::Set` sends the player data too, and `ProcessCreatures` once more
+        // (crmain.c), also when both are full.
+        self.send_player_stats(cid);
+        self.send_player_stats(cid);
         true
     }
 }
