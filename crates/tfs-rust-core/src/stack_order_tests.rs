@@ -76,6 +76,7 @@ enum Seen {
 
 /// What the client has on `FIELD`, built from the packets alone.
 struct Client {
+    conn: ConnId,
     stack: Vec<Seen>,
     version: ProtocolVersion,
 }
@@ -102,9 +103,14 @@ impl Client {
     }
 
     fn read(&mut self, world: &mut GameWorld) {
-        for packet in world.sessions.outgoing.remove(&CONN).unwrap_or_default() {
+        for packet in world
+            .sessions
+            .outgoing
+            .remove(&self.conn)
+            .unwrap_or_default()
+        {
             let p: &[u8] = &packet;
-            if !matches!(p[0], 0x6A..=0x6C) || p[1..6] != [100, 0, 100, 0, 7] {
+            if !matches!(p[0], 0x6A..=0x6D) || p[1..6] != [100, 0, 100, 0, 7] {
                 continue;
             }
             let item = |at: usize| Seen::Item(u16::from_le_bytes([p[at], p[at + 1]]));
@@ -114,6 +120,11 @@ impl Client {
                 }
                 0x6A => self.insert(world, item(6)),
                 0x6B => self.stack[usize::from(p[6])] = item(7),
+                // The client takes the thing at this place and wants a creature there: else it crashes.
+                0x6D => {
+                    let thing = self.stack.remove(usize::from(p[6]));
+                    assert_eq!(thing, Seen::Creature, "the client moves an item");
+                }
                 _ => {
                     self.stack.remove(usize::from(p[6]));
                 }
@@ -158,6 +169,7 @@ fn doors_keep_the_stack(version: ProtocolVersion) {
     for (closed, open) in pairs {
         let mut world = world(version, &items);
         let mut client = Client {
+            conn: CONN,
             stack: server(&world),
             version,
         };
@@ -203,6 +215,81 @@ fn doors_keep_the_stack_of_the_8_00_client() {
 #[test]
 fn doors_keep_the_stack_of_the_8_60_client() {
     doors_keep_the_stack(ProtocolVersion::V860);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Leave {
+    Walk,
+    Push,
+    Teleport,
+    Logout,
+}
+
+/// A level or quest door closes behind the player who stood in it, and takes its new place in the stack before the
+/// player is gone. The player's own client and one that looks on are told the place that the player has then.
+fn doors_close_behind_a_player(version: ProtocolVersion) {
+    const OWN: ConnId = ConnId(8);
+    let table = doors(version);
+    let items = catalog(version);
+    let open: BTreeSet<u16> = table.open_level.union(&table.open_quest).copied().collect();
+    assert!(open.len() > 10, "{} doors", open.len());
+    for id in open {
+        for leave in [Leave::Walk, Leave::Push, Leave::Teleport, Leave::Logout] {
+            let mut world = world(version, &items);
+            world.door_ids = doors(version);
+            put(&mut world, BAG);
+            let door = put(&mut world, id);
+            let walker = insert_spectator_player(&mut world, OWN, test_player("Walker", FIELD));
+            world.broadcast_creature_appear(walker, FIELD);
+            let to = Position::new(101, 100, 7);
+            let mut clients = [CONN, OWN].map(|conn| Client {
+                conn,
+                stack: server(&world),
+                version,
+            });
+            world.sessions.outgoing.clear();
+            match leave {
+                Leave::Walk => {
+                    let base = world.creatures.get_mut(walker).expect("walker").base_mut();
+                    base.walk_queue.push_back(tfs_rust_common::Direction::East);
+                    let now = std::time::Instant::now();
+                    world.on_walk(walker, false, now, None);
+                }
+                Leave::Push => world.move_creature_772(walker, to),
+                Leave::Teleport => {
+                    let gone = world.teleport_creature(walker, to.x, to.y, to.z, false);
+                    assert_eq!(gone, Ok(true));
+                }
+                Leave::Logout => world.remove_creature(walker),
+            }
+            let closed = world.items.get(door).expect("door").item_type;
+            assert_eq!(closed.get(), id - 1, "{leave:?}");
+            for client in &mut clients {
+                let own = client.conn == OWN;
+                client.read(&mut world);
+                // After a teleport the own client gets the whole map again, and after a logout nothing more.
+                if !own || matches!(leave, Leave::Walk | Leave::Push) {
+                    let what = format!("{version:?} door {id} {leave:?}, own client: {own}");
+                    assert_eq!(client.stack, server(&world), "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_player_leaves_a_closing_door_on_the_7_72_client() {
+    doors_close_behind_a_player(ProtocolVersion::V772);
+}
+
+#[test]
+fn a_player_leaves_a_closing_door_on_the_8_00_client() {
+    doors_close_behind_a_player(ProtocolVersion::V800);
+}
+
+#[test]
+fn a_player_leaves_a_closing_door_on_the_8_60_client() {
+    doors_close_behind_a_player(ProtocolVersion::V860);
 }
 
 /// The crash of the 8.00 client: a player on a small stone was the thing after the stone, not before it.

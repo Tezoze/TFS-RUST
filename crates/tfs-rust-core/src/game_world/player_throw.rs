@@ -351,9 +351,6 @@ impl GameWorld {
         // is `Unpass` but not `Unmove`, so `JumpPossible(dest, false)` passes and
         // `MovePossible` is skipped for monster floor-changes via C5).
 
-        let old_snap = crate::walk::capture_creature_stack_snapshot(self, from_pos);
-        let old_stack = self.creature_self_stack_at(moving_creature, from_pos);
-
         let kick_dir = crate::walk::direction_from_positions(from_pos, to_pos);
 
         // 772 `NotifyTurn(Con)` (state only, no 0x6B) before `MoveObject`.
@@ -369,15 +366,15 @@ impl GameWorld {
             // Walk order: land, `queryDestination` chain, CollisionEvent (Lua StepIn /
             // `doRelocate`), then packets `from → live`.
             // C++ ref: `game.cpp` ~863–880.
-            self.move_creature_on_map(moving_creature, from_pos, to_pos);
+            let left = self.move_creature_on_map(moving_creature, from_pos, to_pos);
             let _ = self.apply_query_destination_chain(moving_creature, to_pos);
             self.flush_pending_creature_step_events();
             let live = self
                 .creatures
                 .get(moving_creature)
                 .map_or(to_pos, |k| k.position());
-            self.emit_player_relocate_self_packets(moving_creature, from_pos, live, old_stack);
-            self.broadcast_spectator_move(moving_creature, from_pos, live, &old_snap);
+            self.emit_player_relocate_self_packets(moving_creature, from_pos, live, left.own);
+            self.broadcast_spectator_move(moving_creature, from_pos, live, &left.snap);
             self.check_player_reach_after_move(moving_creature);
             self.apply_notify_go_after_relocate(moving_creature, from_pos, live, kick_dir, false);
         }
@@ -397,8 +394,7 @@ impl GameWorld {
         from: Position,
         to: Position,
     ) {
-        let mut moves: Vec<(Position, Position, i32, crate::tile::CreatureStackSnapshot)> =
-            Vec::new();
+        let mut moves: Vec<(Position, Position, crate::walk::Departure)> = Vec::new();
         let mut at = from;
         let mut next = Some(to);
         // `MAP_MAX_LAYERS` hops at most, as in `apply_query_destination_chain`.
@@ -407,18 +403,16 @@ impl GameWorld {
             if dest == at {
                 break;
             }
-            let snap = crate::walk::capture_creature_stack_snapshot(self, at);
-            let stack = self.creature_self_stack_at(cid, at);
-            if !self.move_creature_on_map_untold(cid, at, dest) {
+            let Some(left) = self.move_creature_on_map_untold(cid, at, dest) else {
                 break;
-            }
-            moves.push((at, dest, stack, snap));
+            };
+            moves.push((at, dest, left));
             at = dest;
             next = self.floor_change_step(at, true).map(|(pos, _)| pos);
         }
-        for (seg_from, seg_to, stack, snap) in &moves {
-            self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, *stack);
-            self.broadcast_spectator_move(cid, *seg_from, *seg_to, snap);
+        for (seg_from, seg_to, left) in &moves {
+            self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, left.own);
+            self.broadcast_spectator_move(cid, *seg_from, *seg_to, &left.snap);
         }
         // `NotifyGo` closes the pushed player's out-of-reach containers and trade, and sets
         // `EarliestWalkTime`: a sleeper the push wakes waits for the end of the step.

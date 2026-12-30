@@ -197,6 +197,16 @@ fn stack_u8_for_turn(stack: i32) -> u8 {
     }
 }
 
+/// A field's stack at the moment a creature leaves it: after the door behind it closed and the step-off scripts ran,
+/// whose packets the clients have already. The move packets name the creature by this stack (7.72 `Move`:
+/// `SeparationEvent` before `AnnounceMovingCreature`, `operate.cc`); an older one names another thing.
+pub(crate) struct Departure {
+    /// The creature's place on its own client.
+    pub own: i32,
+    /// For the spectators.
+    pub snap: CreatureStackSnapshot,
+}
+
 /// One movement segment emitted by `internal_move_creature_step`.
 /// C++ `map.moveCreature` emits a packet per call; we collect segments and emit afterwards.
 struct MoveSegment {
@@ -422,14 +432,6 @@ pub(crate) fn internal_teleport_player(
         return Err(ReturnValue::NotPossible);
     }
 
-    let old_stack = world
-        .map
-        .get_tile(old_pos)
-        .map(|t| self_move_stack_pos(world, cid, t.body()))
-        .filter(|s| *s >= 0)
-        .unwrap_or(1);
-    let old_snap = capture_creature_stack_snapshot(world, old_pos);
-
     // C++ `Map::moveCreature`: `teleport = forceTeleport || !ground || !areInRange<1,1,0>`.
     let has_ground = to_tile.body().ground.is_some();
     let teleport = !push_movement || !has_ground || !are_in_range_1_1_0(old_pos, new_pos);
@@ -438,7 +440,10 @@ pub(crate) fn internal_teleport_player(
         set_direction_from_step(old_pos, new_pos, k);
     }
 
-    world.move_creature_on_map(cid, old_pos, new_pos);
+    let Departure {
+        own: old_stack,
+        snap: old_snap,
+    } = world.move_creature_on_map(cid, old_pos, new_pos);
 
     if teleport {
         world.emit_teleport_move_packet(cid, conn_id, old_pos, new_pos, old_stack);
@@ -1724,11 +1729,6 @@ impl GameWorld {
                     }
                     crate::monster::push::MonsterKickOutcome::Proceed => {}
                 }
-                // Snapshot the old tile before the step removes the mover.
-                // `broadcast_spectator_move` uses it for one `GetObjectRNum` (`info.cc:205`),
-                // shared by every spectator. Prefix counts are taken here so StepIn
-                // cannot change the origin byte (`operate.cc:1422` before `MoveObject`).
-                let old_snap = capture_creature_stack_snapshot(self, old_pos);
                 let result = self.internal_move_creature_step(cid, dir, now);
                 match result {
                     Err(ret) => {
@@ -1822,8 +1822,8 @@ impl GameWorld {
                             for seg in &segments {
                                 self.broadcast_spectator_move(cid, seg.from, seg.to, &seg.snap);
                             }
-                        } else {
-                            self.broadcast_spectator_move(cid, old_pos, new_pos, &old_snap);
+                        } else if let Some(first) = segments.first() {
+                            self.broadcast_spectator_move(cid, old_pos, new_pos, &first.snap);
                         }
                         // `NotifyGo` runs after every spectator saw the move and before
                         // `CollisionEvent`: close out-of-reach containers, re-check the trade
@@ -2078,17 +2078,6 @@ impl GameWorld {
 
         let mut segments: Vec<MoveSegment> = Vec::new();
 
-        // Collect old_stack for the initial move BEFORE moving the creature.
-        let raw_initial_stack = self
-            .map
-            .get_tile(old_pos)
-            .map_or(-1, |t| self_move_stack_pos(self, cid, t.body()));
-        let initial_old_stack = if raw_initial_stack >= 0 {
-            raw_initial_stack
-        } else {
-            1
-        };
-
         // C++ map.cpp:262 — teleport detection for initial step.
         // 772: adjacent z-changes (dz ≤ 1) use `SendFloors`/`SendRow` (not teleport).
         // 1098: z-changes (dz != 0) are always teleports.
@@ -2098,7 +2087,6 @@ impl GameWorld {
             .is_some_and(|t| t.body().ground.is_some());
         let initial_teleport =
             !has_ground || !is_adjacent_move(&self.codec, otclient, old_pos, dest_pos);
-        let initial_snap = capture_creature_stack_snapshot(self, old_pos);
         // Move creature to initial destination. 7.72 `Move` runs `CollisionEvent` before
         // `NotifyAllCreatures` (operate.c), so a stair or hole on the destination moves the
         // creature on first, and that inner `Move` tells its neighbours before this one
@@ -2107,16 +2095,18 @@ impl GameWorld {
         // outer as (start, final). The caller does so after the collision scripts, which
         // can drop the creature further (a trapdoor).
         let mut told_from: Vec<Position> = Vec::new();
-        if self.move_creature_on_map_untold(cid, old_pos, dest_pos) {
+        let left = self.move_creature_on_map_untold(cid, old_pos, dest_pos);
+        if left.is_some() {
             told_from.push(old_pos);
         }
+        let left = left.unwrap_or_else(|| self.departure(cid, old_pos));
 
         segments.push(MoveSegment {
             from: old_pos,
             to: dest_pos,
-            old_stack: initial_old_stack,
+            old_stack: left.own,
             teleport: initial_teleport,
-            snap: initial_snap,
+            snap: left.snap,
         });
 
         // Phase 2: queryDestination while-loop (game.cpp ~863-880).
@@ -2130,14 +2120,6 @@ impl GameWorld {
                 break;
             };
 
-            // Collect old_stack for this chain step BEFORE moving.
-            let chain_old_stack = self
-                .map
-                .get_tile(final_pos)
-                .map(|t| self_move_stack_pos(self, cid, t.body()))
-                .filter(|s| *s >= 0)
-                .unwrap_or(1);
-
             let chain_has_ground = self
                 .map
                 .get_tile(new_pos)
@@ -2145,18 +2127,19 @@ impl GameWorld {
             let chain_teleport =
                 !chain_has_ground || !is_adjacent_move(&self.codec, otclient, final_pos, new_pos);
 
-            let chain_snap = capture_creature_stack_snapshot(self, final_pos);
             // Move creature to the chained destination.
-            if self.move_creature_on_map_untold(cid, final_pos, new_pos) {
+            let left = self.move_creature_on_map_untold(cid, final_pos, new_pos);
+            if left.is_some() {
                 told_from.push(final_pos);
             }
+            let left = left.unwrap_or_else(|| self.departure(cid, final_pos));
 
             segments.push(MoveSegment {
                 from: final_pos,
                 to: new_pos,
-                old_stack: chain_old_stack,
+                old_stack: left.own,
                 teleport: chain_teleport,
-                snap: chain_snap,
+                snap: left.snap,
             });
 
             from_pos = Some(final_pos);
@@ -2351,9 +2334,25 @@ impl GameWorld {
     ///
     /// Also fires TFS `MoveEvents::onCreatureMove` StepOut (old tile) / StepIn (new tile)
     /// — `tile.cpp` postRemove/postAddNotification (`movement.cpp` `onCreatureMove`).
-    pub(crate) fn move_creature_on_map(&mut self, cid: CreatureId, from: Position, to: Position) {
-        if self.move_creature_on_map_untold(cid, from, to) {
-            self.tell_creatures_of_move(cid, from, to);
+    ///
+    /// Returns the stack that the packets of this move need.
+    pub(crate) fn move_creature_on_map(
+        &mut self,
+        cid: CreatureId,
+        from: Position,
+        to: Position,
+    ) -> Departure {
+        let Some(left) = self.move_creature_on_map_untold(cid, from, to) else {
+            return self.departure(cid, from);
+        };
+        self.tell_creatures_of_move(cid, from, to);
+        left
+    }
+
+    fn departure(&self, cid: CreatureId, from: Position) -> Departure {
+        Departure {
+            own: self.creature_self_stack_at(cid, from),
+            snap: capture_creature_stack_snapshot(self, from),
         }
     }
 
@@ -2387,15 +2386,15 @@ impl GameWorld {
     }
 
     /// [`Self::move_creature_on_map`] without the `CreatureMoveStimulus` fan-out, for a
-    /// caller that sends it later. Returns whether the creature moved.
+    /// caller that sends it later. `None`: the creature did not move.
     pub(crate) fn move_creature_on_map_untold(
         &mut self,
         cid: CreatureId,
         from: Position,
         to: Position,
-    ) -> bool {
+    ) -> Option<Departure> {
         if from == to {
-            return false;
+            return None;
         }
         // Ghost diagnostic: verify the creature is actually on the `from` tile.
         // If not, unregister is a silent no-op and the creature stays on its real
@@ -2433,7 +2432,7 @@ impl GameWorld {
             .get(cid)
             .is_some_and(|k| k.position() == from && (was_dead || !k.base().is_dead))
         {
-            return false;
+            return None;
         }
 
         // Step-off scripts are 7.72 `Separation` rules: they run before the creature
@@ -2445,9 +2444,10 @@ impl GameWorld {
             .get(cid)
             .is_some_and(|k| k.position() == from && (was_dead || !k.base().is_dead))
         {
-            return false;
+            return None;
         }
         let step_out_items = Vec::new();
+        let left = self.departure(cid, from);
         let is_player = self.creatures.player(cid).is_some();
         self.map.move_creature_between(from, to, cid, is_player);
         if let Some(k) = self.creatures.get_mut(cid) {
@@ -2474,7 +2474,7 @@ impl GameWorld {
                 npc_stimulus: true,
             });
 
-        true
+        Some(left)
     }
 
     /// Takes the field collisions of the pending step events, for a caller that runs

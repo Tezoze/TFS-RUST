@@ -17,8 +17,6 @@ impl GameWorld {
         if from == dest || self.map.get_tile(dest).is_none() {
             return;
         }
-        let old_snap = crate::walk::capture_creature_stack_snapshot(self, from);
-        let old_stack = self.creature_self_stack_at(cid, from);
         let dir = crate::walk::direction_from_positions(from, dest);
         if let Some(k) = self.creatures.get_mut(cid) {
             crate::walk::set_direction_from_step_for_kick(from, dest, k);
@@ -29,7 +27,7 @@ impl GameWorld {
         // before the map move, which raises those stimuli here: a sleeping monster that
         // `RefreshSector` displaces is next due at its walk time, not one millisecond on.
         self.apply_notify_go_after_relocate(cid, from, dest, dir, false);
-        self.move_creature_on_map(cid, from, dest);
+        let left = self.move_creature_on_map(cid, from, dest);
         let _ = self.apply_query_destination_chain(cid, dest);
         let to = self.creatures.get(cid).map_or(dest, |k| k.position());
         if to != dest {
@@ -37,8 +35,8 @@ impl GameWorld {
         }
         self.flush_pending_creature_step_events();
         let to = self.creatures.get(cid).map_or(dest, |k| k.position());
-        self.emit_player_relocate_self_packets(cid, from, to, old_stack);
-        self.broadcast_spectator_move(cid, from, to, &old_snap);
+        self.emit_player_relocate_self_packets(cid, from, to, left.own);
+        self.broadcast_spectator_move(cid, from, to, &left.snap);
         // `NotifyGo` player tail at the landing tile, after spectators saw the move
         // (`cract.cc:1528-1572`).
         self.check_player_reach_after_move(cid);

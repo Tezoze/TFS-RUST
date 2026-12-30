@@ -1279,13 +1279,12 @@ impl GameWorld {
                 return Ok(false);
             }
         } else {
-            let old_snap = crate::walk::capture_creature_stack_snapshot(self, old);
-            self.move_creature_on_map(cid, old, dest);
+            let left = self.move_creature_on_map(cid, old, dest);
             // Always notify spectators (walk and teleport). Skipping when `teleport` is
             // true dropped z-change packets (`areInRange<1,1,0>` requires `dz==0`), so a
             // hole `doRelocate` / `teleportTo(z+1)` left other clients on the old floor.
             // C++ `Map::moveCreature` still `sendMoveCreature`s on the teleport arm.
-            self.broadcast_spectator_move(cid, old, dest, &old_snap);
+            self.broadcast_spectator_move(cid, old, dest, &left.snap);
             self.flush_pending_creature_step_events();
         }
 
