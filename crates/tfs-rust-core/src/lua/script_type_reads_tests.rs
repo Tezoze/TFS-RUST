@@ -165,6 +165,34 @@ fn monster_type_reads() {
 }
 
 #[test]
+fn get_outfit_is_the_look_the_player_has_now() {
+    let (rt, mut w) = bench();
+    let player = insert_player(&mut w, test_player("Disguised", pos(50, 50)));
+    let id = stand(&mut w, player, pos(50, 50));
+    let own = w
+        .creatures
+        .get(player)
+        .expect("player")
+        .base()
+        .outfit
+        .look_type;
+    let script = format!(
+        r"
+        local player = Player({id})
+        local disguise = Condition(CONDITION_OUTFIT)
+        disguise:setTicks(60000)
+        disguise:setOutfit({{ lookType = 66 }})
+        assert(player:getOutfit().lookType == {own})
+        player:addCondition(disguise)
+        assert(player:getOutfit().lookType == 66)
+        player:removeCondition(CONDITION_OUTFIT)
+        assert(player:getOutfit().lookType == {own})
+        "
+    );
+    run(&rt, &mut w, &script);
+}
+
+#[test]
 fn vocation_reads() {
     let (rt, mut w) = bench();
     run(

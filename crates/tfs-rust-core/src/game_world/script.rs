@@ -562,15 +562,30 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         creature_id: tfs_rust_common::ScriptCreatureId,
     ) -> Option<tfs_rust_common::ScriptOutfit> {
         let cid = self.resolve_creature_from_script(creature_id)?;
-        let o = &self.creatures.get(cid)?.base().outfit;
-        Some(tfs_rust_common::ScriptOutfit {
+        let base = self.creatures.get(cid)?.base();
+        let o = &base.outfit;
+        let mut outfit = tfs_rust_common::ScriptOutfit {
             look_type: o.look_type,
             look_head: o.look_head,
             look_body: o.look_body,
             look_legs: o.look_legs,
             look_feet: o.look_feet,
             look_addons: o.look_addons,
-        })
+        };
+        // TFS returns `getCurrentOutfit()`: the look of a running illusion counts.
+        if let Some((look_type, _, colors)) = base.changed_look() {
+            outfit.look_type = look_type;
+            if let Some(colors) = colors {
+                [
+                    outfit.look_head,
+                    outfit.look_body,
+                    outfit.look_legs,
+                    outfit.look_feet,
+                ] = colors.map(i32::from);
+                outfit.look_addons = 0;
+            }
+        }
+        Some(outfit)
     }
 
     fn get_creature_health(&self, creature_id: tfs_rust_common::ScriptCreatureId) -> Option<i32> {
