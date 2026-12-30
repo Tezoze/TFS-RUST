@@ -1063,6 +1063,7 @@ fn run_world_edit(world: &mut GameWorld, action: &Action) -> Result<()> {
                 max_count: count.1,
                 lifetime_rounds: *lifetime,
                 radius: *radius,
+                script: None,
             });
         }
         _ => bail!("not a map edit"),

@@ -38,6 +38,13 @@ pub enum RaidWave {
         name: String,
         position: Position,
     },
+    /// `<script delay="1000" script="gate.lua"/>`: runs `onRaid()` of `scripts/gate.lua` beside the raid file
+    /// (TFS `ScriptEvent`, `raids.cpp`).
+    Script {
+        delay_ms: u32,
+        file: String,
+        text: String,
+    },
 }
 
 /// One `<raid>` catalog row plus parsed waves.
@@ -255,6 +262,16 @@ pub fn parse_raid_file_xml(xml: &str, path: &Path) -> Result<Vec<RaidWave>> {
                 name: name.to_string(),
                 position: Position::new(x, y, z),
             });
+        } else if node.has_tag_name("script") {
+            let file = node.attribute("script").unwrap_or("").trim();
+            let script = path.with_file_name("scripts").join(file);
+            let text = std::fs::read_to_string(&script)
+                .map_err(|e| content_err(&script, format!("the script of a raid: {e}")))?;
+            waves.push(RaidWave::Script {
+                delay_ms: parse_u32_attr(node, "delay").unwrap_or(0),
+                file: file.to_string(),
+                text,
+            });
         }
     }
     Ok(waves)
@@ -465,5 +482,25 @@ mod tests {
         write("versions/860/removed.txt", "raids/\n");
         assert_eq!(names(), Vec::<String>::new());
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// `<script>` reads the file in `scripts` beside the raid; one that is not there is an error.
+    #[test]
+    fn a_raid_runs_a_script() {
+        let folder = std::env::temp_dir().join(format!("tfs-raid-script-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("scripts")).unwrap();
+        std::fs::write(folder.join("scripts/gate.lua"), "function onRaid() end").unwrap();
+        let read = |file| {
+            let xml = format!(r#"<raid><script delay="5000" script="{file}"/></raid>"#);
+            parse_raid_file_xml(&xml, &folder.join("siege.xml"))
+        };
+        let script = RaidWave::Script {
+            delay_ms: 5000,
+            file: "gate.lua".into(),
+            text: "function onRaid() end".into(),
+        };
+        assert_eq!(read("gate.lua").unwrap(), [script]);
+        assert!(read("other.lua").is_err());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

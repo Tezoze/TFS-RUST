@@ -127,6 +127,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-24 — `creature:say(text, type, ghost, target, position)`: a script can show a text at a place and to one player only, as in TFS. Applies to all versions.
 - 2026-12-26 — Scripts can set the weight of one item with `item:setAttribute(ITEM_ATTRIBUTE_WEIGHT, n)`, in hundredths of an ounce; whoever carries it carries more at once.
 - 2026-12-25 — `item:remove()` removes a mug or vial that an NPC gave empty; it did nothing before (all versions).
+- 2026-12-31 — A raid can run a Lua script: `<script delay="5000" script="gate.lua"/>` calls `onRaid()` of that file in the `scripts` folder beside the raid, as in TFS (all versions).
 
 ### 10.98
 

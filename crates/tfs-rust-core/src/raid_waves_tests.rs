@@ -72,6 +72,7 @@ fn raid_wave_spawns_when_round_nr_due() {
         max_count: 1,
         lifetime_rounds: 0,
         radius: i32::MAX,
+        script: None,
     });
     world.process_monster_raids();
     let monsters = world
@@ -121,6 +122,7 @@ fn raid_spawn_copies_wave_radius() {
         max_count: 1,
         lifetime_rounds: 0,
         radius: 3,
+        script: None,
     });
     world.process_monster_raids();
     let radius = world.creatures.iter().find_map(|(_, k)| match k {
@@ -342,6 +344,7 @@ fn raid_monster_not_placed_in_pz() {
         max_count: 1,
         lifetime_rounds: 0,
         radius: i32::MAX,
+        script: None,
     });
     world.process_monster_raids();
     let monsters = world
@@ -380,6 +383,7 @@ fn raid_count_capped_64() {
         max_count: 100,
         lifetime_rounds: 0,
         radius: i32::MAX,
+        script: None,
     });
     world.process_monster_raids();
     let monsters = world
@@ -389,4 +393,36 @@ fn raid_count_capped_64() {
         .count();
     assert!(monsters <= 64, "wave count must cap at 64, got {monsters}");
     assert!(monsters >= 1, "expected some raid monsters, got {monsters}");
+}
+
+/// `<script>`: `onRaid()` runs when its time has come, once, and leaves nothing behind for the next raid.
+#[test]
+fn a_raid_runs_its_script() {
+    crate::lua::scope::register_lua_mutation_hooks();
+    let runtime = tfs_rust_lua::LuaRuntime::new().expect("Lua");
+    runtime.register_data_lib_native().expect("the Game table");
+    let mut world = beat_driven_test_world();
+    world.events = std::rc::Rc::new(crate::lua::event_dispatcher::LuaEventDispatcher::new(
+        runtime,
+        tfs_rust_lua::MoveEventsRegistry::default(),
+    ));
+    let text = "function onRaid() Game.setStorageValue(7, (Game.getStorageValue(7) or 0) + 1) end";
+    let mut def = named_def("siege", false, None, None);
+    def.waves = vec![RaidWave::Script {
+        delay_ms: 5000,
+        file: "gate.lua".into(),
+        text: text.into(),
+    }];
+    let calls = |world: &GameWorld| world.get_global_storage(7);
+    world.raids.catalog.by_name.insert("siege".into(), def);
+    world.schedule_raid_now("siege").expect("raid");
+    let start = world.clock.round_nr;
+    for (second, wanted) in [(4, None), (5, Some(1)), (6, Some(1))] {
+        world.clock.round_nr = start + second;
+        world.process_monster_raids();
+        assert_eq!(calls(&world), wanted, "second {second}");
+    }
+    let nothing_left = "if onRaid then Game.setStorageValue(7, 99) end";
+    crate::lua::scope::run_lua_chunk(&mut world, "after", nothing_left).expect("Lua");
+    assert_eq!(calls(&world), Some(1));
 }

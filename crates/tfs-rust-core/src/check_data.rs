@@ -132,7 +132,7 @@ fn warn_about_unknown_creatures(content: &Content, npcs: &tfs_rust_content::npcs
         match wave {
             RaidWave::SingleSpawn { name, .. } => monster(name),
             RaidWave::AreaSpawn { monsters, .. } => monsters.iter().for_each(|m| monster(&m.name)),
-            RaidWave::Announce { .. } => {}
+            RaidWave::Announce { .. } | RaidWave::Script { .. } => {}
         }
     }
     if !monsters.is_empty() {
