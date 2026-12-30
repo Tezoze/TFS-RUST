@@ -6,7 +6,7 @@ return {
   description = "an eye of the seven",
   race = "venom",
   experience = 0,
-  speed = 0,
+  speed = -1,
   mana_cost = 0,
   health = 1,
   max_health = 1,

@@ -651,6 +651,26 @@ fn events_name_the_scripts_of_a_monster() {
     assert!(parse_file("dragon").events.is_empty());
 }
 
+/// 7.72 gives its traps a `GoStrength` of -1. With the 0 of TFS they walk about, only slowly.
+#[test]
+fn what_cannot_move_has_a_speed_below_zero() {
+    use tfs_rust_common::ProtocolVersion;
+    let traps = ["flamethrower", "magicthrower", "lavahole"];
+    let old = ["magic pillar"];
+    let new = ["deaththrower", "eye of the seven", "hell hole", "pillar"];
+    for (version, more) in [
+        (ProtocolVersion::V800, &old[..]),
+        (ProtocolVersion::V860, &new[..]),
+    ] {
+        let items = ItemDatabase::load_version(&repo_root().join("data"), version).expect("items");
+        let db = load_version(version, &items);
+        for name in traps.iter().chain(more) {
+            let monster = db.get_by_name(name).expect(name);
+            assert_eq!(monster.speed, -1, "{name} on {version:?}");
+        }
+    }
+}
+
 /// Speeds are those of 7.72: `GoStrength`, and per cent in spells. A source with the numbers of TFS has
 /// `2 * GoStrength + 80` and per mille, which made the arena of 8.0 run at double speed and more.
 #[test]

@@ -5,7 +5,7 @@ return {
   description = "a magic pillar",
   race = "undead",
   experience = 0,
-  speed = 0,
+  speed = -1,
   mana_cost = 0,
   health = 9950,
   max_health = 9950,

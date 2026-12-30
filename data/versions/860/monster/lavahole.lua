@@ -6,7 +6,7 @@ return {
   description = "a lavahole",
   race = "undead",
   experience = 0,
-  speed = 0,
+  speed = -1,
   mana_cost = 0,
   health = 1,
   max_health = 1,

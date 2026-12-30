@@ -234,7 +234,7 @@ python3 tools/monsters-860/build_monsters_860.py WIKI_DIR --import OUT_DIR [--ch
 
 **From TFS numbers to 7.72 numbers**, measured on the 154 creatures both packs have:
 
-- speed is `(tfs - 80) / 2` (exact for 116); armor is the same (104);
+- speed is `(tfs - 80) / 2` (exact for 116), and a speed of 0, for what stands still, is -1, as 7.72 has it for its traps; armor is the same (104);
 - the highest melee hit is `99 * attack * (skill * 5 + 50) / 10000`, with skill and attack
   about 3 to 2;
 - spell delay is `interval / 2000 * 100 / chance`;
