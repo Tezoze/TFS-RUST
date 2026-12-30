@@ -246,7 +246,7 @@ class Porter:
             o.append(f'  title = {q(title or shown)},')
         o += [f'  description = {q(desc)},', f'  race = {q(m.get("race", "blood"))},',
               f'  experience = {m["experience"]},',
-              f'  speed = {max(0, (m["speed"] - 80) // 2)},', f'  mana_cost = {m["manaCost"]},',
+              f'  speed = {max(0, (m["speed"] - 80) // 2) if m["speed"] else -1},', f'  mana_cost = {m["manaCost"]},',
               f'  health = {m["health"]},', f'  max_health = {m["maxHealth"]},', '  outfit = {']
         for k, src in (('look_type', 'lookType'), ('look_head', 'lookHead'), ('look_body', 'lookBody'),
                        ('look_legs', 'lookLegs'), ('look_feet', 'lookFeet')):

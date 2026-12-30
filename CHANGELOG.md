@@ -104,6 +104,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-24 — An NPC who asks for more than 500 of an item takes all of them. Before, 500 were taken and the player got the reward. Applies to all versions.
 - 2026-12-29 — An NPC file without a speed gets 10, as most NPCs of 7.72 have. It got 100, the usual number of TFS, and walked almost three times as fast. The converters of TFS NPC files change the number too. Applies to all versions.
 - 2026-12-29 — 8.0 has its own monsters now: 128 new ones, such as the pirates, the quaras, the monsters of the ice islands and the 30 fighters of the Barbarian Arena, and 52 of 7.72 with the loot of 7.8 to 8.0. 8.60 has 63 more, such as the arena, the bosses of The Pits of Inferno and the vampire lords. No map or raid places them yet.
+- 2026-12-31 — Lavaholes and magic pillars on 8.0, and lavaholes, hell holes, pillars, deaththrowers and the Eye of the Seven on 8.60, stand still. Before, they walked about slowly.
 
 ### Saves and stability
 
