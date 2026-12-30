@@ -39,6 +39,7 @@ const CONDITION_PARAM_SKILL_SWORD: i32 = 22; // enums.h:156
 const CONDITION_PARAM_SKILL_AXE: i32 = 23; // enums.h:157
 const CONDITION_PARAM_SKILL_DISTANCE: i32 = 24; // enums.h:158
 const CONDITION_PARAM_SKILL_SHIELD: i32 = 25; // enums.h:159
+const CONDITION_PARAM_SKILL_FISHING: i32 = 26; // enums.h:160
 const CONDITION_PARAM_STAT_MAGICPOINTS: i32 = 30; // enums.h:164
 const CONDITION_PARAM_PERIODICDAMAGE: i32 = 35; // enums.h:169
 const CONDITION_PARAM_BUFF_SPELL: i32 = 44; // enums.h:178
@@ -179,6 +180,7 @@ impl ConditionBuilder {
             CONDITION_PARAM_SKILL_AXE => self.skills[3] = value,
             CONDITION_PARAM_SKILL_DISTANCE => self.skills[4] = value,
             CONDITION_PARAM_SKILL_SHIELD => self.skills[5] = value,
+            CONDITION_PARAM_SKILL_FISHING => self.skills[6] = value,
             CONDITION_PARAM_STAT_MAGICPOINTS => self.magic_points = value,
             CONDITION_PARAM_BUFF_SPELL => self.buff = value != 0,
             // Soul params are accepted but not consumed by the channel-mute
@@ -278,6 +280,18 @@ mod tests {
         let hs = haste.to_apply_spec();
         assert_eq!(hs.speed, 30);
         assert_eq!(hs.ticks, 30_000);
+    }
+
+    #[test]
+    fn every_skill_parameter_raises_its_skill() {
+        let mut b = ConditionBuilder::new(1024, -1); // CONDITION_ATTRIBUTES
+        for (n, param) in (CONDITION_PARAM_SKILL_FIST..=CONDITION_PARAM_SKILL_FISHING).enumerate() {
+            if param != CONDITION_PARAM_SKILL_MELEE {
+                b.set_parameter(param, 10 + n as i32);
+            }
+        }
+        assert_eq!(b.to_apply_spec().skills[6], b.skills[6]);
+        assert!(b.skills.iter().all(|&skill| skill >= 10), "{:?}", b.skills);
     }
 
     #[test]
