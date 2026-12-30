@@ -37,6 +37,8 @@ pub struct AttackWave {
     /// `TAttackWave::Radius` — copied onto the creature (`crmain.cc:1760`, `:2061`).
     /// Default `i32::MAX`. Distinct from `spread` (spawn scatter).
     pub radius: i32,
+    /// The name and the text of a Lua file with `onRaid()` (TFS `ScriptEvent`).
+    pub script: Option<(String, String)>,
 }
 
 /// Catalog + priority queue + TFS `AnotherRaidIsAlreadyExecuting` latch.
@@ -96,9 +98,9 @@ pub(crate) fn raid_duration_secs(def: &RaidDefinition) -> u32 {
 
 fn wave_end_secs(wave: &RaidWave) -> u32 {
     match wave {
-        RaidWave::Announce { delay_ms, .. } | RaidWave::SingleSpawn { delay_ms, .. } => {
-            delay_ms / 1000 + DEFAULT_WAVE_LIFETIME_SECS
-        }
+        RaidWave::Announce { delay_ms, .. }
+        | RaidWave::SingleSpawn { delay_ms, .. }
+        | RaidWave::Script { delay_ms, .. } => delay_ms / 1000 + DEFAULT_WAVE_LIFETIME_SECS,
         RaidWave::AreaSpawn {
             delay_ms,
             lifetime_ms,
@@ -225,6 +227,7 @@ fn enqueue_xml_wave(queue: &mut AttackWaveQueue<AttackWave>, wave: &RaidWave, st
                     max_count: 0,
                     lifetime_rounds: 0,
                     radius: i32::MAX,
+                    script: None,
                 },
             );
         }
@@ -251,9 +254,32 @@ fn enqueue_xml_wave(queue: &mut AttackWaveQueue<AttackWave>, wave: &RaidWave, st
                         max_count: m.max_amount,
                         lifetime_rounds,
                         radius: i32::MAX,
+                        script: None,
                     },
                 );
             }
+        }
+        RaidWave::Script {
+            delay_ms,
+            file,
+            text,
+        } => {
+            queue_push(
+                queue,
+                AttackWave {
+                    execution_round: start_round.saturating_add(ms_to_rounds(*delay_ms)),
+                    message: None,
+                    message_class: MESSAGE_EVENT_ADVANCE,
+                    center: Position::default(),
+                    spread: 0,
+                    monster_name: None,
+                    min_count: 0,
+                    max_count: 0,
+                    lifetime_rounds: 0,
+                    radius: i32::MAX,
+                    script: Some((file.clone(), text.clone())),
+                },
+            );
         }
         RaidWave::SingleSpawn {
             delay_ms,
@@ -273,6 +299,7 @@ fn enqueue_xml_wave(queue: &mut AttackWaveQueue<AttackWave>, wave: &RaidWave, st
                     max_count: 1,
                     lifetime_rounds: 0,
                     radius: i32::MAX,
+                    script: None,
                 },
             );
         }
@@ -350,6 +377,12 @@ impl GameWorld {
             }
             if wave.monster_name.is_some() {
                 self.spawn_raid_wave(&wave);
+            }
+            if let Some((file, text)) = &wave.script {
+                let chunk = format!("{text}\nonRaid()\nonRaid = nil");
+                if let Err(error) = crate::lua::scope::run_lua_chunk(self, file, &chunk) {
+                    tracing::warn!(file, error, "the script of a raid failed");
+                }
             }
         }
     }
