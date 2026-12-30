@@ -12,8 +12,7 @@ use tfs_rust_net::NetworkMessage;
 use tfs_rust_net::creature_encode::AddCreatureWire;
 use tfs_rust_net::creature_known::KnownCreatureTable;
 use tfs_rust_net::map_description::{
-    ItemStack, MapTilePass, TileContent, send_map_description_packet_direct,
-    send_map_description_packet_fill, send_update_tile,
+    ItemStack, MapTilePass, TileContent, send_map_description_packet_direct, send_update_tile,
 };
 
 use crate::creature::CreatureKind;
@@ -85,7 +84,7 @@ pub(crate) fn encode_fullscreen(
         let mut get_tile = |tx: i32, ty: i32, tz: i32, out: &mut TileContent| {
             map_tile_content_into(world, ctx, tx, ty, tz, out)
         };
-        let fill = send_map_description_packet_fill(
+        let fill = tfs_rust_net::map_description::send_map_description_packet_fill(
             &world.codec,
             ctx.player_pos,
             ctx.player_pos,
@@ -321,7 +320,7 @@ fn fill_creature_wire(
         _ => 0,
     };
     let light = match world.creatures.get(ocid) {
-        Some(CreatureKind::Player(_)) => world.player_creature_light(ocid),
+        Some(CreatureKind::Player(_)) => world.creature_light(ocid),
         _ => LightInfo::default(),
     };
     match world.creatures.get(ocid) {
@@ -335,7 +334,7 @@ fn fill_creature_wire(
             skull,
             party_shield,
         ),
-        Some(CreatureKind::Monster(m)) => fill_monster_wire(wire, ocid, m, &world.mechanics),
+        Some(CreatureKind::Monster(m)) => fill_monster_wire(wire, ocid, m, world),
         Some(CreatureKind::Npc(n)) => fill_npc_wire(wire, ocid, n, &world.mechanics),
         None => return false,
     }

@@ -104,6 +104,14 @@ impl KnownCreatureTable {
         }
     }
 
+    /// `KnownCreature(id, false) == KNOWNCREATURE_UPTODATE`.
+    #[must_use]
+    pub fn is_up_to_date(&self, id: u32) -> bool {
+        self.slots
+            .iter()
+            .any(|s| s.id == id && s.state == KnownState::UpToDate)
+    }
+
     /// `KnownCreature(id, true)`: whether `id` was outdated; it is up to date from here on
     /// (`connections.c`).
     fn take_outdated(&mut self, id: u32) -> bool {

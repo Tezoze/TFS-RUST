@@ -1,0 +1,16 @@
+# No skull for a client whose picture of the creature is out of date.
+name fuzz_641406
+seed 311324
+beats 57
+arena 7
+wire
+player p1 -1 3
+vocation p1 druid
+player p2 -3 -3
+vocation p2 paladin
+player p3 1 1
+vocation p3 paladin
+at 12 p1 go sw
+at 47 p2 tactics 2 1 0
+at 53 p2 attack p3
+at 55 p2 attack p1

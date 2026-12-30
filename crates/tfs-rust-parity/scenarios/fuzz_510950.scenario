@@ -1,0 +1,12 @@
+name fuzz_510950
+seed 159825
+beats 146
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+at 124 p1 move 99 1 0 2 0
+wire

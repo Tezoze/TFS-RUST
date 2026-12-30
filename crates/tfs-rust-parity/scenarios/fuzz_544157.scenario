@@ -1,0 +1,9 @@
+name fuzz_544157
+seed 5
+beats 200
+arena 4
+player p1 0 0
+equip p1 ammo 3585 50
+monster m1 troll 1 0
+wire
+at 167 p1 useon 3585 ammo m1

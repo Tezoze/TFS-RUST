@@ -1,0 +1,9 @@
+name fuzz_500251
+seed 884555
+beats 237
+arena 7
+wire
+player p1 -3 -1
+monster m1 giant_spider -5 -1
+at 22 p1 stop
+at 21 p1 go w

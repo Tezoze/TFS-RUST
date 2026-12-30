@@ -329,10 +329,13 @@ fn remap_walk_step_err(ret: ReturnValue) -> ReturnValue {
 }
 
 fn has_drunk_condition(base: &crate::creature::CreatureBase) -> bool {
-    base.active_conditions
-        .iter()
-        .any(|c| c.ctype == ConditionType::Drunk)
-        || base.drunkenness > 0
+    // `TimerValue() > 0`: in the second after the last level is gone the timer is still
+    // listed, but nobody staggers.
+    base.drunkenness > 0
+        || base
+            .active_conditions
+            .iter()
+            .any(|c| c.ctype == ConditionType::Drunk && c.skill_timer().cycle > 0)
 }
 
 /// 772 drunk stagger — `cract.cc:392-413`: `DrunkLevel = Skills[SKILL_DRUNKEN]->TimerValue()`,
@@ -1157,6 +1160,8 @@ impl GameWorld {
         // C++ spectator branch: remove+add on teleport or surface→underground (7→8+).
         let surface_to_underground = old_pos.z == 7 && new_pos.z >= 8;
         let z_changed = old_pos.z != new_pos.z;
+        // 7.72 `SendMoveCreature` sends `0x6D` for every move seen on both ends.
+        let plain_move_underground = self.codec.version() == tfs_rust_common::ProtocolVersion::V772;
 
         // Grid-based fan-out (audit #4): collect spectators from both old and new
         // position viewports, union + dedup, then apply per-viewer can_see checks.
@@ -1243,7 +1248,7 @@ impl GameWorld {
                         .is_some_and(|k| matches!(k, CreatureKind::Player(p) if p.is_otclient()));
                 if real_772_client && !(0..10).contains(&viewer_stack) {
                     self.send_creature_appear_to_conn(conn, viewer, mover, new_pos);
-                } else if z_changed && surface_to_underground {
+                } else if z_changed && surface_to_underground && !plain_move_underground {
                     self.send_creature_remove_to_conn(conn, mover, old_pos, viewer_stack);
                     self.send_creature_appear_to_conn(conn, viewer, mover, new_pos);
                 } else if let Some(pkt) = shared_move_packet(&mut shared_move, viewer_stack, || {
@@ -1526,12 +1531,9 @@ impl GameWorld {
                 base.todo.locked = false;
                 base.todo.todo_stop = false;
             }
-            if is_monster {
-                self.request_idle_stimulus(cid);
-            } else {
-                // `ToDoYield`: a `TDWait` in a running list, which a stop can still end.
-                self.creature_todo_yield(cid);
-            }
+            // `ToDoYield`: a `TDWait` in a running list, which a stop can still end. A drunk
+            // creature that staggered into a wall loses its "Hicks!" with the list.
+            self.creature_todo_yield(cid);
         } else if let Some(k) = self.creatures.get_mut(cid) {
             // 1098: TFS keeps `listWalkDir` and sets `forceUpdateFollowPath` only
             // when following (`creature.cpp` ~213).
@@ -1663,8 +1665,8 @@ impl GameWorld {
                 // with a random cardinal, `ToDoClear` + `SendSnapback` (player) + `ToDoTalk("Hicks!")`
                 // + `ToDoStart`, then continue with the staggered step.
                 let mut drunk_staggered = false;
-                if let Some(p) = self.creatures.player(cid)
-                    && let Some(new_dir) = try_drunk_walk_direction(self, &p.base)
+                if let Some(k) = self.creatures.get(cid)
+                    && let Some(new_dir) = try_drunk_walk_direction(self, k.base())
                 {
                     dir = new_dir;
                     drunk_staggered = true;
@@ -1696,18 +1698,12 @@ impl GameWorld {
                 // `ToDoClear + Wait(1000) + ToDoStart` (`cract.cc:870-877`). F3: the player-tile
                 // case clears `Target` (`crnonpl.cc:2236-2238`); the kick-kill case preserves it
                 // (`crnonpl.cc:2241-2242`).
-                // `TCreature::Go` -> `TMonster::MovePossible(Execute=true)` summon gate
-                // (`cract.cc:415-436`, `crnonpl.cc:2171-2181`): `MOVENOTPOSSIBLE`.
-                if self.summon_blocked_next_to_master(cid, old_pos.offset(dir)) {
-                    self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
-                    return;
-                }
                 let kick_outcome = if self
                     .creatures
                     .get(cid)
                     .is_some_and(|k| matches!(k, CreatureKind::Monster(_)))
                 {
-                    self.monster_push_before_step(cid, old_pos.offset(dir), now)
+                    self.monster_push_before_step(cid, old_pos.offset(dir))
                 } else {
                     crate::monster::push::MonsterKickOutcome::Proceed
                 };
@@ -1720,6 +1716,10 @@ impl GameWorld {
                     crate::monster::push::MonsterKickOutcome::ExhaustedDropTarget => {
                         // Player-tile: Target cleared (C++ `crnonpl.cc:2237`).
                         self.monster_exhausted_wait(cid, true);
+                        return;
+                    }
+                    crate::monster::push::MonsterKickOutcome::Refused => {
+                        self.on_walk_step_rejected(cid, ReturnValue::NotPossible);
                         return;
                     }
                     crate::monster::push::MonsterKickOutcome::Proceed => {}
@@ -2360,8 +2360,19 @@ impl GameWorld {
     /// `NotifyAllCreatures(Obj, 3, OldCon)` at the end of `Move` (operate.c): every creature
     /// near the step gets `CreatureMoveStimulus`.
     pub(crate) fn tell_creatures_of_move(&mut self, cid: CreatureId, from: Position, to: Position) {
-        self.monster_dispatch_creature_move(cid, from, to);
-        self.player_dispatch_combat_move_stimulus(cid, from, to);
+        self.fill_move_spectators(from, to);
+        let watchers = std::mem::take(&mut self.scratch.spectators);
+        for id in watchers.iter().copied() {
+            match self.creatures.get(id) {
+                Some(CreatureKind::Monster(_)) => self.monster_on_creature_move(id, cid, from, to),
+                Some(CreatureKind::Player(_)) if id != cid => {
+                    self.player_combat_creature_move_stimulus(id, cid);
+                }
+                _ => {}
+            }
+        }
+        // The loop needed `&mut self`, so the list was taken. Put the allocation back.
+        Self::restore_larger_scratch(&mut self.scratch.spectators, watchers);
     }
 
     /// [`Self::tell_creatures_of_move`] for every `Move` of one step, the innermost first,

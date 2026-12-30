@@ -1,0 +1,14 @@
+# A dead body that was pushed waits out its step.
+name fuzz_729025
+seed 731680
+beats 352
+arena 14
+wire
+player p1 3 -1
+vocation p1 sorcerer
+player p2 -3 -2
+vocation p2 sorcerer
+home h1 4 3
+monster h1 giant_spider 12 0 h1
+monster h2 giant_spider 13 -1 h1
+monster h3 giant_spider 13 1 h1

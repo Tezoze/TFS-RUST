@@ -1,0 +1,11 @@
+name fuzz_615302
+seed 682966
+beats 202
+arena 7
+player p1 0 0
+vocation p1 knight
+npc baa baaleal 2 0
+at 5 p1 say hi
+wire
+at 172 p1 move 99 3 0 4 -1
+monster f1 scorpion -4 0

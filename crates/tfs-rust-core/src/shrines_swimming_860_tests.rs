@@ -356,6 +356,7 @@ fn swimming_cleanses_and_shows_the_swimmer() {
             ConditionData::Outfit {
                 look_type: 35,
                 look_type_ex: 0,
+                colors: None,
             },
             None,
         ));

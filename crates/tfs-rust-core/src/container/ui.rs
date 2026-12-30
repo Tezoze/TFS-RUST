@@ -973,7 +973,18 @@ impl GameWorld {
         ) {
             return Ok(());
         }
+        self.use_by_item_kind(conn_id, cid, item_id, preferred_cid)
+    }
 
+    /// The arms of 772 `Use` (`operate.c`) that go by the item itself: food, texts and
+    /// containers. They take the item whether or not it was used on something.
+    fn use_by_item_kind(
+        &mut self,
+        conn_id: ConnId,
+        cid: CreatureId,
+        item_id: ItemId,
+        preferred_cid: Option<u8>,
+    ) -> Result<(), ReturnValue> {
         // 772 `UseFood` (`moveuse.cc:1815-1848`) throws `FEDUP` into the use's `RESULT` catch.
         if let Some(nutrition) = self
             .items
@@ -1255,13 +1266,9 @@ impl GameWorld {
             return Ok(());
         }
 
-        // No rule took the pair: `UseObjects` throws `NOTUSABLE` (`moveuse.c:1670`).
-        // A container type marked usable by the item data still opens.
-        if self.items_db.is_container(item_type) || self.items_db.is_depot(item_type) {
-            self.try_open_container_for_item(conn_id, cid, item_id, preferred_cid);
-            return Ok(());
-        }
-        Err(ReturnValue::CannotUseThisObject)
+        // `UseObjects` throws `NOTUSABLE` for a pair without a rule (`moveuse.c:1670`), but
+        // food is eaten and a letter opened whatever it is used on.
+        self.use_by_item_kind(conn_id, cid, item_id, preferred_cid)
     }
 
     /// Rune use-with → the rule its file names, else Lua `onCastSpell`.
@@ -1421,6 +1428,10 @@ impl GameWorld {
             );
             self.script_env.rune_effect_exhaust = false;
             self.script_env.combat_only_target = None;
+            if std::mem::take(&mut self.script_env.heal_refused) {
+                self.rune_use_failed(cid, ReturnValue::NotPossible);
+                return Ok(());
+            }
             ok
         };
         if !ok {

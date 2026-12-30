@@ -18,9 +18,10 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.removeItemInPosition({x = 32599, y = 32103, z = 14}, 1271)
 		Game.removeItemInPosition({x = 32600, y = 32103, z = 14}, 1271)
 		Game.removeItemInPosition({x = 32601, y = 32103, z = 14}, 1271)
+		return true
 	end
 
-	return true
+	return false
 end
 
 action:aid(2066)

@@ -1,0 +1,12 @@
+# An invitation to a party outlives the death of the leader.
+name fuzz_603439
+seed 110070
+beats 62
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 0 2
+at 30 p1 send u8:0xA3 id:p3
+at 60 p1 send u8:0xA5 id:p3
+wire
+monster f1 warlock 1 4

@@ -28,8 +28,9 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 33220, y = 31659, z = 13}, 11)
 		Game.sendMagicEffect({x = 33221, y = 31659, z = 13}, 11)
 		Game.sendMagicEffect({x = 33222, y = 31659, z = 13}, 11)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2015)

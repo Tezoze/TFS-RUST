@@ -1,0 +1,20 @@
+# A summon in panic that follows its master does not turn.
+name fuzz_752093
+seed 535224
+beats 167
+arena 7
+wire
+player p1 -3 -3
+vocation p1 druid
+hp p1 1169 1418
+mana p1 401 1622
+skill p1 magic 40
+equip p1 left 3177 3
+player p2 -2 0
+vocation p2 sorcerer
+monster m1 fire_elemental -6 -6
+monster m2 amazon 2 1
+monster m3 dworc_voodoomaster 2 3
+item 2123 -5 -4
+at 162 p1 useon 3177 left m2
+at 44 p1 move 2123 -5 -4 -5 2

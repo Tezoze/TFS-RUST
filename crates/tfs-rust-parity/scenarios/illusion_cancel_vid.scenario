@@ -1,0 +1,18 @@
+name illusion_cancel_vid
+seed 77
+beats 700
+arena 5
+wire
+player p1 0 0
+vocation p1 sorcerer
+level p1 60
+mana p1 1800 1800
+player p2 2 0
+learn p1 utana vid
+learn p1 utevo res ina "x
+vocation p2 druid
+level p2 60
+mana p2 1800 1800
+learn p2 exana ina
+at 5 p1 say utana vid
+at 65 p2 say exana ina

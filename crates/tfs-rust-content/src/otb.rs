@@ -845,7 +845,7 @@ impl ItemType {
     /// 772 `AVOID` on magic fields — hazard tile unless ignored by race/state.
     #[inline]
     pub fn is_avoid_hazard(&self) -> bool {
-        self.is_magic_field()
+        self.is_magic_field() && self.block_path_find()
     }
 
     /// 772 `CoordinateFlag(AVOID)` (`enums.hh:240`) — any avoid-flagged object.
@@ -862,7 +862,7 @@ impl ItemType {
     /// `:2141-2293`).
     #[inline]
     pub fn is_avoid(&self) -> bool {
-        self.is_magic_field() || self.block_path_find()
+        self.block_path_find()
     }
 
     /// Cip map-container `PRIORITY_BOTTOM` (`map.hh` / `GetObjectPriority`).

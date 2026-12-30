@@ -1,0 +1,10 @@
+name fuzz_511842
+seed 757774
+beats 543
+arena 9
+player p1 0 0
+vocation p1 knight
+hp p1 600 600
+monster m orc_spearman 4 0
+wire
+monster f2 warlock -2 0

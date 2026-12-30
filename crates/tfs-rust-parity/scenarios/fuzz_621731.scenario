@@ -1,0 +1,9 @@
+# A line to a channel that does not exist.
+name fuzz_621731
+seed 947650
+beats 133
+arena 7
+player p2 2 0
+at 90 p2 send u8:0x96 u8:5 u16:8 str:still_here?
+wire
+at 131 p2 go se

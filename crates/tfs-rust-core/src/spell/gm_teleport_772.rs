@@ -175,7 +175,6 @@ impl GameWorld {
             return Err(GmFail::Silent);
         };
         let origin = kind.position();
-        let current_md = gm_go_strength_md(kind);
         let (mut dx, mut dy, mut dz) = (
             i32::from(origin.x),
             i32::from(origin.y),
@@ -206,13 +205,9 @@ impl GameWorld {
                 }
             }
         }
-        let moved = (dx, dy, dz)
-            != (
-                i32::from(origin.x),
-                i32::from(origin.y),
-                i32::from(origin.z),
-            );
-        if moved {
+        // Every form but the speed ones moves: a mark on the caster's own square puts them on
+        // the next free one.
+        if md.is_none() {
             let dest = to_position(dx, dy, dz).ok_or(GmFail::Result(ReturnValue::NotEnoughRoom))?;
             let dest = self
                 .gm_search_free_field(dest, house_id)
@@ -224,11 +219,8 @@ impl GameWorld {
             // `GraphicalEffect(Obj, 13)` for every speed form, even when the speed does not
             // change (`alani normal` twice). fusion32 skipped an unchanged speed.
             self.gm_set_go_strength_md(cid, md);
-            // `SetMDAct` runs `CheckState` (`crskill.cc:3-8`): the icons change when the
-            // go-strength state flips between none and haste/paralysis.
-            if (md == 0) != (current_md == 0) {
-                self.send_player_icons(cid);
-            }
+            // `SetMDAct` runs `CheckState` (`crskill.cc:3-8`): the icons go out when they change.
+            self.send_player_icons(cid);
             self.announce_creature_speed(cid);
             self.broadcast_magic_effect(origin, EFFECT_MAGIC_BLUE);
         }
@@ -282,9 +274,11 @@ impl GameWorld {
             return Err(GmFail::Result(ReturnValue::PlayerWithThisNameIsNotOnline));
         };
         let house_id = self.gm_house_id(target_pos);
+        // `!SearchFreeField(...) && IsProtectionZone(...)`: with no free field the caster goes
+        // onto the player's own square, unless that is a protection zone.
         let dest = self
             .gm_search_free_field(target_pos, house_id)
-            .filter(|&p| !self.gm_is_protection_zone(p))
+            .or_else(|| Some(target_pos).filter(|&p| !self.gm_is_protection_zone(p)))
             .ok_or(GmFail::Result(ReturnValue::NotEnoughRoom))?;
         self.move_creature_772(cid, dest);
         self.broadcast_magic_effect(dest, EFFECT_ENERGY);
@@ -408,21 +402,6 @@ impl GameWorld {
         self.broadcast_magic_effect(orig, EFFECT_ENERGY);
         Ok(())
     }
-}
-
-/// `SKILL_GO_STRENGTH` `MDAct`: the go delta of the running haste or paralysis.
-fn gm_go_strength_md(kind: &CreatureKind) -> i32 {
-    kind.base()
-        .active_conditions
-        .iter()
-        .find_map(|c| match (c.ctype, &c.data) {
-            (
-                ConditionType::Haste | ConditionType::Paralyze,
-                ConditionData::Speed { flat_delta },
-            ) => Some(*flat_delta),
-            _ => None,
-        })
-        .unwrap_or(0)
 }
 
 fn to_position(x: i32, y: i32, z: i32) -> Option<Position> {

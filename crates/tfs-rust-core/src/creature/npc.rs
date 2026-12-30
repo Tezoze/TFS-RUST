@@ -75,6 +75,9 @@ pub struct NpcRuntimeState {
     /// Next roam attempt deadline in `server_ms` (NPC-6).
     pub next_walk: Option<u64>,
     pub focus: Option<CreatureId>,
+    /// 7.72 `Interlocutor`: whom the NPC spoke with last, kept after the talk is over. While
+    /// others wait in the queue, this player is still answered as the partner.
+    pub last_partner: Option<CreatureId>,
     pub queue: VecDeque<QueuedNpcAddress>,
     /// Opt-in per-player sessions ([`DialoguePolicy::PerPlayer`]).
     pub player_sessions: HashMap<CreatureId, NpcPlayerSession>,
@@ -106,6 +109,7 @@ impl NpcRuntimeState {
             radius,
             next_walk: None,
             focus: None,
+            last_partner: None,
             queue: VecDeque::new(),
             player_sessions: HashMap::new(),
             next_voice_at: Vec::new(),

@@ -57,7 +57,7 @@ pub(super) fn npc_set_skill_timer_772(
     let removed = world.creatures.get_mut(player).is_some_and(|k| {
         let base = k.base_mut();
         let before = base.active_conditions.len();
-        base.active_conditions.retain(|c| c.ctype != ctype);
+        crate::condition::del_timers(&mut base.active_conditions, |c| c.ctype == ctype);
         match ctype {
             ConditionType::Poison => base.poison_damage_origin = None,
             _ => base.fire_damage_origin = None,

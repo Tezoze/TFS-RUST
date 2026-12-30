@@ -1,0 +1,14 @@
+name fuzz_501292
+seed 980714
+beats 154
+arena 14
+world enforced
+wire
+player p1 -3 -2
+vocation p1 knight
+level p1 75
+home h1 8 1
+monster h1 monk 3 9 h1
+monster m2 dragon -2 6
+monster m4 snake -5 -2
+at 38 p1 attack m4

@@ -12,7 +12,6 @@ use tfs_rust_common::{ConnId, Position};
 use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
 use tfs_rust_common::PlayerGuid;
@@ -685,9 +684,8 @@ impl GameWorld {
             if !crate::inventory::item_fits_equipment_slot(slot, it) {
                 continue;
             }
-            self.internal_remove_item_from_inventory_slot(victim, slot, iid)
-                .log_refused();
-            self.items.remove(iid);
+            // `Delete(Obj, -1)`: empty slot, then the player data with the new capacity.
+            self.unequip_decayed_item(victim, slot, iid);
             if let Some(p) = self.creatures.player_mut(victim) {
                 p.amulet_of_loss_saved = true;
             }
@@ -714,8 +712,8 @@ impl GameWorld {
             CreatureKind::Player(p) => p.base.last_hit_by,
             CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         });
-        let killer_name =
-            last_hit.and_then(|kid| self.creatures.get(kid).map(|k| k.base().name.clone()));
+        // `Murderer` is `TCreature::Name`, which has the article for a monster.
+        let killer_name = last_hit.and_then(|kid| self.creature_talk_name(kid));
         // Snapshot flags before borrowing the victim — `player_has_flag` also
         // reads `self.creatures`.
         let keep_inventory =

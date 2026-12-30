@@ -1,0 +1,10 @@
+name fuzz_534754
+seed 670838
+beats 77
+arena 7
+player p1 0 0
+player p2 1 0
+equip p1 bag 2854
+at 75 p1 send u8:0x7D inv:bag u16:2854 u8:0 id:p2
+wire
+monster f1 black_knight 3 0

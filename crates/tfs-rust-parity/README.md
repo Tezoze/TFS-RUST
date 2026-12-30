@@ -47,7 +47,21 @@ A finding is a lead, not a verdict. Known not to be bugs:
 
 - a second ground item laid on the arena's grass;
 - a `house` list window labelled `<t1>` against `<p1>`;
-- a logout in round 0, which the original counts as lag.
+- a logout in round 0, which the original counts as lag;
+- the window number of a text or house list (`<t1>` against `<t2>`), and a gamemaster's look text;
+- things the lab lays where the game never does: an item or a monster on a hole or a trapdoor at
+  the start, a wall or a second ground item on a creature's square, a ladder without a map above,
+  a chest without a quest number, a depot opened from another square;
+- the order in which fields that burn out in the same second vanish;
+- a player without a vocation with skills so high that dying overflows them;
+- a boss whose loot does not fit it, or a creature with negative hit points;
+- a dead or gone player named in a line.
+
+Kept different on purpose: a monster that kicks creatures never kicks itself (the original's can),
+and a player writes only into the text window opened last (the original takes any object).
+
+Left as they are, with no effect in the game: the order of a few packets when a player's body goes
+away in the same beat as something next to it, and a second "walk cancelled" to a dead player.
 
 The generator adds no monsters where a scenario has an `origin`, a protection zone or a
 house: the decompile keeps the real map's zones and houses at an `origin`, the arena of the

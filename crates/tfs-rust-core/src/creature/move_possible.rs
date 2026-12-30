@@ -14,8 +14,6 @@
 //! propagate out of `CheckMapDestination` unchanged (not remapped to `NOROOM`). `Ok(false)`
 //! carries the plain `false` returns (which become `NOROOM` for pushing another creature).
 
-use std::time::Instant;
-
 use tfs_rust_common::Position;
 
 use crate::creature::{CreatureKind, MonsterState};
@@ -182,111 +180,27 @@ impl GameWorld {
         manhattan(cur) > 1 && manhattan(dest) <= 1
     }
 
-    /// 772 `TMonster::MovePossible(x, y, z, Execute=true, Jump)` — `crnonpl.cc:2141-2293`.
-    ///
-    /// Pre-tile gates (same-z, home-range, per-creature `Radius`, `GO_STRENGTH`, `!PZ`,
-    /// `!House`, summon anti-crowd C4) + the kick loop (`crnonpl.cc:2185-2288`). **C3:** the
-    /// kick loop throws `EXHAUSTED` (`crnonpl.cc:2237` player blocker, `:2240` failed
-    /// `KickCreature`) and sets `Target = 0` before throwing — this is `Err(YouAreExhausted)`
-    /// with the `Target = 0` side effect applied by `monster_kick_before_step`.
-    ///
-    /// Reuses `monster_move_possible_planning` for the pre-tile + tile-stack planning gates
-    /// (home range, PZ, house, creatures, items) and `monster_kick_before_step` for the
-    /// execute-mode kick loop (`KickCreature`/`KickBoxes` with retry).
+    /// 772 `TMonster::MovePossible(x, y, z, Execute=true)` for a monster that is pushed
+    /// (`CheckMapDestination`). `Err` is the `EXHAUSTED` throw.
     pub(crate) fn monster_move_possible_push(
         &mut self,
         cid: CreatureId,
         dest: Position,
     ) -> Result<bool, ReturnValue> {
-        // ── Pre-tile gates not covered by `monster_move_possible_planning` ──
-
-        // `crnonpl.cc:2142-2146`: `posz != z` → false. C5 already gates this (only called
-        // when `dz == 0` for monsters), but guard defensively.
-        let (cur_pos, start, speed, state, radius) = match self.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) => (
-                m.base.position,
-                m.start_position,
-                m.base.speed,
-                m.state,
-                m.radius,
-            ),
-            _ => return Ok(false),
-        };
-        if cur_pos.z != dest.z {
+        // `posz != z`.
+        if self.creatures.monster(cid).map(|m| m.base.position.z) != Some(dest.z) {
             return Ok(false);
         }
-
-        // `crnonpl.cc:2154-2159`: per-creature `Radius` (unless ATTACKING/PANIC).
-        // `Distance = max(abs(x - startx), abs(y - starty))`; `Distance > Radius` → false
-        // (original binary; fusion32 measures from `posx/posy`).
-        // V2: `Radius` is per-creature (default `i32::MAX`), not a race flag.
-        if state != MonsterState::Attacking && state != MonsterState::Panic {
-            let distance = std::cmp::max(
-                (i32::from(dest.x) - i32::from(start.x)).unsigned_abs() as i32,
-                (i32::from(dest.y) - i32::from(start.y)).unsigned_abs() as i32,
-            );
-            if distance > radius {
-                return Ok(false);
-            }
-        }
-
-        // `crnonpl.cc:2162-2166`: `GO_STRENGTH` (`Skills[SKILL_GO_STRENGTH]->Act < 0`).
-        // Q1: maps to `CreatureBase::speed` (`creature/base.rs:193`); check is `speed < 0`.
-        if speed < 0 {
-            return Ok(false);
-        }
-
-        // `crnonpl.cc:2171-2181`: summon anti-crowd (C4).
-        if self.summon_blocked_next_to_master(cid, dest) {
-            return Ok(false);
-        }
-
-        // ── Planning gate: home range, PZ, house, tile-stack (Execute=false) ──
-        // `monster_move_possible_planning` covers `MonsterhomeInRange` (`crnonpl.cc:2149`),
-        // `IsProtectionZone || IsHouse` (`crnonpl.cc:2168`), and the tile-stack creature/item
-        // checks. Pushable creatures are plannable-through (the kick loop handles them).
-        // 772 `MovePossible` has no stairs or teleport check (`crnonpl.cc:2141-2293`), so a
-        // monster can walk or be pushed onto them.
-        if !self.monster_move_possible_planning(cid, dest) {
-            return Ok(false);
-        }
-
-        // ── Kick loop (Execute=true) ──
-        // `crnonpl.cc:2185-2288`: kicks blocking creatures/boxes on `dest` with retry.
-        // Reuses `monster_kick_before_step` (already implements `KickCreature`/`KickBoxes`
-        // for self-walk from `on_walk`). V1: do NOT skip the kick loop.
-        let now = Instant::now();
-        let outcome = self.monster_kick_before_step(cid, dest, now);
-        match outcome {
-            // C3: `EXHAUSTED` — player blocker (`Target = 0` applied at the throw site,
-            // `crnonpl.cc:2237`) or failed `KickCreature` (`Target` preserved,
-            // `crnonpl.cc:2241-2242`). The `Target = 0` side effect is applied here (the
-            // throw site), not by `monster_kick_before_step` — it only returns the outcome.
+        match self.monster_push_before_step(cid, dest) {
+            MonsterKickOutcome::Proceed => Ok(true),
+            MonsterKickOutcome::Refused => Ok(false),
+            MonsterKickOutcome::Exhausted => Err(ReturnValue::YouAreExhausted),
             MonsterKickOutcome::ExhaustedDropTarget => {
-                // `crnonpl.cc:2237`: `this->Target = 0; throw EXHAUSTED`.
                 if let Some(k) = self.creatures.get_mut(cid) {
                     k.base_mut().follow_target = None;
                 }
-                return Err(ReturnValue::YouAreExhausted);
+                Err(ReturnValue::YouAreExhausted)
             }
-            MonsterKickOutcome::Exhausted => {
-                // `crnonpl.cc:2241-2242`: `KickCreature` failed → `throw EXHAUSTED`
-                // (Target preserved — the `Execute` catch `cract.cc:870-877` keeps it).
-                return Err(ReturnValue::YouAreExhausted);
-            }
-            MonsterKickOutcome::Proceed => {}
-        }
-
-        // ── Post-kick tile check ──
-        // After the kick loop, re-check if `dest` is now occupiable. The kick loop may have
-        // cleared pushable creatures/boxes, or hit a hard block (unpushable, NPC, target,
-        // master, invisible, summon-player, IGNORED). `monster_move_possible_planning` returns
-        // `false` for hard blocks and `true` when the tile is clear (pushable creatures were
-        // kicked or killed by the loop above).
-        if self.monster_move_possible_planning(cid, dest) {
-            Ok(true)
-        } else {
-            Ok(false)
         }
     }
 }

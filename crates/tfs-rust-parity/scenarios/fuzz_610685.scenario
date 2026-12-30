@@ -1,0 +1,12 @@
+# A game master line that sets the speed sends the icons again.
+name fuzz_610685
+seed 916692
+beats 22
+arena 7
+player p1 0 0
+right p1 ACCESS
+group p1 99
+right p1 MODIFY_GOSTRENGTH
+at 20 p1 say alani fastest
+wire
+monster f1 lich -2 2

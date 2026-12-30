@@ -1,0 +1,13 @@
+name fuzz_544032
+seed 155468
+beats 204
+arena 7
+wire
+player p1 -1 0
+vocation p1 sorcerer
+level p1 55
+mana p1 97 735
+equip p1 left 3277
+equip p1 right 3074
+monster m1 dworc_voodoomaster -1 4
+at 201 p1 attack m1

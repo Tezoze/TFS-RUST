@@ -279,6 +279,10 @@ impl GameWorld {
         if let Some(m) = self.creatures.monster_mut(cid) {
             m.inventory.equipment[usize::from(slot - 1)] = Some(iid);
         }
+        // `NotifyCreature`: a shining object in a body slot changes the creature's light.
+        if self.item_light_info(type_id).level > 0 {
+            self.change_creature_light(cid);
+        }
         Ok(iid)
     }
 

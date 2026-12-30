@@ -188,7 +188,7 @@ impl GameWorld {
     /// `TCreature::Move` of a carried object into the slot it is in (`cract.c`): the object
     /// there is itself. A container becomes its own destination (`CROSSREFERENCE`), a stack
     /// merges with itself as far as it has room, and what is left finds the slot taken. Only
-    /// a two-handed object may go where it is (`CheckInventoryDestination`, `Help != Obj`):
+    /// a two-handed object in a hand may go where it is (`CheckInventoryDestination`, `Help != Obj`):
     /// the client sees it leave and come back.
     fn move_item_into_its_own_slot(
         &mut self,
@@ -207,7 +207,7 @@ impl GameWorld {
             return Ok(());
         }
         let two_handed = kind.is_some_and(|t| t.slot_position & SLOTP_TWO_HAND != 0);
-        if two_handed && let Ok(slot @ 1..=10) = u8::try_from(slot) {
+        if two_handed && let Ok(slot @ 5..=6) = u8::try_from(slot) {
             self.notify_trades(item_id);
             self.send_player_inventory_slot(cid, slot, None);
             self.send_player_inventory_slot(cid, slot, Some(item_id));
@@ -243,14 +243,16 @@ impl GameWorld {
             let pos = target.position();
             // 772 Gate A — `CheckMoveObject` race-flag predicate (`operate.cc:439`):
             //   if GetRaceUnpushable(Race) && (WorldType != NON_PVP || !IsPeaceful()) throw NOTMOVABLE
-            // Players/NPCs have no `Race` in the 772 sense for this gate — they're never
-            // `GetRaceUnpushable`-blocked (P7: the old hardcoded `Npc(_) => false` is removed;
-            // NPC pushability is now governed by Gate B/C `MovePossible`, matching the decompile).
+            // A player is a human, who may be pushed. An NPC has the race of its file.
             // `race_unpushable` is the race flag only; the NON_PVP peaceful exception
             // (`crmain.cc:900` base, `crnonpl.cc:2295` `TMonster::IsPeaceful`) is applied below.
             let unpush = match target {
                 CreatureKind::Monster(m) => m.race_unpushable(),
-                CreatureKind::Player(_) | CreatureKind::Npc(_) => false,
+                CreatureKind::Player(_) => false,
+                CreatureKind::Npc(n) => self
+                    .npcs_db
+                    .get(n.definition)
+                    .is_some_and(|npc| npc.race_unpushable()),
             };
             let is_monster = matches!(target, CreatureKind::Monster(_));
             (pos, unpush, is_monster)
@@ -360,6 +362,8 @@ impl GameWorld {
         }
 
         if !self.codec.caps().move_creature_self_packet {
+            // `NotifyGo` only moves the pushed creature's `EarliestWalkTime`; its pending
+            // wakeup stays, and `Execute` defers a `TDGo` there (`CalculateDelay`).
             self.push_moves_announced_one_by_one(moving_creature, from_pos, to_pos);
         } else {
             // Walk order: land, `queryDestination` chain, CollisionEvent (Lua StepIn /
@@ -374,19 +378,9 @@ impl GameWorld {
                 .map_or(to_pos, |k| k.position());
             self.emit_player_relocate_self_packets(moving_creature, from_pos, live, old_stack);
             self.broadcast_spectator_move(moving_creature, from_pos, live, &old_snap);
+            self.check_player_reach_after_move(moving_creature);
+            self.apply_notify_go_after_relocate(moving_creature, from_pos, live, kick_dir, false);
         }
-        let final_pos = self
-            .creatures
-            .get(moving_creature)
-            .map_or(to_pos, |k| k.position());
-        // `NotifyGo` closes the pushed player's out-of-reach containers and trade
-        // (`cract.cc:1528-1572`).
-        self.check_player_reach_after_move(moving_creature);
-
-        // 772 `NotifyGo` after `MoveObject` (destination = live tile after chain/Lua).
-        // `NotifyGo` only moves the pushed creature's `EarliestWalkTime`; its pending
-        // wakeup stays, and `Execute` defers a `TDGo` there (`cract.cc` `CalculateDelay`).
-        self.apply_notify_go_after_relocate(moving_creature, from_pos, final_pos, kick_dir, false);
 
         Ok(())
     }
@@ -397,7 +391,12 @@ impl GameWorld {
     /// `AnnounceMovingCreature`, `MoveObject`, `NotifyGo`, `CollisionEvent`,
     /// `NotifyAllCreatures`). So a spectator sees the creature pushed onto the trapdoor
     /// and then leave it, and nearby creatures are told once it has landed.
-    fn push_moves_announced_one_by_one(&mut self, cid: CreatureId, from: Position, to: Position) {
+    pub(crate) fn push_moves_announced_one_by_one(
+        &mut self,
+        cid: CreatureId,
+        from: Position,
+        to: Position,
+    ) {
         let mut moves: Vec<(Position, Position, i32, crate::tile::CreatureStackSnapshot)> =
             Vec::new();
         let mut at = from;
@@ -420,6 +419,13 @@ impl GameWorld {
         for (seg_from, seg_to, stack, snap) in &moves {
             self.emit_player_relocate_self_packets(cid, *seg_from, *seg_to, *stack);
             self.broadcast_spectator_move(cid, *seg_from, *seg_to, snap);
+        }
+        // `NotifyGo` closes the pushed player's out-of-reach containers and trade, and sets
+        // `EarliestWalkTime`: a sleeper the push wakes waits for the end of the step.
+        self.check_player_reach_after_move(cid);
+        for (seg_from, seg_to, ..) in &moves {
+            let dir = crate::walk::direction_from_positions(*seg_from, *seg_to);
+            self.apply_notify_go_after_relocate(cid, *seg_from, *seg_to, dir, false);
         }
         // The collision scripts run before `NotifyAllCreatures` (operate.c `Move`).
         let npc_stimuli = self.flush_step_events_after_announce(Some(cid));
@@ -666,7 +672,14 @@ impl GameWorld {
             return Err(ReturnValue::NotPossible);
         };
         let to_cylinder = if to_pos.x == 0xFFFF && to_pos.y == 0 {
-            self.resolve_inventory_any(cid, item_id, u32::from(count), CylinderFlags::NONE)?
+            let found =
+                self.resolve_inventory_any(cid, item_id, u32::from(count), CylinderFlags::NONE)?;
+            if let Cylinder::Inventory { slot, .. } = found
+                && found == from_cylinder
+            {
+                return self.move_item_into_its_own_slot(cid, u16::from(slot), item_id, count);
+            }
+            found
         } else if to_pos.x != 0xFFFF && self.map.get_tile(to_pos).is_none() {
             // A map spot with no tile is a 7.72 map container with no ground:
             // `CheckMapDestination` finds it blocked → `NOROOM` (`operate.cc:485-487`),
@@ -1081,6 +1094,7 @@ mod push_gate_a_tests {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: None,
             master_is_player: false,
             summoned_creatures: 0,
@@ -2167,11 +2181,18 @@ mod push_hole_spectator_tests {
     use tfs_rust_common::Position;
     use tfs_rust_common::enums::ZoneType;
 
+    /// The one way down a creature can be pushed onto: it has no `Avoid` flag.
+    const OPEN_TRAPDOOR: ItemTypeId = ItemTypeId(476);
+
     fn register_ground_bank(world: &mut GameWorld) {
         let mut new_db = (*world.items_db).clone();
         new_db.items.insert(
             ItemTypeId(1),
             synthetic_ground_item_type(ItemTypeId(1), 150),
+        );
+        new_db.items.insert(
+            OPEN_TRAPDOOR,
+            synthetic_ground_item_type(OPEN_TRAPDOOR, 150),
         );
         world.items_db = std::sync::Arc::new(new_db);
     }
@@ -2196,7 +2217,7 @@ mod push_hole_spectator_tests {
         world.map.insert_tile(
             hole,
             Tile::Normal(TileBody {
-                ground: Some(ItemTypeId(1)),
+                ground: Some(OPEN_TRAPDOOR),
                 ground_item: None,
                 stacks: None,
                 flags: tilestate::FLOORCHANGE_DOWN,

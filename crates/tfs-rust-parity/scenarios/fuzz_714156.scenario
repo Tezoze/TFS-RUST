@@ -1,0 +1,10 @@
+# The skill a monster learned counts for its defence.
+name fuzz_714156
+seed 502
+beats 4402
+arena 4
+player p1 0 0
+vocation p1 knight
+monster r rat 1 0
+minfo
+at 4089 p1 attack r

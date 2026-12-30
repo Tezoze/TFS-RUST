@@ -448,9 +448,9 @@ pub fn melee_defense_snapshot(kind: &CreatureKind, server_ms: u64) -> MeleeDefen
         CreatureKind::Monster(m) => MeleeDefenseSnapshot {
             // C++ `GetDefendValue` with no shield/weapon → `WEAPON_NONE` → `SKILL_FIST`
             // (`crcombat.cc:213,153`); `ProbeValue` uses `Skills[SKILL_FIST]->Get()` which for
-            // monsters is their `FistFighting` skill (= `race_melee_skill` / `melee_skill`).
+            // monsters is their `FistFighting` skill (`melee_skill`).
             // World-aware path: [`GameWorld::melee_defense_snapshot_for`].
-            defense_skill: m.race_melee_skill + m.fist_mdact,
+            defense_skill: m.melee_skill + m.fist_mdact,
             defense_value: m.race_defense,
             armor: m.race_armor,
             defend_mode,

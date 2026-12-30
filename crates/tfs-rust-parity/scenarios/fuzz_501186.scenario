@@ -1,0 +1,13 @@
+name fuzz_501186
+seed 785126
+beats 205
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+wire
+monster f2 minotaur_guard -3 -3
+at 149 p2 go e

@@ -13,8 +13,6 @@ mod boot;
 pub(crate) mod depot;
 
 use crate::ids::ItemId;
-use slotmap::Key;
-use std::cmp::Ordering;
 use std::collections::HashMap;
 
 /// Absolute `server_ms` deadline from remaining duration in **seconds**.
@@ -45,14 +43,10 @@ struct DecayHeapNode {
     item_id: ItemId,
 }
 
-fn node_ord(a: &DecayHeapNode, b: &DecayHeapNode) -> Ordering {
-    a.deadline
-        .cmp(&b.deadline)
-        .then_with(|| a.item_id.data().as_ffi().cmp(&b.item_id.data().as_ffi()))
-}
-
+/// `CronHeapify` compares only `RoundNr`: entries of one round keep the order the heap
+/// gives them, and that order is the one things vanish in.
 fn node_less(a: &DecayHeapNode, b: &DecayHeapNode) -> bool {
-    node_ord(a, b) == Ordering::Less
+    a.deadline < b.deadline
 }
 
 /// Cron-style decay scheduler — O(log n) schedule/cancel; `tick` only pops due heads.
@@ -117,21 +111,26 @@ impl DecayManager {
     /// Pop all entries with `deadline_tick <= now` (772 `CronCheck` loop shape).
     pub fn tick(&mut self, now: u64) -> Vec<(ItemId, DecayEntry)> {
         let mut done = Vec::new();
-        while let Some(node) = self.heap.first().copied() {
-            if node.deadline > now {
-                break;
-            }
-            self.remove_at(0);
-            let mut entry = self
-                .entries
-                .remove(&node.item_id)
-                .expect("heap node must have matching entry");
-            // Stamp before the entry leaves the table — ChangeObject reads CronStop
-            // while the object is still due (`map.cc:316-318`, `1924-1978`).
-            entry.saved_remaining = cron_remaining(entry.deadline_tick, now);
-            done.push((node.item_id, entry));
+        while let Some(due) = self.pop_due(now) {
+            done.push(due);
         }
         done
+    }
+
+    /// `CronCheck` and the `CronStop` that follows: the first due entry, if any. The game
+    /// loop applies each one before it asks for the next, as `ProcessCronSystem` does: what
+    /// the change starts or stops moves the entries still waiting.
+    pub fn pop_due(&mut self, now: u64) -> Option<(ItemId, DecayEntry)> {
+        let node = self.heap.first().copied()?;
+        if node.deadline > now {
+            return None;
+        }
+        self.remove_at(0);
+        let mut entry = self.entries.remove(&node.item_id)?;
+        // Stamp before the entry leaves the table — ChangeObject reads CronStop
+        // while the object is still due (`map.cc:316-318`, `1924-1978`).
+        entry.saved_remaining = cron_remaining(entry.deadline_tick, now);
+        Some((node.item_id, entry))
     }
 
     fn push_node(&mut self, node: DecayHeapNode) {

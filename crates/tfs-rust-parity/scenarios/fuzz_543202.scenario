@@ -1,0 +1,19 @@
+name fuzz_543202
+seed 94
+beats 800
+arena 12
+player p1 0 0
+vocation p1 knight
+item 388 -1 -1
+item 388 -1 1
+item 388 0 -1
+item 388 0 1
+item 388 1 -1
+item 388 1 1
+item 388 2 1
+item 388 3 -1
+item 388 3 1
+item 388 -1 0
+monster m giant_spider 7 0
+wire
+monster f2 slime 3 1

@@ -1,0 +1,14 @@
+# A talisman in the hand.
+name fuzz_616675
+seed 10319
+beats 247
+arena 7
+player p1 0 0
+vocation p1 knight
+player p3 0 -3
+equip p3 neck 3045
+item 2126 2 -3
+at 10 p3 go e
+at 31 p3 go e
+wire
+at 240 p3 shift 3045 neck left

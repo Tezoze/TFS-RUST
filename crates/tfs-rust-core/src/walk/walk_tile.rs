@@ -330,6 +330,17 @@ pub(crate) fn query_destination(
     None
 }
 
+/// The open trapdoor of 7.72: the only way down without the `Avoid` flag in `objects.srv`.
+const OPEN_TRAPDOOR: u16 = 476;
+
+/// Monsters keep off stairs, holes and teleporters, which all have the `Avoid` flag in 7.72.
+/// The open trapdoor has not: a monster steps on it and falls. Later versions' ways down
+/// without the flag in our item file stay refused.
+pub(crate) fn refuses_monster_floor_change(body: &crate::tile::TileBody) -> bool {
+    (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
+        && body.ground.map(ItemTypeId::get) != Some(OPEN_TRAPDOOR)
+}
+
 /// TFS `Tile::queryAdd` monster branch (`tile.cpp` ~499–563).
 pub(crate) fn tile_query_add_monster(
     world: &GameWorld,
@@ -352,23 +363,17 @@ pub(crate) fn tile_query_add_monster(
         return Err(ReturnValue::NotPossible);
     }
 
-    if (flags & FLAG_PATHFINDING) != 0
-        && (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
-    {
-        return Err(ReturnValue::NotPossible);
-    }
-
-    if (body.flags & (tilestate::PROTECTIONZONE | tilestate::FLOORCHANGE | tilestate::TELEPORT))
-        != 0
-    {
+    if (body.flags & tilestate::PROTECTIONZONE) != 0 || refuses_monster_floor_change(body) {
         return Err(ReturnValue::NotPossible);
     }
 
     // `canpushcreatures` / `canpushitems` from monster type at spawn.
     let (can_push_creatures, can_push_items, is_summon) = match world.creatures.get(mover) {
-        Some(CreatureKind::Monster(m)) => {
-            (m.can_push_creatures, m.can_push_items, m.base.is_summon())
-        }
+        Some(CreatureKind::Monster(m)) => (
+            m.can_push_creatures,
+            world.monster_can_kick_boxes(mover),
+            m.base.is_summon(),
+        ),
         _ => (false, false, false),
     };
 
@@ -548,26 +553,15 @@ pub(crate) fn tile_query_add_player(
         return Ok(());
     }
 
-    // TVP `HouseTile::queryAdd` (`housetile.cpp` ~64–70): uninvited players cannot step
-    // onto a house tile. 772 `TPlayer::MovePossible` (`crplayer.cc:372-377`) throws
-    // `NOTINVITED` for the same dest. `CanEditHouses` / `ENTER_HOUSES` bypasses.
-    if let crate::tile::Tile::House(h) = tile
-        && let Some(p) = world.creatures.player(mover)
-        && !world.player_has_flag(mover, PLAYER_FLAG_CAN_EDIT_HOUSES)
-        && !world
-            .houses
-            .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
-    {
-        return Err(ReturnValue::PlayerIsNotInvited);
-    }
-
     if body.ground.is_none() {
         return Err(ReturnValue::NotPossible);
     }
 
     // C++ ref: src/tile.cpp:491-493 — skip floor-change / teleport tiles while pathfinding.
+    // 7.72 does it by the `Avoid` flag, which the open trapdoor has not.
     if (flags & FLAG_PATHFINDING) != 0
         && (body.flags & (tilestate::FLOORCHANGE | tilestate::TELEPORT)) != 0
+        && body.ground.map(ItemTypeId::get) != Some(OPEN_TRAPDOOR)
     {
         return Err(ReturnValue::NotPossible);
     }
@@ -575,31 +569,6 @@ pub(crate) fn tile_query_add_player(
     // C++ ref: src/tile.cpp:531-533 (monster); same flag checked for players on path tiles.
     if (flags & FLAG_PATHFINDING) != 0 && (body.flags & tilestate::IMMOVABLENOFIELDBLOCKPATH) != 0 {
         return Err(ReturnValue::NotPossible);
-    }
-
-    // 772 `EarliestProtectionZoneRound` entry gate — `crplayer.cc:366-369`.
-    // TFS domain: `tile.cpp:581-596` `isPzLocked` + enter `TILESTATE_PROTECTIONZONE`.
-    // Skip when already standing in PZ (movement within / out of PZ is allowed).
-    if body.zone == ZoneType::Protection {
-        let pz_lock_from = match world.creatures.get(mover) {
-            Some(CreatureKind::Player(p))
-                if p.earliest_protection_zone_round > world.clock.round_nr =>
-            {
-                Some(p.base.position)
-            }
-            _ => None,
-        };
-        if let Some(cur_pos) = pz_lock_from
-            && !world.player_has_flag(mover, PLAYER_FLAG_IGNORE_PROTECTION_ZONE)
-        {
-            let currently_in_pz = world
-                .map
-                .get_tile(cur_pos)
-                .is_some_and(|t| t.body().zone == ZoneType::Protection);
-            if !currently_in_pz {
-                return Err(ReturnValue::PlayerIsPzLocked);
-            }
-        }
     }
 
     // C++ ref: src/tile.cpp:567-573 — creature blocking (players)
@@ -654,6 +623,49 @@ pub(crate) fn tile_query_add_player(
     // and take damage, matching `MovePossible(Execute=true)` skipping the AVOID check.
     if (body.flags & tilestate::MAGICFIELD) != 0 && (flags & FLAG_IGNOREFIELDDAMAGE) == 0 {
         return Err(ReturnValue::NotPossible);
+    }
+
+    // 7.72 asks `::MovePossible` first: somebody or something on the square is "not
+    // possible" before the zone and the house get a say.
+    // 772 `EarliestProtectionZoneRound` entry gate — `crplayer.cc:366-369`.
+    // TFS domain: `tile.cpp:581-596` `isPzLocked` + enter `TILESTATE_PROTECTIONZONE`.
+    // Skip when already standing in PZ (movement within / out of PZ is allowed).
+    if (flags & FLAG_PATHFINDING) == 0 && body.zone == ZoneType::Protection {
+        let pz_lock_from = match world.creatures.get(mover) {
+            Some(CreatureKind::Player(p))
+                if p.earliest_protection_zone_round > world.clock.round_nr =>
+            {
+                Some(p.base.position)
+            }
+            _ => None,
+        };
+        if let Some(cur_pos) = pz_lock_from
+            && !world.player_has_flag(mover, PLAYER_FLAG_IGNORE_PROTECTION_ZONE)
+        {
+            let currently_in_pz = world
+                .map
+                .get_tile(cur_pos)
+                .is_some_and(|t| t.body().zone == ZoneType::Protection);
+            if !currently_in_pz {
+                return Err(ReturnValue::PlayerIsPzLocked);
+            }
+        }
+    }
+
+    // TVP `HouseTile::queryAdd` (`housetile.cpp` ~64–70): uninvited players cannot step
+    // onto a house tile. 772 `TPlayer::MovePossible` (`crplayer.cc:372-377`) throws
+    // `NOTINVITED` for the same dest. `CanEditHouses` / `ENTER_HOUSES` bypasses.
+    // Only the step itself asks (`Execute`): a route may be planned through the house, and
+    // the player is told at the door. The protection zone lock above is the same.
+    if (flags & FLAG_PATHFINDING) == 0
+        && let crate::tile::Tile::House(h) = tile
+        && let Some(p) = world.creatures.player(mover)
+        && !world.player_has_flag(mover, PLAYER_FLAG_CAN_EDIT_HOUSES)
+        && !world
+            .houses
+            .is_invited(h.house_id, &crate::house::HouseVisitor::of(p))
+    {
+        return Err(ReturnValue::PlayerIsNotInvited);
     }
 
     Ok(())

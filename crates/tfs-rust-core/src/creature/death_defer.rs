@@ -443,7 +443,7 @@ impl GameWorld {
         }
     }
 
-    fn announce_health_zero(&mut self, cid: CreatureId) {
+    pub(crate) fn announce_health_zero(&mut self, cid: CreatureId) {
         if let Some(snap) = self.combat_notify_snapshot(cid) {
             self.notify_creature_healed(cid, snap);
         }
@@ -476,10 +476,6 @@ impl GameWorld {
         // A dead player's own losses come last: 7.72 `TPlayer::Death` (`crplayer.c`) runs
         // `DistributeExperiencePoints` (PVP_ENFORCED) first, then decreases the skills, then
         // the level (`Skills[0]`), so the killers' experience goes out first.
-        for &cid in leveled.iter().filter(|&&c| c != victim) {
-            self.announce_creature_speed(cid);
-            self.player_check_combat_values(cid);
-        }
         // 7.72 `TSkillLevel::Increase`/`Decrease` (`crskill.cc:249-330`): `Jump` sends the
         // level message, then `SendPlayerData`; `DistributeExperiencePoints` shows the
         // exp number after `Increase` returns (`crcombat.cc:957-958`).
@@ -496,6 +492,11 @@ impl GameWorld {
                 if crate::death::apply_victim_experience_loss(self, &mut grant, step_speed) {
                     leveled.push(victim);
                 }
+            } else if leveled.contains(&grant.cid) {
+                // One killer after the other: the new speed of the second comes after the
+                // experience number of the first.
+                self.announce_creature_speed(grant.cid);
+                self.player_check_combat_values(grant.cid);
             }
             self.script_on_advance(
                 grant.cid,

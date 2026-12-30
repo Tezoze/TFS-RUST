@@ -1,0 +1,13 @@
+name fuzz_547648
+seed 108950
+beats 214
+arena 7
+wire
+player p1 -3 0
+vocation p1 druid
+player p2 3 1
+vocation p2 paladin
+at 155 p1 attack p2
+at 81 p1 tactics 3 0 0
+at 161 p1 tactics 1 0 1
+at 157 p1 path se s e

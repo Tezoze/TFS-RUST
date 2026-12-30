@@ -231,7 +231,13 @@ impl GameWorld {
         viewer: CreatureId,
     ) -> Option<LookTarget> {
         tile.top_visible_look_target(
-            |cid| self.can_see_creature(viewer, cid),
+            // 7.72 `GetTopObject` takes any creature: an invisible monster keeps its place on
+            // the client's square and can be looked at.
+            |cid| {
+                self.can_see_creature(viewer, cid)
+                    || (self.creatures.monster(cid).is_some()
+                        && self.viewer_has_creature_on_client(viewer, cid))
+            },
             |iid| self.item_is_opaque_for_look(iid),
         )
     }
@@ -257,7 +263,21 @@ impl GameWorld {
         pos: Position,
         count: u16,
     ) -> Option<ItemId> {
-        let target = self.get_top_object_for_move(pos, None)?;
+        // `GetTopObject(x, y, z, true)`: something unmoveable on top, such as a fire field,
+        // keeps the stack below it apart.
+        let target = self
+            .map
+            .get_tile(pos)?
+            .body()
+            .down_items()
+            .iter()
+            .copied()
+            .find(|&iid| {
+                self.items
+                    .get(iid)
+                    .and_then(|i| self.items_db.items.get(&i.item_type))
+                    .is_some_and(|t| !t.is_cip_priority_bottom() && !t.always_on_top())
+            })?;
         self.merge_check(item_id, target, count)
             .ok()
             .map(|_| target)
@@ -460,10 +480,15 @@ impl GameWorld {
         for slot in crate::inventory::PLAYER_INVENTORY_SLOT_FIRST
             ..=crate::inventory::PLAYER_INVENTORY_SLOT_LAST
         {
-            if let Some(there) = self.get_player_inventory_item(cid, slot)
-                && !(two_handed && there == item_id)
-            {
-                continue;
+            let in_hand = slot == crate::inventory::InventorySlot::Right as u8
+                || slot == crate::inventory::InventorySlot::Left as u8;
+            match self.get_player_inventory_item(cid, slot) {
+                Some(there) if two_handed && in_hand && there == item_id => {
+                    found = Some(slot);
+                    continue;
+                }
+                Some(_) => continue,
+                None => {}
             }
             if matches!(
                 self.player_query_add(cid, slot, item_id, count, flags),

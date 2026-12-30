@@ -93,15 +93,14 @@ impl GameWorld {
 
         let t0 = Instant::now();
         if fired.cron {
-            let expired = self.decay.tick(self.decay_clock_now());
-            self.obs.record_decay(
-                expired.len(),
-                self.decay.live_count(),
-                self.decay.heap_len(),
-            );
-            if !expired.is_empty() {
-                self.process_decay_expiry(&expired);
+            let now = self.decay_clock_now();
+            let mut expired = 0;
+            while let Some(due) = self.decay.pop_due(now) {
+                expired += 1;
+                self.process_decay_expiry(&[due]);
             }
+            self.obs
+                .record_decay(expired, self.decay.live_count(), self.decay.heap_len());
         }
         let cron_us = t0.elapsed().as_micros();
 

@@ -21,7 +21,6 @@ fn kicker_config() -> MonsterAiConfig {
 #[test]
 fn kicker_onto_player_tile_is_exhausted() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -38,9 +37,10 @@ fn kicker_onto_player_tile_is_exhausted() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, ppos, now);
+    let outcome = world.monster_push_before_step(mover, ppos);
     assert_eq!(outcome, MonsterKickOutcome::ExhaustedDropTarget);
     // Player is untouched — never kicked.
     assert_eq!(
@@ -51,9 +51,8 @@ fn kicker_onto_player_tile_is_exhausted() {
 
 /// A non-`KickCreatures` monster never kicks — a player tile is a hard block, not `EXHAUSTED`.
 #[test]
-fn non_kicker_onto_player_tile_proceeds() {
+fn non_kicker_onto_player_tile_is_refused() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -71,19 +70,19 @@ fn non_kicker_onto_player_tile_proceeds() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
+        m.base.follow_target = Some(player);
     }
 
     assert_eq!(
-        world.monster_push_before_step(mover, ppos, now),
-        MonsterKickOutcome::Proceed
+        world.monster_push_before_step(mover, ppos),
+        MonsterKickOutcome::Refused
     );
 }
 
-/// The mover's own target tile is never kicked (`crnonpl.cc:2207-2210`) — Proceed, not Exhausted.
+/// The mover's own target tile is never kicked (`crnonpl.cc:2207-2210`) — Refused, not Exhausted.
 #[test]
-fn kicker_onto_own_target_tile_proceeds() {
+fn kicker_onto_own_target_tile_is_refused() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -96,11 +95,12 @@ fn kicker_onto_own_target_tile_proceeds() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(player);
+        m.base.follow_target = Some(player);
     }
 
     assert_eq!(
-        world.monster_push_before_step(mover, ppos, now),
-        MonsterKickOutcome::Proceed
+        world.monster_push_before_step(mover, ppos),
+        MonsterKickOutcome::Refused
     );
 }
 
@@ -257,7 +257,6 @@ fn kicker_paths_through_pushable_bear_not_stall() {
 fn boxed_in_blocker_is_killed_and_step_exhausted() {
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -275,9 +274,10 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
     if let Some(m) = world.creatures.monster_mut(kicker) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(kicker, bpos, now);
+    let outcome = world.monster_push_before_step(kicker, bpos);
     assert_eq!(outcome, MonsterKickOutcome::Exhausted);
     assert!(
         world
@@ -294,7 +294,6 @@ fn boxed_in_blocker_is_killed_and_step_exhausted() {
 fn master_kicks_own_boxed_summon() {
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let spos = Position::new(101, 100, 7);
@@ -322,7 +321,7 @@ fn master_kicks_own_boxed_summon() {
         m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(master, spos, now);
+    let outcome = world.monster_push_before_step(master, spos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Exhausted,
@@ -343,7 +342,6 @@ fn master_kicks_own_boxed_summon() {
 fn master_pushes_own_summon_when_escape_exists() {
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let spos = Position::new(101, 100, 7);
@@ -375,7 +373,7 @@ fn master_pushes_own_summon_when_escape_exists() {
         m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(master, spos, now);
+    let outcome = world.monster_push_before_step(master, spos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Proceed,
@@ -403,7 +401,6 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
 
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -434,7 +431,7 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
     );
 
     // Step 2: execute-time kick must kill the boxed-in rat.
-    let outcome = world.monster_push_before_step(cyclops, bpos, now);
+    let outcome = world.monster_push_before_step(cyclops, bpos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Exhausted,
@@ -453,7 +450,6 @@ fn cyclops_kills_boxed_in_pushable_blocker_end_to_end() {
 #[test]
 fn summon_kicks_blocking_monster() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -476,9 +472,10 @@ fn summon_kicks_blocking_monster() {
         m.base.master = Some(master);
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(summon, bpos, now);
+    let outcome = world.monster_push_before_step(summon, bpos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Proceed,
@@ -498,7 +495,6 @@ fn summon_kicks_blocking_monster() {
 #[test]
 fn ignored_player_tile_is_hard_block_not_exhausted() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -514,11 +510,12 @@ fn ignored_player_tile_is_hard_block_not_exhausted() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
     // Without IGNORED_BY_MONSTERS flag, player tile is ExhaustedDropTarget (baseline).
     assert_eq!(
-        world.monster_push_before_step(mover, ppos, now),
+        world.monster_push_before_step(mover, ppos),
         MonsterKickOutcome::ExhaustedDropTarget,
         "non-ignored player tile must be ExhaustedDropTarget (baseline)"
     );
@@ -563,6 +560,7 @@ fn invisible_blocker_is_hard_block_in_planning() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
         // SeeInvisible is false by default.
     }
 
@@ -588,7 +586,6 @@ fn invisible_blocker_is_hard_block_in_planning() {
 #[test]
 fn kick_and_retry_clears_two_deep_blockers() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let dest = Position::new(101, 100, 7);
@@ -611,9 +608,10 @@ fn kick_and_retry_clears_two_deep_blockers() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, dest, now);
+    let outcome = world.monster_push_before_step(mover, dest);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Proceed,
@@ -653,6 +651,7 @@ fn player_tile_is_plannable_through_in_move_possible() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
     // Player tile is plannable-through (non-summon, non-IGNORED, has KickCreatures + target).
@@ -709,7 +708,6 @@ fn house_tile_is_hard_block_in_move_possible() {
 fn f3_kick_kill_preserves_target() {
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -731,7 +729,7 @@ fn f3_kick_kill_preserves_target() {
         m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, bpos, now);
+    let outcome = world.monster_push_before_step(mover, bpos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Exhausted,
@@ -774,7 +772,6 @@ fn f3_kick_kill_preserves_target() {
 fn f3_player_tile_clears_target() {
     let mut world = beat_driven_world();
     world.clock.server_ms = 0;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let ppos = Position::new(101, 100, 7);
@@ -794,7 +791,7 @@ fn f3_player_tile_clears_target() {
         m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, ppos, now);
+    let outcome = world.monster_push_before_step(mover, ppos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::ExhaustedDropTarget,
@@ -830,7 +827,6 @@ fn f3_kick_kill_reengages_same_target() {
     use crate::test_support::{TEST_SYNTHETIC_GROUND_WP, beat_driven_test_world};
 
     let mut world = beat_driven_test_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -859,7 +855,7 @@ fn f3_kick_kill_reengages_same_target() {
     }
 
     // Kick-kill the blocker → Exhausted (target preserved).
-    let outcome = world.monster_push_before_step(mover, bpos, now);
+    let outcome = world.monster_push_before_step(mover, bpos);
     assert_eq!(outcome, MonsterKickOutcome::Exhausted);
     world.monster_exhausted_wait(mover, false);
 
@@ -913,7 +909,6 @@ fn insert_chain_monster(
 #[test]
 fn f2_chain_push_three_monsters() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -930,7 +925,7 @@ fn f2_chain_push_three_monsters() {
     let b = insert_chain_monster(&mut world, "RatB", bpos, target);
     let a = insert_chain_monster(&mut world, "Cyclops", mpos, target);
 
-    let outcome = world.monster_push_before_step(a, bpos, now);
+    let outcome = world.monster_push_before_step(a, bpos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Proceed,
@@ -961,7 +956,6 @@ fn f2_chain_push_three_monsters() {
 #[test]
 fn f2_chain_push_no_stacking() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -977,7 +971,7 @@ fn f2_chain_push_no_stacking() {
     let b = insert_chain_monster(&mut world, "RatB", bpos, target);
     let a = insert_chain_monster(&mut world, "Cyclops", mpos, target);
 
-    let _ = world.monster_push_before_step(a, bpos, now);
+    let _ = world.monster_push_before_step(a, bpos);
 
     let b_pos = world.creatures.get(b).map(|k| k.position());
     let c_pos = world.creatures.get(c).map(|k| k.position());
@@ -1000,7 +994,6 @@ fn f2_chain_push_no_stacking() {
 #[test]
 fn f2_chain_push_boxed_in_kills() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -1015,7 +1008,7 @@ fn f2_chain_push_boxed_in_kills() {
     let blocker = insert_chain_monster(&mut world, "Rat", bpos, target);
     let kicker = insert_chain_monster(&mut world, "Cyclops", mpos, target);
 
-    let outcome = world.monster_push_before_step(kicker, bpos, now);
+    let outcome = world.monster_push_before_step(kicker, bpos);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Exhausted,
@@ -1035,7 +1028,6 @@ fn f2_chain_push_boxed_in_kills() {
 #[test]
 fn f2_chain_push_cycle_guard() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     // 2×2 cluster: A(100,100), B(101,100), C(101,101), D(100,101).
     // Only these 4 tiles + far target exist — each monster's only escape is the next one's tile.
@@ -1056,20 +1048,13 @@ fn f2_chain_push_cycle_guard() {
 
     // A kicks B. B's only escape is S(101,101)=C. C's only escape is W(100,101)=D.
     // D's only escape is N(100,100)=A. A's only escape is E(101,100)=B. → 4-cycle.
-    // The depth guard must terminate the recursion. Eventually B has no passable escape
-    // and is killed. The test passing (not hanging) proves the cycle guard works.
-    let outcome = world.monster_push_before_step(a, bpos, now);
-    // The cycle causes all chain-kicks attempts to fail at MAX_KICK_DEPTH → B has no
-    // passable escape → B is killed → Exhausted (kick-kill).
+    // The original has no guard and recurses for ever. Ours gives the kick up: the kicker
+    // waits and nobody is hurt.
     assert_eq!(
-        outcome,
-        MonsterKickOutcome::Exhausted,
-        "cycle must terminate via depth guard → blocker killed → Exhausted"
+        world.monster_push_before_step(a, bpos),
+        MonsterKickOutcome::Exhausted
     );
-    assert!(
-        world.creatures.get(b).is_some_and(|k| k.base().is_dead),
-        "blocker must be killed after cycle guard terminates recursion"
-    );
+    assert!(world.creatures.get(b).is_some_and(|k| !k.base().is_dead));
 }
 
 /// F2: a 5-monster chain-push (A→B→C→D→E) in a 1-wide corridor — all relocate one tile
@@ -1077,7 +1062,6 @@ fn f2_chain_push_cycle_guard() {
 #[test]
 fn f2_dense_convoy_fluid() {
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     // Corridor: A(100,100)→B(101,100)→C(101,101)→D(101,102)→E(101,103)→escape(101,104).
     // The chain goes South: each blocker's escape is the next one's tile.
@@ -1102,7 +1086,7 @@ fn f2_dense_convoy_fluid() {
     let b = insert_chain_monster(&mut world, "RatB", positions[1], target);
     let a = insert_chain_monster(&mut world, "Cyclops", positions[0], target);
 
-    let outcome = world.monster_push_before_step(a, positions[1], now);
+    let outcome = world.monster_push_before_step(a, positions[1]);
     assert_eq!(
         outcome,
         MonsterKickOutcome::Proceed,
@@ -1206,7 +1190,7 @@ fn kicked_monster_walk_queue_cleared_by_adjacency_check() {
         m.base.next_wakeup = Some(world.clock.server_ms + 1);
     }
 
-    let outcome = world.monster_push_before_step(mover, bpos, now);
+    let outcome = world.monster_push_before_step(mover, bpos);
     assert_eq!(outcome, MonsterKickOutcome::Proceed);
 
     // Blocker was kicked to the escape tile (north).
@@ -1275,7 +1259,6 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
 
     let mut world = beat_driven_test_world();
     world.clock.server_ms = 1000;
-    let now = std::time::Instant::now();
 
     let mpos = Position::new(100, 100, 7);
     let bpos = Position::new(101, 100, 7);
@@ -1304,7 +1287,7 @@ fn kick_applies_notify_go_dest_floor_speed_and_facing() {
         m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, bpos, now);
+    let outcome = world.monster_push_before_step(mover, bpos);
     assert_eq!(outcome, MonsterKickOutcome::Proceed);
     assert_eq!(
         world.creatures.get(blocker).map(|k| k.position()),
@@ -1526,7 +1509,6 @@ fn d5_hard_block_does_not_kick_boxes() {
     use tfs_rust_content::otb::ItemType;
 
     let mut world = beat_driven_world();
-    let now = std::time::Instant::now();
 
     // Register ground type 1 as BANK so `tile_is_bank_and_passable` works for escape tiles.
     {
@@ -1596,15 +1578,12 @@ fn d5_hard_block_does_not_kick_boxes() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
-    let outcome = world.monster_push_before_step(mover, dest, now);
-    // Hard block is not EXHAUSTED — the mover simply can't step (caller re-validates).
-    assert_eq!(
-        outcome,
-        MonsterKickOutcome::Proceed,
-        "D5: hard block is not EXHAUSTED — Proceed (caller re-validates the tile)"
-    );
+    let outcome = world.monster_push_before_step(mover, dest);
+    // A hard block is `MovePossible` == false, not EXHAUSTED.
+    assert_eq!(outcome, MonsterKickOutcome::Refused);
 
     // D5: the box must NOT have been kicked — still on the dest tile.
     let dest_items = world
@@ -1778,21 +1757,23 @@ fn monster_kick_boxes_handles_furniture_avoid() {
     }
     place_furniture(&mut world, dest);
 
-    // `item_is_kickable_box` must recognize furniture AVOID as kickable.
     let cfg = MonsterAiConfig {
         can_push_items: true,
         ..MonsterAiConfig::default()
     };
-    let _mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
-    // The furniture item must be kickable.
+    let mover = insert_monster_with_config(&mut world, "Cyclops", mpos, 200, cfg);
     let furniture_iid = world
         .map
         .get_tile(dest)
         .and_then(|t| t.body().down_items().first().copied())
         .expect("furniture on dest");
-    assert!(
-        world.item_is_kickable_box(furniture_iid, MonsterState::Attacking, false, false, false),
-        "item_is_kickable_box must recognize furniture AVOID as kickable"
+    assert_eq!(
+        world.monster_square_verdict(mover, dest, true),
+        SquareVerdict::Shove(furniture_iid)
+    );
+    assert_eq!(
+        world.monster_push_before_step(mover, dest),
+        MonsterKickOutcome::Proceed
     );
 }
 

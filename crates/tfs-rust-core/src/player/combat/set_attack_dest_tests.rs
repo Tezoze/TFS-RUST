@@ -462,7 +462,7 @@ fn close_chase_move_rearms_when_target_steps_out() {
     }
     world.sessions.outgoing.clear();
 
-    world.player_dispatch_combat_move_stimulus(mon, mold, mpos);
+    world.tell_creatures_of_move(mon, mold, mpos);
 
     let base = world.creatures.get(player).unwrap().base();
     assert_eq!(base.attack_target, Some(mon));
@@ -507,7 +507,7 @@ fn close_chase_move_skips_rearm_when_strike_is_soon() {
         base.todo.queue.push_back(CreatureAction::Go);
     }
 
-    world.player_dispatch_combat_move_stimulus(mon, mold, mpos);
+    world.tell_creatures_of_move(mon, mold, mpos);
 
     let base = world.creatures.get(player).unwrap().base();
     assert_eq!(base.todo.queue.len(), 2);

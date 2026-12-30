@@ -40,6 +40,7 @@ use crate::return_value::ReturnValue;
 /// `GetNewObjectType(90, 25)`, the staff Enchant Staff changes.
 const STAFF: ItemTypeId = ItemTypeId(3289);
 /// `EFFECT_TELEPORT`: `GraphicalEffect(x, y, z, 11)` after a rope or levitate move.
+const EFFECT_BLOCK_HIT: u8 = 4;
 const EFFECT_TELEPORT: u8 = 11;
 /// `GraphicalEffect(cr, 13)` after a summon or an illusion.
 const EFFECT_MAGIC_BLUE: u8 = 13;
@@ -242,8 +243,8 @@ impl GameWorld {
     /// caster (7.72: to 4), skipping tiles out of sight or in a protection zone. Each invisible creature
     /// gets `SetTimer(SKILL_ILLUSION, 0, …)`, which announces its (still invisible) outfit;
     /// `Get()` is then 0, so `Outfit = OrgOutfit` is announced and nearby creatures are
-    /// notified. A tile shows `EFFECT_MAGIC_BLUE` unless its creature kept an illusion,
-    /// which `Get() == 0` rules out.
+    /// notified. A tile shows `EFFECT_MAGIC_BLUE` unless its creature wears a stealth ring
+    /// (`Get() > 0`) and stays invisible: that one shows `EFFECT_BLOCK_HIT`.
     fn cancel_invisibility_772(&mut self, actor: CreatureId, center: Position, radius: usize) {
         let no_pvp = self.settings.pvp.world_type == tfs_rust_common::WorldType::NoPvp;
         for ring in crate::combat::circles::DISC_RINGS
@@ -267,13 +268,12 @@ impl GameWorld {
                     .map
                     .get_tile(tile)
                     .map_or_default(|t| t.body().creatures().to_vec());
+                let mut ring_held = false;
                 for cid in creatures {
-                    let invisible = self.creatures.get(cid).is_some_and(|k| {
-                        k.base()
-                            .active_conditions
-                            .iter()
-                            .any(|c| c.ctype == tfs_rust_common::enums::ConditionType::Invisible)
-                    });
+                    let invisible = self
+                        .creatures
+                        .get(cid)
+                        .is_some_and(|k| k.base().is_invisible());
                     if !invisible
                         || (no_pvp && self.creature_is_peaceful_772(cid))
                         || self.protection_level_blocks(actor, cid)
@@ -281,14 +281,24 @@ impl GameWorld {
                         continue;
                     }
                     if let Some(k) = self.creatures.get_mut(cid) {
-                        k.base_mut()
-                            .active_conditions
-                            .retain(|c| !crate::monster::illusion::is_illusion_condition(c));
+                        crate::condition::del_timers(&mut k.base_mut().active_conditions, |c| {
+                            crate::monster::illusion::is_illusion_condition(c)
+                                && c.timer_rounds_left.is_some()
+                        });
                     }
                     self.announce_player_change_visible(cid, false);
-                    self.restore_illusion_outfit(cid);
+                    if self.wears_invisibility(cid) {
+                        // A stealth ring holds, but may break where everybody may fight.
+                        self.broadcast_magic_effect(tile, EFFECT_BLOCK_HIT);
+                        ring_held = true;
+                        self.try_break_illusion_item(cid);
+                    } else {
+                        self.restore_illusion_outfit(cid);
+                    }
                 }
-                self.broadcast_magic_effect(tile, EFFECT_MAGIC_BLUE);
+                if !ring_held {
+                    self.broadcast_magic_effect(tile, EFFECT_MAGIC_BLUE);
+                }
             }
         }
     }
@@ -442,7 +452,9 @@ impl GameWorld {
                         look_type_ex: u16::try_from(m.outfit.look_type_ex.max(0)).unwrap_or(0),
                     }
                 });
-                if let Some(outfit) = outfit {
+                if let Some(outfit) = outfit
+                    && !self.wears_invisibility(actor)
+                {
                     self.outfit_impact_handle_creature(actor, Some(outfit), *seconds);
                 }
                 self.broadcast_magic_effect(from, EFFECT_MAGIC_BLUE);

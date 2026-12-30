@@ -1,0 +1,11 @@
+name fuzz_540621
+seed 772
+clock 08:54
+beats 216
+arena 5
+player p1 0 0
+player p2 1 0
+lag 5 340000
+wire
+monster f1 rotworm -2 -1
+monster f2 beholder -2 2

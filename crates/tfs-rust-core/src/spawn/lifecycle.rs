@@ -426,6 +426,7 @@ impl GameWorld {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: None,
             master_is_player: false,
             summoned_creatures: 0,
@@ -508,14 +509,15 @@ impl GameWorld {
                 m.wire_name = Some(mtype.wire_name.clone());
                 m.blood = mtype.blood;
             }
-            self.finish_monster_spawn(cid, &mtype.loot, startup, false);
         }
-
+        // The monster stands on the map before it gets its things: one that shines sends its
+        // light to clients that know the monster by then (`TMonster::TMonster`).
         if !startup {
             let pos = self.creatures.get(cid).map_or(center, |k| k.position());
             // No effect: `ProcessMonsterhomes` passes `ShowEffect = false` to `CreateMonster`.
             self.broadcast_creature_appear(cid, pos);
         }
+        self.finish_monster_spawn(cid, &mtype.loot, startup, false);
 
         Some(cid)
     }
@@ -582,6 +584,7 @@ impl GameWorld {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: None,
             master_is_player: false,
             summoned_creatures: 0,
@@ -716,6 +719,7 @@ impl GameWorld {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: None,
             master_is_player: false,
             summoned_creatures: 0,
@@ -826,6 +830,7 @@ impl GameWorld {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: None,
             master_is_player: false,
             summoned_creatures: 0,
@@ -1085,6 +1090,7 @@ impl GameWorld {
             stairhop_blocked_until: None,
             follow_target: None,
             attack_target: None,
+            attack_target_wire: 0,
             master: Some(effective_master),
             master_is_player,
             summoned_creatures: 0,

@@ -1,0 +1,11 @@
+name fuzz_521186
+seed 687809
+beats 140
+arena 7
+house 1 0 3 0 p1
+item 1638 1 0
+player p1 0 -1
+player p4 1 -1
+player p5 1 1
+wire
+at 138 p4 follow p5

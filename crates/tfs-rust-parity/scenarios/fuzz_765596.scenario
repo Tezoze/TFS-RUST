@@ -1,0 +1,12 @@
+name fuzz_765596
+seed 413358
+beats 185
+arena 6
+floor 1
+player p1 0 0
+player p2 1 0
+hole 2 0
+item 476 2 0
+at 127 p2 go e
+wire
+at 169 p1 move 476 2 0 -4 3

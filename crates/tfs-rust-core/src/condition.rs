@@ -27,6 +27,8 @@ pub enum ConditionData {
         look_type: i32,
         /// Item illusion lookTypeEx (TFS `outfit.lookTypeEx` / XML `item=`).
         look_type_ex: u16,
+        /// Head, body, legs and feet of the new look; `None` keeps the creature's own.
+        colors: Option<[u8; 4]>,
     },
     Light {
         level: u8,
@@ -194,7 +196,7 @@ pub fn set_timer_swap_pop(list: &mut Vec<ActiveCondition>, incoming: ActiveCondi
         .iter()
         .position(|c| c.ctype == incoming.ctype && c.sub_id == incoming.sub_id)
     {
-        list.swap_remove(i);
+        take_timer(list, i);
     }
     list.push(incoming);
 }
@@ -206,18 +208,70 @@ pub fn add_condition_merge(list: &mut Vec<ActiveCondition>, incoming: ActiveCond
         .iter()
         .position(|c| c.ctype == incoming.ctype && c.sub_id == incoming.sub_id);
     if let Some(i) = pos {
+        if keeps_running(&list[i], &incoming) {
+            // The caller never gets to `SetTimer`: the running timer keeps its place too.
+            return;
+        }
         if in_772_timer_list(incoming.ctype) {
             // 7.72 `TSkillBase::SetTimer` is `DelTimer` (the last timer takes the freed
             // slot) then an append (`crskill.c`), so a re-armed timer moves to the end of
             // the list and `ProcessSkills` runs it after the others.
-            let mut merged = list.swap_remove(i);
+            let mut merged = take_timer(list, i);
             merge_into(&mut merged, &incoming);
             list.push(merged);
         } else {
             merge_into(&mut list[i], &incoming);
         }
     } else {
+        if is_illusion_timer(&incoming) {
+            // One illusion timer (skill 16) for invisibility and a changed look alike.
+            del_timers(list, is_illusion_timer);
+        }
         list.push(incoming);
+    }
+}
+
+/// Runs as the illusion skill's timer, unlike the invisibility of a stealth ring, which
+/// lasts as long as the ring is worn.
+fn is_illusion_timer(c: &ActiveCondition) -> bool {
+    matches!(c.ctype, ConditionType::Outfit | ConditionType::Invisible)
+        && c.timer_rounds_left.is_some()
+}
+
+/// A running condition that the new one does not touch: a poison at least as strong
+/// (`Damage > TimerValue()`), a brighter light, a look that still has time left
+/// (`CreatureIllusion`).
+fn keeps_running(running: &ActiveCondition, incoming: &ActiveCondition) -> bool {
+    use ConditionData::{Damage, Outfit};
+    match (&running.data, &incoming.data) {
+        (Damage { total_rank: a, .. }, Damage { total_rank: b, .. }) => {
+            running.ctype == ConditionType::Poison && b <= a
+        }
+        (Outfit { .. }, Outfit { .. }) => {
+            running.ctype == ConditionType::Outfit
+                && running.timer_rounds_left.is_some_and(|n| n > 0)
+        }
+        _ => running.is_brighter_than(incoming),
+    }
+}
+
+/// Takes the condition at `i` out. For a skill timer the last one takes the freed slot
+/// (`TSkillBase::DelTimer`); logout block and the like are not in that list, so they do not
+/// change the order of the timers.
+pub(crate) fn take_timer(list: &mut Vec<ActiveCondition>, i: usize) -> ActiveCondition {
+    if in_772_timer_list(list[i].ctype)
+        && let Some(last) = list.iter().rposition(|c| in_772_timer_list(c.ctype))
+    {
+        list.swap(i, last);
+        return list.remove(last);
+    }
+    list.remove(i)
+}
+
+/// `TSkillBase::DelTimer` for every condition that `gone` names.
+pub(crate) fn del_timers(list: &mut Vec<ActiveCondition>, gone: impl Fn(&ActiveCondition) -> bool) {
+    while let Some(i) = list.iter().position(&gone) {
+        take_timer(list, i);
     }
 }
 
@@ -240,30 +294,20 @@ fn in_772_timer_list(ctype: ConditionType) -> bool {
     )
 }
 
+impl ActiveCondition {
+    /// `Enlight` (`magic.c`): a light weaker than what is left of the running one does nothing.
+    pub(crate) fn is_brighter_than(&self, incoming: &Self) -> bool {
+        matches!(
+            (&self.data, &incoming.data),
+            (ConditionData::Light { level: running, .. }, ConditionData::Light { level: new, .. })
+                if new < running
+        )
+    }
+}
+
 fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
     use ConditionData::*;
 
-    // `CreatureIllusion` (`magic.cc:2473`) changes outfit only when the illusion skill is 0.
-    // A running outfit timer ignores the new look.
-    if existing.ctype == ConditionType::Outfit
-        && matches!(
-            (&existing.data, &incoming.data),
-            (Outfit { .. }, Outfit { .. })
-        )
-        && existing.timer_rounds_left.is_some_and(|n| n > 0)
-    {
-        return;
-    }
-
-    // 772 poison: re-arm only when `Damage > TimerValue()` (`crmain.cc:586-590`).
-    // Weaker poison must not refresh Count/MaxCount / Cycle.
-    let poison_strength_gated = existing.ctype == ConditionType::Poison
-        && matches!(
-            (&existing.data, &incoming.data),
-            (Damage { .. }, Damage { .. })
-        );
-
-    let mut accept_stronger_poison = false;
     match (&mut existing.data, &incoming.data) {
         (
             Damage {
@@ -279,7 +323,6 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
                 *a = *b;
                 *fa = *fb;
                 existing.id = incoming.id;
-                accept_stronger_poison = true;
             }
         }
         (Speed { flat_delta: a }, Speed { flat_delta: b }) => {
@@ -314,20 +357,6 @@ fn merge_into(existing: &mut ActiveCondition, incoming: &ActiveCondition) {
         }
     }
 
-    if poison_strength_gated {
-        if accept_stronger_poison {
-            if incoming.timer_rounds_left.is_some() {
-                existing.timer_rounds_left = incoming.timer_rounds_left;
-            }
-            if incoming.skill_max_count > 0 {
-                existing.skill_count = incoming.skill_count;
-                existing.skill_max_count = incoming.skill_max_count;
-                existing.full_player_damage = incoming.full_player_damage;
-            }
-        }
-        return;
-    }
-
     if incoming.timer_rounds_left.is_some() {
         existing.timer_rounds_left = incoming.timer_rounds_left;
     }
@@ -355,10 +384,12 @@ pub fn apply_drink_drunk_stack(list: &mut Vec<ActiveCondition>, drunkenness: &mu
     }
     *drunkenness += 1;
     let cycle = *drunkenness as i32;
-    if let Some(cond) = list.iter_mut().find(|c| c.ctype == ConditionType::Drunk) {
+    if let Some(i) = list.iter().position(|c| c.ctype == ConditionType::Drunk) {
+        let mut cond = take_timer(list, i);
         cond.skill_count = DRINK_DRUNK_INTERVAL;
         cond.skill_max_count = DRINK_DRUNK_INTERVAL;
         cond.timer_rounds_left = Some(cycle);
+        list.push(cond);
     } else {
         list.push(
             ActiveCondition::new(
@@ -497,6 +528,7 @@ mod tests {
             ConditionData::Outfit {
                 look_type: 10,
                 look_type_ex: 0,
+                colors: None,
             },
             Some(5),
         )];
@@ -509,6 +541,7 @@ mod tests {
                 ConditionData::Outfit {
                     look_type: 99,
                     look_type_ex: 0,
+                    colors: None,
                 },
                 Some(20),
             ),

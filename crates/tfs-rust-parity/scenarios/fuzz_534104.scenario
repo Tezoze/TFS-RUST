@@ -1,0 +1,11 @@
+name fuzz_534104
+seed 696218
+beats 574
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 9000 9000
+monster m dipthrah 3 0
+wire
+at 362 p1 follow m
+monster f2 rat -2 2

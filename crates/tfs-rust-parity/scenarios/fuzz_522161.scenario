@@ -1,0 +1,30 @@
+name fuzz_522161
+seed 708433
+beats 166
+arena 7
+wire
+player p1 0 1
+vocation p1 paladin
+level p1 80
+equip p1 right 3270
+player p2 0 2
+vocation p2 sorcerer
+level p2 93
+equip p2 left 3300
+player p3 -1 0
+vocation p3 knight
+level p3 20
+equip p3 bag 2854
+monster m1 rotworm -1 -1
+monster m2 chicken -1 -6
+monster m3 hunter -3 5
+monster m4 wolf 3 -5
+item 2130 0 -1
+hole 2 -2
+item 2126 0 5
+at 1 p2 attack m4
+at 55 p3 follow p1
+at 158 p3 useon 2854 bag m2
+at 19 p1 usewith 3270 right 102 3 -4
+at 41 p2 tactics 2 1 0
+at 61 p1 useon 3270 right m4

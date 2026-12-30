@@ -1,0 +1,9 @@
+# The icons when an illusion runs out.
+name fuzz_605630
+seed 100905
+beats 800
+arena 7
+player p1 0 0
+vocation p1 knight
+monster m dworc_voodoomaster 3 0
+wire

@@ -1,0 +1,16 @@
+name fuzz_513348
+seed 683873
+beats 61
+arena 7
+wire
+player p1 -2 -2
+vocation p1 sorcerer
+hp p1 37 302
+player p2 0 2
+vocation p2 druid
+player p3 2 2
+vocation p3 druid
+monster m3 deer -5 -1
+monster m4 cyclops -1 3
+at 59 p3 look 3074 -2 -1 1
+at 26 p1 go s

@@ -1,0 +1,9 @@
+name fuzz_535052
+seed 131
+beats 83
+arena 7
+player p1 0 0
+vocation p1 knight
+monster m dipthrah 3 0
+wire
+monster f2 necromancer 2 0

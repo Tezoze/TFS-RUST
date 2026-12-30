@@ -1,0 +1,14 @@
+name fuzz_702870
+seed 921786
+beats 320
+arena 7
+player p1 0 0
+item 2854 1 0
+item 2853 -1 0
+at 1 p1 use 2854 1 0
+at 20 p1 moveinto 2853 -1 0 0
+at 80 p1 send u8:0x88 u8:0
+at 100 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:1
+wire
+at 74 p1 send u8:0x82 cont:0:0 u16:2853 u8:0 u8:0
+at 102 p1 go sw

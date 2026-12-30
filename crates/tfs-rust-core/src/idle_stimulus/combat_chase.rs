@@ -75,7 +75,10 @@ impl GameWorld {
             // With `AttackDest` unchanged, `SetAttackDest` returns at once (`crcombat.cc:358-360`)
             // and the throw comes from `CanToDoAttack` in the idle tail, after the walk arm's
             // `Rotate(Target)` (`crnonpl.cc:2901-2906`, `crcombat.cc:486-490`).
-            if prev_attack == Some(target_id) {
+            // A distance fighter in sight walks first: with no way there, `ToDoGo` throws
+            // before the turn.
+            if prev_attack == Some(target_id) && self.monster_too_far_walk_possible(cid, target_id)
+            {
                 self.monster_face_toward(cid, target_id, true);
             }
             if let Some(k) = self.creatures.get_mut(cid) {
@@ -110,6 +113,41 @@ impl GameWorld {
         }
         self.combat_on_attack_dest_changed(cid, target_id);
         false
+    }
+
+    /// The walk arm of a target beyond 8 squares (`crnonpl.c` `IdleStimulus`): only a distance
+    /// fighter with a free throw calls `ToDoGo` there, which throws `NOWAY` without a path.
+    fn monster_too_far_walk_possible(&mut self, cid: CreatureId, target_id: CreatureId) -> bool {
+        let Some((pos, raw_distance)) = self
+            .creatures
+            .monster(cid)
+            .map(|m| (m.base.position, m.target_distance))
+        else {
+            return false;
+        };
+        let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
+            return false;
+        };
+        let target_distance = self.monster_effective_target_distance(raw_distance);
+        if pos.z != target_pos.z
+            || !self.monster_idle_uses_dist_branch(cid, pos, target_id, target_distance)
+        {
+            return true;
+        }
+        let (max_steps, must_reach) = monster_idle_chase_step_budget(
+            false,
+            true,
+            chebyshev(pos, target_pos),
+            target_distance,
+        );
+        let outcome = self.monster_idle_chase_repath(cid, Some("off_band"), max_steps, must_reach);
+        if let Some(k) = self.creatures.get_mut(cid) {
+            let base = k.base_mut();
+            base.walk_queue.clear();
+            base.walk_destinations.clear();
+            base.has_follow_path = false;
+        }
+        !matches!(outcome, MonsterIdleChaseRepathOutcome::Noway)
     }
 
     /// Set `chase_mode` from posture/target band — no JSONL side effect.
@@ -336,8 +374,16 @@ impl GameWorld {
             if !matches!(m.state, MonsterState::Attacking | MonsterState::Panic) {
                 return None;
             }
+            // Fleeing is the other branch: it only walks.
+            if m.is_fleeing() {
+                return None;
+            }
             // `Rotate(Target)` sits in the `Target != NULL` walking branch (`crnonpl.cc:2904`).
-            m.base.follow_target?;
+            // A summon that walks to its master has left that branch before, also in `PANIC`.
+            let target = m.base.follow_target?;
+            if m.base.master == Some(target) {
+                return None;
+            }
             m.base.attack_target
         });
         let Some(target_id) = target_id else {
@@ -671,10 +717,9 @@ impl GameWorld {
             } else {
                 MonsterIdleWalkBranch::MeleeChase
             }
-        } else if dist == 1 {
-            MonsterIdleWalkBranch::MeleeDance
         } else {
-            MonsterIdleWalkBranch::Hold
+            // On the target's own square too (`abs(dx) <= 1 && abs(dy) <= 1`).
+            MonsterIdleWalkBranch::MeleeDance
         }
     }
 

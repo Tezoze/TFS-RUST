@@ -6,8 +6,9 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		player:removeItem(3231, 1)
 		Game.createItem(3243, 1, {x = 33095, y = 32524, z = 01})
 		player:setStorageValue(288, 2)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2068)

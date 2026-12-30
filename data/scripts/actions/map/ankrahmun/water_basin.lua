@@ -7,8 +7,9 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		 local pos = item:getPosition()
 		 Game.createItem(3233, 1, {x = pos.x - 1, y = pos.y, z = pos.z})
 		 Game.sendMagicEffect(item:getPosition(), 2)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2067)

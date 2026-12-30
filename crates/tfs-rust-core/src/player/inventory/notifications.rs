@@ -147,28 +147,42 @@ impl GameWorld {
     }
 
     /// `GetCreatureLight` (`info.cc:1218-1286`): the light spell mixed with the carried items.
-    pub(crate) fn player_creature_light(&self, cid: CreatureId) -> LightInfo {
+    pub(crate) fn creature_light(&self, cid: CreatureId) -> LightInfo {
         self.creatures
             .get(cid)
             .and_then(|k| match k {
                 CreatureKind::Player(p) => Some(p.items_light.with(p.internal_light).info()),
-                CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
+                CreatureKind::Monster(m) => Some(self.monster_creature_light(m)),
+                CreatureKind::Npc(_) => None,
             })
             .unwrap_or_default()
     }
 
+    /// `GetCreatureLight` of a monster: what it wears may shine (a lich's rings).
+    pub(crate) fn monster_creature_light(&self, m: &crate::creature::Monster) -> LightInfo {
+        m.inventory
+            .equipment
+            .iter()
+            .flatten()
+            .filter_map(|&iid| self.items.get(iid))
+            .fold(LightMix::default(), |mix, item| {
+                mix.with(self.item_light_info(item.item_type))
+            })
+            .info()
+    }
+
     /// TFS `Game::changeLight` — `game.cpp` ~3911.
     pub(crate) fn change_creature_light(&mut self, cid: CreatureId) {
-        let Some(p) = self.creatures.player(cid) else {
+        let Some(kind) = self.creatures.get(cid) else {
             return;
         };
-        let pos = p.base.position;
-        let pid = p.guid;
-        let light = self.player_creature_light(cid);
+        let pos = kind.position();
+        let wire_id = crate::login_out::creature_wire_id(cid, kind);
+        let light = self.creature_light(cid);
         let access_player = false;
         let pkt = self
             .codec
-            .encode_creature_light(pid.get(), light.level, light.color, access_player)
+            .encode_creature_light(wire_id, light.level, light.color, access_player)
             .into_bytes();
         self.mark_outdated_where_unseen(cid);
         self.broadcast_announce_changed(pos, pkt);
@@ -487,6 +501,7 @@ mod tests {
                 stairhop_blocked_until: None,
                 follow_target: None,
                 attack_target: None,
+                attack_target_wire: 0,
                 master: None,
                 master_is_player: false,
                 summoned_creatures: 0,

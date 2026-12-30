@@ -5555,7 +5555,7 @@ fn test_phase1_player_chase_adjacent_when_target_close() {
     );
 }
 
-/// Phase 1.4: `player_can_to_do_attack_chase` returns `TargetLost` when target is > 8 tiles away.
+/// Phase 1.4: `player_can_to_do_attack_chase` is refused when the target is > 8 tiles away.
 #[test]
 fn test_phase1_player_chase_target_lost_when_far() {
     let (mut world, player, _conn) = setup_player_world_with_conn();
@@ -5577,7 +5577,9 @@ fn test_phase1_player_chase_target_lost_when_far() {
     let outcome = world.player_can_to_do_attack_chase(player);
     assert_eq!(
         outcome,
-        crate::player_combat::PlayerChaseOutcome::TargetLost,
+        crate::player_combat::PlayerChaseOutcome::Refused(
+            crate::player_combat::CombatResult::TargetLost
+        ),
         "cheb>8 must be TargetLost"
     );
 }
@@ -5635,7 +5637,7 @@ fn test_player_chase_mode_none_adjacent_when_close() {
     );
 }
 
-/// `CHASE_MODE_NONE` + cross-floor (z change) must return `TargetLost` —
+/// `CHASE_MODE_NONE` + cross-floor (z change) must be refused —
 /// `ObjectDistance` returns INT_MAX across Z (`info.cc:313`).
 #[test]
 fn test_player_chase_mode_none_target_lost_on_z_change() {
@@ -5652,7 +5654,9 @@ fn test_player_chase_mode_none_target_lost_on_z_change() {
     let outcome = world.player_can_to_do_attack_chase(player);
     assert_eq!(
         outcome,
-        crate::player_combat::PlayerChaseOutcome::TargetLost,
+        crate::player_combat::PlayerChaseOutcome::Refused(
+            crate::player_combat::CombatResult::TargetLost
+        ),
         "cross-floor must be TargetLost regardless of chase mode"
     );
 }
@@ -8068,6 +8072,7 @@ fn magic_field_place_damages_creature_on_tile() {
     let mut it = ItemType {
         server_id: 1487,
         type_tag: 6,
+        flags: 1 << 2, // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
         ..Default::default()
     };
     it.xml_attributes.insert("field".into(), "fire".into());

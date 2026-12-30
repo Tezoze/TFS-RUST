@@ -7,6 +7,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.removeItemsInPosition({x = item:getPosition().x - 1, y = item:getPosition().y, z = 14})
 		Game.createItem(3242, 1, {x = item:getPosition().x - 1, y = item:getPosition().y, z = 14})
 		doTargetCombatHealth(0, player, COMBAT_FIREDAMAGE, -200, -200)
+		return true
 	elseif item:getId() == 2772 then
 		item:transform(2773, 1)
 		item:decay()
@@ -17,13 +18,15 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 33119, y = 32762, z = 14}, 15)
 		Game.sendMagicEffect({x = 33122, y = 32765, z = 14}, 15)
 		Game.sendMagicEffect({x = 33117, y = item:getPosition().y, z = 14}, 15)
+		return true
 	elseif item:getId() == 2773 then 
 		item:transform(2772, 1)
 		item:decay()
 		Game.removeItemsInPosition({x = item:getPosition().x - 1, y = item:getPosition().y, z = 14})
 		Game.createItem(3573, 1, {x = item:getPosition().x - 1, y = item:getPosition().y, z = 14})
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2004)

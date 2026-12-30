@@ -1,0 +1,14 @@
+# A party invitation of someone who is gone.
+name fuzz_620878
+seed 412506
+beats 487
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 9000 9000
+monster m elder_beholder 3 0
+wire
+monster f2 minotaur_mage 1 -4
+monster f3 dworc_voodoomaster 3 1
+at 370 p1 path e
+at 382 p1 path e

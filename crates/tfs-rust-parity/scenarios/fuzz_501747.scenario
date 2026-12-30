@@ -1,0 +1,9 @@
+name fuzz_501747
+seed 573679
+beats 38
+arena 7
+player p1 0 0
+item 2141 0 2
+at 24 p1 path s s
+wire
+at 22 p1 path s s

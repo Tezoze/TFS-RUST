@@ -1,0 +1,9 @@
+name fuzz_510475
+seed 103515
+beats 200
+arena 7
+player p1 0 0
+level p1 20
+wire
+monster f1 orc_shaman -3 1
+at 135 p1 send u8:0x96 u8:5 u16:4 u16:3 u8:0x6e u8:0xe3 u8:0x6f

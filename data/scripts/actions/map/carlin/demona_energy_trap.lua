@@ -17,8 +17,9 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.createItem(2126, 1, {x = 32487, y = 31626, z = 13})
 		Game.createItem(2126, 1, {x = 32488, y = 31626, z = 13})
 		Game.sendMagicEffect({x = 32488, y = 31628, z = 13}, 3)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2017)

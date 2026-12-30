@@ -251,6 +251,9 @@ pub struct CreatureBase {
     pub stairhop_blocked_until: Option<Instant>,
     pub follow_target: Option<CreatureId>,
     pub attack_target: Option<CreatureId>,
+    /// The id a player's client names `attack_target` by, kept when the creature is gone
+    /// (`AttackDest`).
+    pub attack_target_wire: u32,
     pub master: Option<CreatureId>,
     /// 772 `IsCreaturePlayer(Master)` — `crmain.cc:974` (`CreatureID < 0x40000000`).
     /// Survives after the master is removed from SlotMap (C++ still classifies the stale ID).
@@ -413,6 +416,21 @@ impl CreatureBase {
     /// Called by `CloseAttack` when `DamageDone > 0` (`crcombat.cc:655`).
     pub fn activate_learning(&mut self) {
         self.learning_points = 30;
+    }
+
+    /// The look a running illusion timer gives: look type, item look and colours.
+    pub(crate) fn changed_look(&self) -> Option<(i32, u16, Option<[u8; 4]>)> {
+        self.active_conditions
+            .iter()
+            .filter(|c| c.skill_effect_active())
+            .find_map(|c| match c.data {
+                crate::condition::ConditionData::Outfit {
+                    look_type,
+                    look_type_ex,
+                    colors,
+                } => Some((look_type, look_type_ex, colors)),
+                _ => None,
+            })
     }
 
     /// C++ `TCreature::IsInvisible()` (`cr.h:353`): `Outfit.OutfitID == 0 &&

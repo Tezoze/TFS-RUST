@@ -1,0 +1,19 @@
+name fuzz_500360
+seed 700385
+beats 42
+arena 14
+world enforced
+wire
+player p1 2 3
+vocation p1 druid
+player p2 0 -2
+vocation p2 sorcerer
+level p2 39
+player p3 -2 -1
+vocation p3 sorcerer
+home h1 6 1
+monster h1 cyclops 3 -10 h1
+monster m1 minotaur_archer -5 6
+monster m2 dragon -6 -2
+monster m3 priestess 6 -2
+monster m4 dragon_lord 3 5

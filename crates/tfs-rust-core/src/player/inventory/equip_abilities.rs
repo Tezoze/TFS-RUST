@@ -346,6 +346,7 @@ impl GameWorld {
         if abilities.invisible {
             need_icons = true;
             if sign > 0 {
+                self.end_changed_look_for_ring(cid);
                 if let Some(kind) = self.creatures.get_mut(cid) {
                     add_condition_merge(
                         &mut kind.base_mut().active_conditions,
@@ -361,18 +362,7 @@ impl GameWorld {
                 // TFS `ConditionInvisible::startCondition` → `internalCreatureChangeVisible(false)`.
                 self.announce_player_change_visible(cid, false);
             } else {
-                let still_invisible = if let Some(kind) = self.creatures.get_mut(cid) {
-                    kind.base_mut().active_conditions.retain(|c| {
-                        !(c.ctype == ConditionType::Invisible && c.id == u32::from(slot))
-                    });
-                    kind.base().is_invisible()
-                } else {
-                    false
-                };
-                if !still_invisible {
-                    // `ConditionInvisible::endCondition` → visible again when no other invis.
-                    self.announce_player_change_visible(cid, true);
-                }
+                self.announce_look_without_ring(cid);
             }
         }
 

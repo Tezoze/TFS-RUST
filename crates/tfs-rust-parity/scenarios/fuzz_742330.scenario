@@ -1,0 +1,11 @@
+# A bear trap goes through the armor.
+name fuzz_742330
+seed 972113
+beats 48
+arena 7
+player p1 0 0
+item 3481 1 0
+wire
+monster f1 crypt_shambler 1 3
+at 26 p1 go ne
+at 18 p1 use 3481 1 0

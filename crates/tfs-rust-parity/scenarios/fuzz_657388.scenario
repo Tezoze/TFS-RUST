@@ -1,0 +1,17 @@
+name fuzz_657388
+seed 143
+beats 23
+arena 7
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole 1 0
+hole -1 1
+hole 0 1
+hole 1 1
+player p1 0 0
+monster m orc_warrior 4 0
+wire
+monster f2 dragon -3 2
+monster f3 monk -4 -2

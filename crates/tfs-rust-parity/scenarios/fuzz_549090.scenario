@@ -1,0 +1,17 @@
+name fuzz_549090
+seed 55858
+beats 86
+arena 7
+wire
+player p1 -3 -2
+vocation p1 knight
+equip p1 ammo 3280
+monster m2 bear 0 -1
+monster m4 minotaur_guard 2 -2
+item 3060 2 3
+at 18 p1 shift 3280 ammo ammo
+at 41 p1 use 3060 2 3
+at 83 p1 follow m4
+at 67 p1 path se ne
+at 52 p1 go nw
+at 17 p1 path n nw w nw e n

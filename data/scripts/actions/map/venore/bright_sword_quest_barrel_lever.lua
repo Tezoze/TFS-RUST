@@ -24,6 +24,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.createItem(1270, 1, {x = 32614, y = 32206, z = 10})
 		Game.sendMagicEffect({x = 32615, y = 32224, z = 10}, 16)
 		Game.sendMagicEffect({x = 32614, y = 32224, z = 10}, 16)
+		return true
 	elseif item:getId() == 2772 then 
 		doRelocate({x = 32614, y = 32209, z = 10},{x = 32613, y = 32209, z = 10})
 		Game.removeItemInPosition({x = 32614, y = 32221, z = 10}, 1270)
@@ -37,10 +38,12 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:transform(2773, 1)
 		item:decay()
 		Game.removeItemInPosition({x = 32613, y = 32220, z = 10}, 3050)
+		return true
 	elseif item:getId() == 2773 then 
 		Game.sendMagicEffect({x = 32616, y = 32222, z = 10}, 3)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2044)

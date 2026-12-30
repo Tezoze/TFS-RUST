@@ -1,0 +1,16 @@
+name fuzz_501272
+seed 80485
+beats 91
+arena 7
+wire
+player p1 -2 -1
+vocation p1 paladin
+skill p1 magic 11
+equip p1 right 3188 5
+player p2 -3 1
+vocation p2 druid
+player p3 0 1
+vocation p3 druid
+monster m1 demon -1 0
+monster m2 chicken 2 5
+at 88 p1 useon 3188 right m1

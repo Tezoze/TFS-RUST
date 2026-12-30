@@ -1,0 +1,12 @@
+name fuzz_514262
+seed 292550
+beats 130
+arena 7
+wire
+player p1 -2 3
+vocation p1 sorcerer
+hp p1 453 477
+monster m1 troll 1 4
+monster m2 snake 4 3
+monster m3 rotworm -3 1
+monster m4 dragon_lord -1 -2

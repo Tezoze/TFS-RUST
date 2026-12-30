@@ -1181,6 +1181,7 @@ fn standing_on_fire_field_extends_burning_cycle() {
     let mut it = ItemType::default();
     it.server_id = 1487;
     it.type_tag = 6; // ITEM_TYPE_MAGICFIELD
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "fire".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());
@@ -1265,6 +1266,7 @@ fn fire_dot_expires_after_leaving_field() {
     let mut it = ItemType::default();
     it.server_id = 1487;
     it.type_tag = 6; // ITEM_TYPE_MAGICFIELD
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "fire".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());
@@ -1340,6 +1342,7 @@ fn energy_field_cycles_25_is_one_event_not_twenty_five() {
     let mut it = ItemType::default();
     it.server_id = 1491;
     it.type_tag = 6;
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "energy".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());
@@ -1390,6 +1393,7 @@ fn energy_dot_expires_after_leaving_field() {
     let mut it = ItemType::default();
     it.server_id = 1491;
     it.type_tag = 6;
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "energy".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());
@@ -1450,6 +1454,7 @@ fn standing_on_poison_field_extends_damage_pool() {
     let mut it = ItemType::default();
     it.server_id = 1490;
     it.type_tag = 6; // ITEM_TYPE_MAGICFIELD
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "poison".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());
@@ -1551,6 +1556,7 @@ fn stepping_on_poison_field_applies_infight() {
     let mut it = ItemType::default();
     it.server_id = 1490;
     it.type_tag = 6;
+    it.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     it.xml_attributes.insert("field".into(), "poison".into());
     it.xml_attributes
         .insert("field.initdamage".into(), "0".into());

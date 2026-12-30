@@ -118,6 +118,8 @@ pub struct PlayerSocial {
     pub party_leaving_round: u32,
     /// Party id retained for CheckFormer after leave (`GetPartyLeader(true)`).
     pub former_party_id: Option<u32>,
+    /// 772 `PartyLeader`: player id of the leader of the party the player is, or was last, in.
+    pub party_leader: Option<u32>,
     /// Last round this player attacked an aggressive monster or healed a party member
     /// (8.1 shared experience needs it within 2 minutes). `0` = never.
     pub party_activity_round: u32,

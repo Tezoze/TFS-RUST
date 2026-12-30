@@ -785,6 +785,7 @@ impl GameWorld {
     }
 
     /// `ObjectDistance(Master, AttackDest) > 8`; another floor is `INT_MAX` away (`info.c`).
+    /// A target in a protection zone is dropped the same way (`PROTECTIONZONE`).
     fn monster_attack_dest_out_of_reach(&self, cid: CreatureId) -> bool {
         let Some(CreatureKind::Monster(m)) = self.creatures.get(cid) else {
             return false;
@@ -793,7 +794,10 @@ impl GameWorld {
             return false;
         };
         let (from, to) = (m.base.position, target.position());
-        from.z != to.z || chebyshev(from, to) > 8
+        from.z != to.z
+            || chebyshev(from, to) > 8
+            || self.tile_in_protection_zone(from)
+            || self.tile_in_protection_zone(to)
     }
 
     pub(crate) fn player_todo_stop_requested(&self, cid: CreatureId) -> bool {
@@ -945,6 +949,11 @@ impl GameWorld {
                 .is_some_and(|k| std::mem::take(&mut k.base_mut().todo.catch_break));
             if caught {
                 // The catch re-armed the list; `Execute` breaks (`cract.cc:904-932`).
+                break;
+            }
+
+            // `Execute` looks at `IsDead` before every entry: a step into a fire may kill.
+            if self.creatures.get(cid).is_some_and(|k| k.base().is_dead) {
                 break;
             }
 

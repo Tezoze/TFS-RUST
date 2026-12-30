@@ -1,0 +1,16 @@
+name fuzz_627068
+seed 334437
+beats 19
+arena 13
+origin 32481 31904 5
+floor -2
+item 2773 0 0
+itemz 2122 -2 -12 -2
+player p1 1 0
+premium p1
+hp p1 2000 2000
+watch 0 0
+at 10 p1 use 2773 0 0
+wire
+at 17 p1 path w s nw se s se
+learn p1 exevo gran mas vis

@@ -1,0 +1,18 @@
+name fuzz_513964
+seed 658977
+beats 175
+arena 14
+world nonpvp
+wire
+player p1 -1 0
+vocation p1 sorcerer
+player p2 0 3
+vocation p2 druid
+level p2 60
+mana p2 1299 1746
+premium p2
+home h1 8 1
+monster h1 dworc_voodoomaster 3 11 h1
+watch 0 4
+at 173 p2 say exevo grav vita
+learn p2 exevo grav vita

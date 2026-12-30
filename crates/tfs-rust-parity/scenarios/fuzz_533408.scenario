@@ -1,0 +1,17 @@
+name fuzz_533408
+seed 687544
+beats 108
+arena 7
+wire
+player p1 -3 -1
+vocation p1 sorcerer
+level p1 74
+monster m1 beholder -4 3
+monster m3 wolf -6 6
+item 3249 -3 3
+item 3457 2 -4
+at 106 p1 attack m3
+at 103 p1 path w e w w n sw
+at 81 p1 move 3457 2 -4 2 -3
+at 59 p1 move 3249 -3 3 -3 2
+at 62 p1 tactics 2 1 1

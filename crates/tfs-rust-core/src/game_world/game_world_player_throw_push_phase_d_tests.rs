@@ -129,7 +129,7 @@ fn p4_push_monster_into_pz_rejected() {
     assert_eq!(rv, Err(ReturnValue::NotEnoughRoom)); // NOROOM
 }
 
-/// P4: push a monster with `GO_STRENGTH < 0` (`speed < 0`) → `NotEnoughRoom`.
+/// P4: push a monster with `GO_STRENGTH < 0` (`base_speed < 0`) → `NotEnoughRoom`.
 /// `crnonpl.cc:2162`: `Skills[SKILL_GO_STRENGTH]->Act < 0` → false.
 #[test]
 fn p4_push_monster_negative_go_strength_rejected() {
@@ -137,9 +137,8 @@ fn p4_push_monster_negative_go_strength_rejected() {
     let from = Position::new(100, 100, 7);
     let to = Position::new(101, 100, 7);
     let (actor, mover) = setup_push_arena_pd(&mut world, from, to);
-    // GO_STRENGTH < 0 → speed < 0.
     if let Some(k) = world.creatures.get_mut(mover) {
-        k.base_mut().speed = -1;
+        k.base_mut().base_speed = -1;
     }
 
     let rv = world.player_push_creature(actor, mover, from, to);
@@ -287,6 +286,7 @@ fn p4_c3_push_monster_onto_player_blocker_exhausted() {
     if let Some(m) = world.creatures.monster_mut(mover) {
         m.state = MonsterState::Attacking;
         m.base.attack_target = Some(target);
+        m.base.follow_target = Some(target);
     }
 
     let rv = world.player_push_creature(actor, mover, from, to);
@@ -345,6 +345,7 @@ fn p4_push_npc_outside_radius_rejected() {
         stairhop_blocked_until: None,
         follow_target: None,
         attack_target: None,
+        attack_target_wire: 0,
         master: None,
         master_is_player: false,
         summoned_creatures: 0,

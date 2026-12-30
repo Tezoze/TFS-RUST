@@ -118,6 +118,7 @@ impl GameWorld {
                 if !self.field_possible_772(pos, true) {
                     return;
                 }
+                self.remove_replaceable_magic_fields_on_tile(pos);
                 let owner = self
                     .creatures
                     .get(cid)

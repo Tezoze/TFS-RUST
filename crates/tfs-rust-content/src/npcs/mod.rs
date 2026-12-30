@@ -142,6 +142,23 @@ pub struct NpcDefinition {
     pub on_creature_move: Option<NpcCallbackId>,
 }
 
+impl NpcDefinition {
+    /// `GetRaceUnpushable`: nobody pushes an NPC of such a race, a djinn for example. The race
+    /// numbers are those of the 7.72 monster files with the flag `Unpushable`.
+    pub fn race_unpushable(&self) -> bool {
+        #[rustfmt::skip]
+        const UNPUSHABLE: &[u16] = &[
+            2, 3, 4, 6, 8, 9, 10, 11, 12, 16, 17, 18, 19, 20, 22, 23, 24, 26, 29, 34, 35, 37, 38,
+            39, 40, 41, 42, 46, 48, 49, 51, 54, 55, 57, 58, 59, 63, 64, 65, 66, 67, 68, 70, 71,
+            72, 73, 75, 77, 78, 79, 80, 83, 84, 85, 86, 87, 88, 89, 90, 91, 93, 95, 96, 97, 98,
+            99, 100, 101, 103, 104, 107, 108, 109, 110, 113, 116, 117, 118, 119, 120, 121, 123,
+            125, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 218, 219, 220, 221, 222,
+            224, 225, 229, 230, 231, 232, 233, 234,
+        ];
+        UNPUSHABLE.binary_search(&self.race).is_ok()
+    }
+}
+
 /// Frozen NPC registry: name → id → `Arc<NpcDefinition>`.
 #[derive(Debug, Default, Clone)]
 pub struct NpcDatabase {

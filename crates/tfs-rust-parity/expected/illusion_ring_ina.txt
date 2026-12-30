@@ -1,0 +1,5 @@
+scenario illusion_ring_ina
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (3 lines)
+wire: match (12 lines)

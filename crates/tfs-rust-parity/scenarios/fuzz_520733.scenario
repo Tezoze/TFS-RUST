@@ -1,0 +1,9 @@
+name fuzz_520733
+seed 450975
+beats 112
+arena 7
+player p1 0 0
+level p1 20
+at 100 p1 send u8:0x98 u16:4
+at 110 p1 send u8:0x96 u8:5 u16:4 u16:3 u8:0x6e u8:0xe3 u8:0x6f
+wire

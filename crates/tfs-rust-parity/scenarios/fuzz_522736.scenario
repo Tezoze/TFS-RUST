@@ -1,0 +1,16 @@
+name fuzz_522736
+seed 450470
+beats 4
+arena 7
+world nonpvp
+wire
+player p1 0 -1
+vocation p1 paladin
+player p2 1 3
+vocation p2 knight
+player p3 -2 1
+vocation p3 knight
+skill p3 magic 5
+equip p3 right 3160 1
+monster m1 chicken -2 4
+at 1 p3 useon 3160 right m1

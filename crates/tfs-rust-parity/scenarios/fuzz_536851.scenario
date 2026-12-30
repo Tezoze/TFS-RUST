@@ -1,0 +1,17 @@
+name fuzz_536851
+seed 478198
+beats 343
+arena 7
+hole -1 -1
+hole 0 -1
+hole 1 -1
+hole -1 0
+hole 1 0
+hole -1 1
+hole 0 1
+hole 1 1
+player p1 0 0
+monster m orc_warrior 4 0
+wire
+at 222 p1 path se s n e
+monster f2 giant_spider -1 3

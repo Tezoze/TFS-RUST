@@ -1,0 +1,15 @@
+name fuzz_501718
+seed 978697
+beats 93
+arena 7
+world enforced
+wire
+player p1 1 -2
+vocation p1 druid
+player p2 -3 0
+vocation p2 knight
+level p2 85
+monster m1 demon 4 -3
+monster m2 warlock 1 -5
+monster m3 witch 6 2
+at 23 p1 go e

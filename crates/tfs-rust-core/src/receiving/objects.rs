@@ -49,6 +49,9 @@ pub(super) fn throw(world: &mut GameWorld, conn_id: ConnId, payload: ThrowPayloa
             }
             return;
         }
+        if world.walk_already_ends_at(cid, payload.from_pos) {
+            return;
+        }
         let snapback = world.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = world.enqueue_player_move(cid, obj, payload.to_pos, payload.count) {
             // `CMoveObject` queues nothing before `ToDoGo`, so there is one snapback in all.

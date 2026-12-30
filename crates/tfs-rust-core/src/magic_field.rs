@@ -195,6 +195,12 @@ impl GameWorld {
             .unwrap_or(0)
             .abs();
         if self.creature_immune_to_field(target, field_kind) {
+            // `Damage` blocks the owner's logout before it looks at the race.
+            if let Some(owner) = self.field_owner_attacker(field_item_id)
+                && self.creatures.contains_key(owner)
+            {
+                self.damage_attacker_block(owner, target);
+            }
             // The "Trap Damage" actions still run on an immune race: the periodic
             // `Damage` returns 0 silently (`crmain.cc:582-613`), the poison rings
             // `Effect(Obj2,9)` still show, and the instant hit shows EFFECT_BLOCK_HIT
@@ -409,6 +415,7 @@ mod tests {
         let mut it = ItemType {
             server_id: server_id.get(),
             type_tag: 6,
+            flags: 1 << 2, // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
             ..Default::default()
         };
         it.xml_attributes.insert("field".into(), "fire".into());

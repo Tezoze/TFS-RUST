@@ -1,0 +1,14 @@
+# The poison roll on a target that is immune.
+name fuzz_605489
+seed 398261
+beats 287
+arena 7
+wire
+player p1 -1 -1
+vocation p1 druid
+level p1 34
+mana p1 787 1759
+monster m4 scorpion 3 -1
+at 123 p1 attack m4
+at 90 p1 say utevo res "scorpion
+learn p1 utevo res "x

@@ -1,0 +1,22 @@
+# A conjured stack falls under a field.
+name fuzz_618181
+seed 105478
+beats 60
+arena 7
+wire
+player p1 -3 0
+vocation p1 sorcerer
+player p2 0 -2
+vocation p2 paladin
+player p3 0 3
+vocation p3 sorcerer
+level p3 48
+mana p3 506 1611
+equip p3 right 3300
+equip p3 left 3249
+equip p3 ammo 3060
+monster m1 witch 5 1
+monster m3 fire_elemental -5 3
+at 58 p3 say exevo con pox
+at 24 p3 say exevo con pox
+learn p3 exevo con pox

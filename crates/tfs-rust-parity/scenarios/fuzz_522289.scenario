@@ -1,0 +1,15 @@
+name fuzz_522289
+seed 645147
+beats 207
+arena 7
+wire
+player p1 2 -1
+vocation p1 druid
+player p2 2 0
+monster m1 wolf 5 0
+monster m2 dworc_voodoomaster 3 1
+monster m3 snake 3 2
+monster m4 beholder -1 -2
+item 1949 4 1
+hole -2 -2
+at 110 p2 attack m4

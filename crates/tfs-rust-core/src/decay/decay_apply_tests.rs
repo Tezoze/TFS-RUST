@@ -939,6 +939,7 @@ fn remove_magic_field_clears_magicfield_flag() {
     const FIELD: ItemTypeId = ItemTypeId(9103);
     let mut field = ItemType::default();
     field.type_tag = 6; // ITEM_TYPE_MAGICFIELD
+    field.flags = 1 << 2; // FLAG_BLOCK_PATHFIND, `Avoid` in objects.srv
     register_type(&mut world, FIELD, field);
 
     let pos = Position::new(51, 51, 7);

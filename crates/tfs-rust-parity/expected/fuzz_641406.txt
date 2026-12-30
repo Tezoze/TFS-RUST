@@ -1,0 +1,5 @@
+scenario fuzz_641406
+heap: match (6 lines)
+rng: match (0 lines)
+state: match (6 lines)
+wire: match (13 lines)

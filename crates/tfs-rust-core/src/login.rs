@@ -137,6 +137,7 @@ pub fn player_from_loaded(
         stairhop_blocked_until: None,
         follow_target: None,
         attack_target: None,
+        attack_target_wire: 0,
         master: None,
         master_is_player: false,
         summoned_creatures: 0,
@@ -230,6 +231,7 @@ pub fn player_from_loaded(
                 .map_or(0, |g| u8::try_from(g.rank_level).unwrap_or(1)),
             party_leaving_round: 0,
             former_party_id: None,
+            party_leader: None,
             party_activity_round: 0,
         },
         town_id: p.town_id,
@@ -575,6 +577,7 @@ pub fn apply_loaded_player(
     // GAME THREAD ONLY
     world.player_by_name.insert(key.clone(), cid);
     world.player_by_guid.insert(PlayerGuid::new(guid), cid);
+    world.restore_party_invites_of(cid, guid);
 
     // 772 `TCreature::SetOnMap` (`cract.cc:314-358`): saved pos, then hometown temple Create.
     let town_id = world.creatures.get(cid).map_or(0, |k| match k {
