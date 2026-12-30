@@ -937,6 +937,7 @@ impl GameWorld {
                     // the player data with the new weight.
                     self.internal_remove_item_from_inventory_slot(cid, slot, item_id)?;
                     self.send_player_inventory_slot(cid, slot, None);
+                    self.notify_trades(item_id);
                     let added = self.internal_add_item_to_tile(to_pos, item_id, flags);
                     self.player_post_remove_notification(
                         cid,
@@ -979,8 +980,9 @@ impl GameWorld {
                     // 7.72 `Move` (`operate.cc:1404-1449`): both slots are announced, then
                     // `NotifyCreature` runs for the old and for the new body container.
                     self.internal_remove_item_from_inventory_slot(cid, *from_slot, item_id)?;
-                    self.internal_add_item_to_inventory_slot(cid, *to_slot, item_id)?;
                     self.send_player_inventory_slot(cid, *from_slot, None);
+                    self.notify_trades(item_id);
+                    self.internal_add_item_to_inventory_slot(cid, *to_slot, item_id)?;
                     self.send_player_inventory_slot(cid, *to_slot, Some(item_id));
                     self.player_post_remove_notification(
                         cid,

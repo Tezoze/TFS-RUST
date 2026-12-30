@@ -40,6 +40,10 @@ impl GameWorld {
             before != kind.base().active_conditions.len()
         });
         if removed {
+            // `SetTimer` (`crskill.c`): `CheckState` first, then the speed.
+            if self.creatures.player(target).is_some() {
+                self.send_player_icons(target);
+            }
             self.on_condition_ended(target, ConditionType::Paralyze);
         }
     }
@@ -69,10 +73,10 @@ impl GameWorld {
             if !self.creatures.contains_key(cid) {
                 return Ok(());
             }
+            self.lua_script_player_add_health(creature_u64, amount)?;
             if health_before > 0 {
                 self.clear_paralyze_after_heal_spell(cid, health_before);
             }
-            self.lua_script_player_add_health(creature_u64, amount)?;
             if health_before > 0 {
                 self.broadcast_magic_effect(pos, 13);
             }

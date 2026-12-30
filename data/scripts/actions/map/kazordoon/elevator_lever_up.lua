@@ -7,15 +7,17 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:decay()
 		Game.sendMagicEffect({x = 32636, y = 31881, z = 02}, 3)
 		Game.sendMagicEffect({x = 32636, y = 31881, z = 07}, 3)
+		return true
 	elseif item:getId() == 2773 then 
 		item:transform(2772, 1)
 		item:decay()
 		doRelocate({x = 32636, y = 31881, z = 02},{x = 32636, y = 31881, z = 07})
 		Game.sendMagicEffect({x = 32636, y = 31881, z = 02}, 3)
 		Game.sendMagicEffect({x = 32636, y = 31881, z = 07}, 3)
+		return true
 	end
 	
-	return true
+	return false
 end
 
 action:aid(2035)

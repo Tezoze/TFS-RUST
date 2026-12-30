@@ -69,7 +69,15 @@ impl GameWorld {
         }
     }
 
+    /// `TSkillBase::ProcessSkills` (`crskill.cc:1190-1203`): one timer after the other, each
+    /// with its `Event` and what that tells the clients.
     fn process_creature_skills(&mut self, cid: CreatureId) {
+        let mut idx = 0;
+        while self.process_creature_skill(cid, &mut idx) {}
+    }
+
+    /// The timer at `next`, which then names the one after it. `false` past the end.
+    fn process_creature_skill(&mut self, cid: CreatureId, next: &mut usize) -> bool {
         // C2 — Track which condition index fired an Event for field re-extension.
         // (origin, combat_type, dmg, condition_index_for_field_extend)
         let mut dot_events: Vec<DotEvent> = Vec::new();
@@ -78,7 +86,7 @@ impl GameWorld {
         let mut speed_ended = false;
         let mut speed_timer_spent = false;
         let mut invis_ended = false;
-        let mut invis_timer_spent = false;
+        let mut icons_check = false;
         let mut outfit_ended = false;
         // 772 skill numbers whose `TStrengthImpact` timer reached `Cycle == 0` this round.
         let mut strength_ended: Vec<u32> = Vec::new();
@@ -89,18 +97,21 @@ impl GameWorld {
             let fire_interval = self.mechanics.profile.conditions.fire.ticks.max(1);
             let energy_interval = self.mechanics.profile.conditions.energy.ticks.max(1);
             let Some(kind) = self.creatures.get_mut(cid) else {
-                return;
+                return false;
             };
             let base = kind.base_mut();
+            if *next >= base.active_conditions.len() {
+                return false;
+            }
             let fire_origin = base.fire_damage_origin;
             let energy_origin = base.energy_damage_origin;
             let poison_origin = base.poison_damage_origin;
             let mut drunkenness = base.drunkenness;
 
-            // 772 `TSkillBase::ProcessSkills` (`crskill.cc:1190-1203`): a spent timer is
-            // swap-and-popped out at once and the slot it leaves is processed next.
-            let mut idx = 0;
-            while idx < base.active_conditions.len() {
+            // A spent timer is swap-and-popped out at once and the slot it leaves is
+            // processed next.
+            {
+                let idx = *next;
                 let mut remove = false;
                 'body: {
                     let cond = &mut base.active_conditions[idx];
@@ -254,7 +265,10 @@ impl GameWorld {
                         ConditionType::Attributes => {
                             let mut timer = cond.skill_timer();
                             match timer.process() {
-                                TimerStep::Expired => remove = true,
+                                TimerStep::Expired => {
+                                    remove = true;
+                                    icons_check = true;
+                                }
                                 TimerStep::Event => {
                                     cond.set_skill_timer(timer);
                                     if timer.cycle == 0 {
@@ -266,7 +280,12 @@ impl GameWorld {
                         }
                         // A go-strength `MDAct` set with no timer (GM `alani fast`,
                         // `magic.cc:1505` `SetMDAct`) is not in the timer list: nothing runs.
-                        ConditionType::Haste | ConditionType::Paralyze
+                        // The same for a stealth or energy ring: it boosts the skill (`DAct`) for
+                        // as long as it is worn.
+                        ConditionType::Haste
+                        | ConditionType::Paralyze
+                        | ConditionType::Invisible
+                        | ConditionType::ManaShield
                             if cond.timer_rounds_left.is_none() => {}
                         ctype if uses_skill_timer_process(ctype) => {
                             let mut timer = cond.skill_timer();
@@ -279,7 +298,7 @@ impl GameWorld {
                                     if ctype == ConditionType::Invisible {
                                         // `TSkill::Process` on a spent illusion only runs
                                         // `CheckState`; `Event` already restored the outfit.
-                                        invis_timer_spent = true;
+                                        icons_check = true;
                                     } else if matches!(
                                         ctype,
                                         ConditionType::Haste | ConditionType::Paralyze
@@ -321,12 +340,15 @@ impl GameWorld {
                             }
                         }
                         // `TSkillIllusion` from a `TOutfitImpact` (`crskill.cc:948-962`): the
-                        // `Cycle` 1 -> 0 `Event` restores `OrgOutfit`; the spent timer is dropped
-                        // without a packet.
+                        // `Cycle` 1 -> 0 `Event` restores `OrgOutfit`; the spent timer only runs
+                        // `CheckState`.
                         ConditionType::Outfit if cond.skill_max_count > 0 => {
                             let mut timer = cond.skill_timer();
                             match timer.process() {
-                                TimerStep::Expired => remove = true,
+                                TimerStep::Expired => {
+                                    remove = true;
+                                    icons_check = true;
+                                }
                                 TimerStep::Event => {
                                     cond.set_skill_timer(timer);
                                     if timer.cycle == 0 {
@@ -375,9 +397,9 @@ impl GameWorld {
                     }
                 }
                 if remove {
-                    base.active_conditions.swap_remove(idx);
+                    crate::condition::take_timer(&mut base.active_conditions, idx);
                 } else {
-                    idx += 1;
+                    *next += 1;
                 }
             }
             base.drunkenness = drunkenness;
@@ -430,9 +452,9 @@ impl GameWorld {
                 if ev.dmg >= health {
                     ev.dmg = (health - 1).max(0);
                     if let Some(k) = self.creatures.get_mut(cid) {
-                        k.base_mut()
-                            .active_conditions
-                            .retain(|c| !(c.ctype == ConditionType::Poison && c.non_lethal));
+                        crate::condition::del_timers(&mut k.base_mut().active_conditions, |c| {
+                            c.ctype == ConditionType::Poison && c.non_lethal
+                        });
                     }
                     ended_ctypes.push(ConditionType::Poison);
                     ev.cond_idx = None;
@@ -536,7 +558,9 @@ impl GameWorld {
                 Some(kind) => (false, kind.base().is_invisible()),
                 None => (false, false),
             };
-            if !ghost && !still_invisible {
+            if self.wears_invisibility(cid) {
+                self.keep_illusion_of_ring_wearer(cid);
+            } else if !ghost && !still_invisible {
                 // The same `TSkillIllusion::Event`: the outfit, then `NotifyAllCreatures`.
                 self.restore_illusion_outfit(cid);
             }
@@ -557,10 +581,12 @@ impl GameWorld {
                 )
             });
         }
-        if outfit_ended {
+        if outfit_ended && self.wears_invisibility(cid) {
+            self.keep_illusion_of_ring_wearer(cid);
+        } else if outfit_ended {
             self.restore_illusion_outfit(cid);
         }
-        if invis_timer_spent && self.creatures.player(cid).is_some() {
+        if icons_check && self.creatures.player(cid).is_some() {
             self.send_player_icons(cid);
         }
         // PC-3a Phase 4b — client notifies on expiry (icons / speed / light / invis).
@@ -579,6 +605,7 @@ impl GameWorld {
         for ctype in ended_ctypes {
             self.on_condition_ended(cid, ctype);
         }
+        true
     }
 
     /// 772 `TSkillSoulpoints` Process/Event — +1 soul per Interval (`crskill.cc:796-807`,

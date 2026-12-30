@@ -1,0 +1,11 @@
+name fuzz_541136
+seed 779
+beats 92
+arena 7
+player p1 0 0
+player p2 1 0
+item 3267 1 1
+at 90 p2 trade 3267 1 1 p1
+wire
+at 30 p2 go e
+at 77 p1 go nw

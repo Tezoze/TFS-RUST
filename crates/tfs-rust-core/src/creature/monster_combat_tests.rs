@@ -428,6 +428,7 @@ fn test_creature_base() -> crate::creature::base::CreatureBase {
         stairhop_blocked_until: None,
         follow_target: None,
         attack_target: None,
+        attack_target_wire: 0,
         master: None,
         master_is_player: false,
         summoned_creatures: 0,

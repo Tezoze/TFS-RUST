@@ -1,0 +1,16 @@
+name fuzz_501582
+seed 703225
+beats 248
+arena 9
+world nonpvp
+player p1 0 0
+vocation p1 druid
+skill p1 magic 60
+equip p1 left 3188 3
+player p2 3 2
+vocation p2 druid
+item 3031 2 0 5
+at 10 p1 usewith 3188 left 102 2 0
+at 110 p1 path s s
+wire
+at 232 p1 move 3031 2 0 -3 2

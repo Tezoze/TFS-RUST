@@ -1,0 +1,16 @@
+name fuzz_534271
+seed 497441
+beats 610
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 9000 9000
+monster m lich 4 3
+at 20 p1 path e e w w
+at 180 p1 path e e w w
+at 220 p1 path e e w w
+at 260 p1 path e e w w
+at 580 p1 path e e w w
+wire
+monster f2 dworc_voodoomaster -2 -3
+at 239 p1 turn e

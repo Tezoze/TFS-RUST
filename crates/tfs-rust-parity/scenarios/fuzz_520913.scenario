@@ -1,0 +1,10 @@
+name fuzz_520913
+seed 510308
+beats 248
+arena 7
+player p1 0 0
+vocation p1 druid
+monster m2 rat 3 0
+pz 1 1 3 3
+wire
+at 219 p1 path se ne w sw nw n nw nw ne

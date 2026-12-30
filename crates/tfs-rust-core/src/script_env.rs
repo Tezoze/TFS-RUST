@@ -45,6 +45,8 @@ pub struct ScriptEnv {
     /// The one creature a `combat:execute` acts on while an `onCastSpell` runs: the target of a
     /// rune that is not aggressive, or the caster of an `isSelfTarget` spell.
     pub(crate) combat_only_target: Option<CreatureId>,
+    /// The healing rune that runs was refused (`Heal` throws `NOTACCESSIBLE` on a non-PvP world).
+    pub(crate) heal_refused: bool,
 }
 
 impl Default for ScriptEnv {
@@ -60,6 +62,7 @@ impl Default for ScriptEnv {
             next_window_text_id: 0,
             rune_effect_exhaust: false,
             combat_only_target: None,
+            heal_refused: false,
         }
     }
 }

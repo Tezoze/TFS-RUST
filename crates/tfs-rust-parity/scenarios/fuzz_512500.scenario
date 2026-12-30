@@ -1,0 +1,11 @@
+name fuzz_512500
+seed 18795
+beats 64
+arena 7
+wire
+player p1 3 1
+vocation p1 sorcerer
+monster m1 minotaur_guard 6 6
+monster m2 amazon -5 -6
+monster m3 orc -3 -1
+monster m5 dragon_lord -3 3

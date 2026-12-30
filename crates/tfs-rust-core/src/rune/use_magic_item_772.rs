@@ -8,7 +8,7 @@ use tfs_rust_content::spells::RuneSpellDef;
 
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::monster::illusion::{IllusionOutfit, is_illusion_condition};
+use crate::monster::illusion::IllusionOutfit;
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 
@@ -90,7 +90,7 @@ impl GameWorld {
             let list = &mut k.base_mut().active_conditions;
             match list.iter().position(|c| c.ctype == ConditionType::Poison) {
                 Some(i) => {
-                    list.swap_remove(i);
+                    crate::condition::take_timer(list, i);
                     true
                 }
                 None => false,
@@ -105,8 +105,8 @@ impl GameWorld {
     }
 
     /// `ObjectIllusion` (`magic.cc:2481`): a creature or an unmovable object (grounds
-    /// included) is `NOTMOVABLE`; otherwise, unless an illusion is already running, the
-    /// caster looks like the object for `seconds` rounds (7.72: 200). `UseMagicItem` aims at a creature on
+    /// included) is `NOTMOVABLE`; otherwise, unless the caster wears a stealth ring, they
+    /// look like the object for `seconds` rounds (7.72: 200). `UseMagicItem` aims at a creature on
     /// the field whenever there is one (`magic.cc:4103-4118`).
     fn rune_object_illusion(
         &mut self,
@@ -132,11 +132,7 @@ impl GameWorld {
             return Err(ReturnValue::NotMoveable);
         };
         self.rune_check_mana(cid, 1000);
-        let has_illusion = self
-            .creatures
-            .get(cid)
-            .is_some_and(|k| k.base().active_conditions.iter().any(is_illusion_condition));
-        if !has_illusion {
+        if !self.wears_invisibility(cid) {
             let outfit = IllusionOutfit {
                 look_type: 0,
                 look_head: 0,

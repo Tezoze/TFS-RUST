@@ -11,11 +11,13 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 32218, y = 31844, z = 14}, 12)
 		Game.sendMagicEffect({x = 32219, y = 31843, z = 14}, 12)
 		Game.sendMagicEffect({x = 32219, y = 31845, z = 14}, 12)
+		return true
 	elseif item:getId() == 2773 then 
 		item:getPosition():sendMagicEffect(12)
 		doTargetCombatHealth(0, player, COMBAT_FIREDAMAGE, -170, -170)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2027)

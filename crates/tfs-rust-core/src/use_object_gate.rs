@@ -96,6 +96,24 @@ impl GameWorld {
         None
     }
 
+    /// `ToDoGo` throws `NOERROR` when the running list already ends with a step to `pos`:
+    /// a click on something out of reach while the player walks to its very square is
+    /// dropped without an answer, and the walk goes on (`cract.c` `ToDoGo`).
+    pub(crate) fn walk_already_ends_at(
+        &self,
+        cid: crate::ids::CreatureId,
+        pos: tfs_rust_common::Position,
+    ) -> bool {
+        pos.x != 0xFFFF
+            && !self.object_in_range(cid, pos, 1)
+            && self.creatures.get(cid).is_some_and(|k| {
+                let b = k.base();
+                b.todo.locked
+                    && b.todo.queue.back() == Some(&crate::creature::todo::CreatureAction::Go)
+                    && b.walk_destinations.front() == Some(&pos)
+            })
+    }
+
     /// 7.72 `LockToDo`: a started list is still running (a step, a wait or an attack
     /// waiting for its turn). `ToDoYield` does nothing then (`cract.c:908-912`).
     pub(crate) fn player_todo_list_running(&self, cid: crate::ids::CreatureId) -> bool {

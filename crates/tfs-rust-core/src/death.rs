@@ -314,11 +314,12 @@ pub fn handle_creature_death(
             _ => 0,
         };
 
-        let mut killer_entries: Vec<(CreatureId, u64)> = damage_map
+        // In the order of the combat list, the first attacker first (`crcombat.c`
+        // `DistributeExperiencePoints`).
+        let killer_entries: Vec<(CreatureId, u64)> = damage_map
             .iter_active()
             .map(|(id, dmg, _)| (id, dmg))
             .collect();
-        killer_entries.sort_by_key(|(id, _)| *id);
 
         let shares: Vec<u64> = killer_entries.iter().map(|(_, dmg)| *dmg).collect();
         // M8 — Use the monotonic `CombatDamage` accumulator as the denominator (C++

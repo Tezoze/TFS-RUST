@@ -1,0 +1,5 @@
+scenario illusion_cancel_ring
+heap: match (4 lines)
+rng: match (0 lines)
+state: match (2 lines)
+wire: match (10 lines)

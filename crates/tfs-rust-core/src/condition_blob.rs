@@ -231,16 +231,16 @@ fn write_one(w: &mut PropWriteStream, cond: &ActiveCondition, now_ms: u64) {
         ConditionData::Outfit {
             look_type,
             look_type_ex,
+            colors,
         } => {
             w.write_u8(CONDITIONATTR_OUTFIT);
             // `Outfit_t` — `enums.h:500-509` (raw struct write).
             w.write_u16((*look_type).clamp(0, i32::from(u16::MAX)) as u16);
             w.write_u16(*look_type_ex);
             w.write_u16(0); // lookMount
-            w.write_u8(0); // head
-            w.write_u8(0);
-            w.write_u8(0);
-            w.write_u8(0);
+            for color in colors.unwrap_or_default() {
+                w.write_u8(color); // head, body, legs, feet
+            }
             w.write_u8(0); // addons
             w.write_u8(0); // struct padding to sizeof(Outfit_t)==12
         }
@@ -317,6 +317,7 @@ struct PartialCond {
     light_color: Option<u8>,
     look_type: Option<i32>,
     look_type_ex: Option<u16>,
+    look_colors: Option<[u8; 4]>,
     health_gain: Option<i32>,
     health_ticks_ms: Option<u32>,
     mana_gain: Option<i32>,
@@ -390,6 +391,7 @@ impl PartialCond {
             ConditionType::Outfit => ConditionData::Outfit {
                 look_type: self.look_type.unwrap_or(0),
                 look_type_ex: self.look_type_ex.unwrap_or(0),
+                colors: self.look_colors,
             },
             ConditionType::Regeneration => ConditionData::Regeneration {
                 health_gain: self.health_gain.unwrap_or(0),
@@ -522,6 +524,7 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
             light_color: None,
             look_type: None,
             look_type_ex: None,
+            look_colors: None,
             health_gain: None,
             health_ticks_ms: None,
             mana_gain: None,
@@ -615,11 +618,9 @@ pub fn deserialize_conditions(blob: &[u8]) -> Vec<ActiveCondition> {
                         break;
                     };
                     let _ = stream.read_u16(); // mount
-                    let _ = stream.read_u8();
-                    let _ = stream.read_u8();
-                    let _ = stream.read_u8();
-                    let _ = stream.read_u8();
-                    let _ = stream.read_u8();
+                    let colors = [0; 4].map(|_: u8| stream.read_u8().unwrap_or(0));
+                    partial.look_colors = (colors != [0; 4]).then_some(colors);
+                    let _ = stream.read_u8(); // addons
                     let _ = stream.read_u8(); // struct padding
                     partial.look_type = Some(i32::from(look_type));
                     partial.look_type_ex = Some(look_type_ex);

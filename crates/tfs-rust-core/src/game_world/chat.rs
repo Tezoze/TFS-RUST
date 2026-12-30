@@ -123,6 +123,9 @@ impl GameWorld {
         if !self.creatures.player(cid).is_some() {
             return;
         }
+        if self.is_line_to_no_channel(speak_class, channel_id) {
+            return;
+        }
         let Some(speak_class) = self.ctalk_mode(cid, speak_class, receiver, text) else {
             return;
         };
@@ -163,6 +166,16 @@ impl GameWorld {
         self.todo_start_from_action(cid, 1);
     }
 
+    /// 7.72 `CTalk` drops a line for a channel number past `GetNumberOfChannels` before
+    /// every other check.
+    fn is_line_to_no_channel(&self, speak_class: u8, channel_id: u16) -> bool {
+        matches!(
+            speak_class,
+            TALKTYPE_CHANNEL_Y | TALKTYPE_CHANNEL_R1 | TALKTYPE_CHANNEL_R2
+        ) && channel_id >= self.chat.next_private_channel_id
+            && self.chat.get_channel(channel_id).is_none()
+    }
+
     /// 7.72 `CTalk` mode checks (`chat/talk_mode_772.rs`) before the line is queued; the
     /// yell level knob keeps its premium bypass.
     fn ctalk_mode(&mut self, cid: CreatureId, mode: u8, receiver: &str, text: &str) -> Option<u8> {
@@ -190,6 +203,9 @@ impl GameWorld {
         receiver: &str,
         text: &str,
     ) {
+        if self.is_line_to_no_channel(speak_class, channel_id) {
+            return;
+        }
         let Some(speak_class) = self.ctalk_mode(cid, speak_class, receiver, text) else {
             return;
         };
@@ -222,6 +238,19 @@ impl GameWorld {
         if let Some(p) = self.creatures.player_mut(cid) {
             p.last_activity = Instant::now();
         }
+
+        // `CTalk`: a line for a channel the player is not in is said aloud.
+        let speak_class = if self.codec.version() == tfs_rust_common::ProtocolVersion::V772
+            && matches!(
+                speak_class,
+                TALKTYPE_CHANNEL_Y | TALKTYPE_CHANNEL_R1 | TALKTYPE_CHANNEL_R2
+            )
+            && !self.chat.is_user_in_channel(channel_id, cid)
+        {
+            TALKTYPE_SAY
+        } else {
+            speak_class
+        };
 
         // 8.2 NPC channel: only the NPCs hear the line (`npc/channel.rs`).
         if speak_class == tfs_rust_net::talk_modes::TALK_TO_NPC {
@@ -1035,7 +1064,18 @@ impl GameWorld {
             self.log_player_speech(cid, i32::from(speak_class), i32::from(channel_id), text);
         for conn_id in recipients {
             let wire_statement = match self.sessions.conn_to_creature.get(&conn_id).copied() {
-                Some(listener) => self.log_listener(statement_id, listener),
+                Some(listener) => {
+                    let logged = self.log_listener(statement_id, listener);
+                    // `Talk` (`operate.c`): lines in the public channels and Tutor carry their
+                    // id to everyone. From 8.56 `log_listener` decides.
+                    if !self.codec.version().caps().statement_reports
+                        && matches!(channel_id, 2 | 4..=7)
+                    {
+                        statement_id
+                    } else {
+                        logged
+                    }
+                }
                 None => 0,
             };
             let wire = ToChannelWire {
@@ -1269,15 +1309,10 @@ impl GameWorld {
         // — `game.cpp:1906-1908`. Fan-out to all online players via the era-aware codec (772 omits
         // the `u16 level` field, `gameserver/src/protocolgame.cpp:1465`).
         let statement_id = self.log_player_speech(cid, i32::from(TALKTYPE_BROADCAST), 0, text);
-        let target_conns: Vec<(ConnId, CreatureId)> = self
-            .sessions
-            .conn_to_creature
-            .iter()
-            .map(|(&conn, &id)| (conn, id))
-            .collect();
-
-        for (target_conn, listener) in target_conns {
-            let wire_statement = self.log_listener(statement_id, listener);
+        for target_conn in self.broadcast_recipient_conns() {
+            let listener = self.sessions.conn_to_creature.get(&target_conn).copied();
+            let wire_statement =
+                listener.map_or(0, |listener| self.log_listener(statement_id, listener));
             let wire = PrivateMessageWire {
                 speaker_name: Some(speaker_name.clone()),
                 level: speaker_level as u16,
@@ -1537,12 +1572,9 @@ impl GameWorld {
         let removed = if let Some(kind) = self.creatures.get_mut(cid) {
             let base = kind.base_mut();
             let before = base.active_conditions.len();
-            if sub_id == 0 {
-                base.active_conditions.retain(|c| c.ctype != rust_ctype);
-            } else {
-                base.active_conditions
-                    .retain(|c| !(c.ctype == rust_ctype && c.sub_id == sub_id));
-            }
+            crate::condition::del_timers(&mut base.active_conditions, |c| {
+                c.ctype == rust_ctype && (sub_id == 0 || c.sub_id == sub_id)
+            });
             before != base.active_conditions.len()
         } else {
             false
@@ -1731,6 +1763,7 @@ impl GameWorld {
                     ConditionData::Outfit {
                         look_type,
                         look_type_ex,
+                        ..
                     } => Some((look_type, look_type_ex)),
                     _ => None,
                 })
@@ -1878,6 +1911,7 @@ pub(crate) fn active_condition_from_apply_spec(
             ConditionData::Outfit {
                 look_type: spec.look_type,
                 look_type_ex: u16::try_from(spec.look_type_ex).unwrap_or(0),
+                colors: None,
             },
             rounds_from_ticks,
             0,

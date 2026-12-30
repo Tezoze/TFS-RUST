@@ -1,0 +1,12 @@
+name fuzz_514643
+seed 389347
+beats 104
+arena 7
+wire
+player p1 2 -3
+vocation p1 druid
+mana p1 382 1979
+skill p1 magic 25
+equip p1 right 3177 3
+monster m2 orc_spearman 3 3
+at 86 p1 useon 3177 right m2

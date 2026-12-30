@@ -1,0 +1,9 @@
+name fuzz_520379
+seed 867344
+beats 90
+arena 7
+player p1 0 0
+player p2 1 0
+at 88 p2 trade 3267 1 1 p1
+wire
+at 88 p2 trade 3267 1 1 p1

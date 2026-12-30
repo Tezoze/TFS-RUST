@@ -187,8 +187,10 @@ fn apply_health_delta(
             // Stamp even when attacker is None (env / DoT origin gone) — `RecordDeath` remarks.
             base.last_damage_type = combat_type;
             let lost = (old_hp - new_hp) as u64;
+            // `Damage(Attacker, …)`: the murderer is whoever dealt this very hit, or nobody
+            // when it is the poison of a creature that is gone.
+            base.last_hit_by = attacker;
             if let Some(aid) = attacker {
-                base.last_hit_by = Some(aid);
                 if let Some(c) = credit {
                     // 772 summon split (`crmain.cc:698-703`). The original binary adds the
                     // responsible master's half first, then the attacker's (fusion32 adds the
@@ -225,7 +227,7 @@ fn dispel_conditions(
     };
     let base = kind.base_mut();
     let before = base.active_conditions.len();
-    base.active_conditions.retain(|c| c.ctype != dtype);
+    crate::condition::del_timers(&mut base.active_conditions, |c| c.ctype == dtype);
     before != base.active_conditions.len()
 }
 

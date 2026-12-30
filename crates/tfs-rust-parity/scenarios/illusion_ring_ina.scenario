@@ -1,0 +1,15 @@
+name illusion_ring_ina
+seed 77
+beats 1400
+arena 5
+wire
+player p1 0 0
+vocation p1 sorcerer
+level p1 60
+mana p1 1800 1800
+player p2 2 0
+learn p1 utana vid
+learn p1 utevo res ina "x
+item 3049 -1 0
+at 5 p1 take 3049 -1 0 finger
+at 65 p1 say utevo res ina "wolf

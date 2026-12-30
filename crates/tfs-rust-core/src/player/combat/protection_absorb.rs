@@ -37,10 +37,17 @@ impl GameWorld {
         }
         let absorb_idx = combat_absorb_index(combat_type);
         let mut wear: Vec<ItemId> = Vec::new();
-        for slot_iid in slots.iter().flatten().copied() {
+        for (slot, slot_iid) in (1u8..).zip(slots) {
+            let Some(slot_iid) = slot_iid else {
+                continue;
+            };
             let Some(item) = self.items.get(slot_iid) else {
                 continue;
             };
+            // `BODYPOSITION == b`: a talisman in the hand protects nobody.
+            if !self.item_boosts_in_slot(item.item_type, slot) {
+                continue;
+            }
             let Some(it) = self.items_db.items.get(&item.item_type) else {
                 continue;
             };
@@ -127,6 +134,7 @@ mod tests {
         let cid = insert_player(&mut world, test_player("Might", Position::new(100, 100, 7)));
         let mut it = ItemType {
             id: 2164,
+            slot_position: 1 << (InventorySlot::Ring as u32 - 1),
             charges: 20,
             ..Default::default()
         };
@@ -169,6 +177,7 @@ mod tests {
         let cid = insert_player(&mut world, test_player("Ssa", Position::new(100, 100, 7)));
         let mut it = ItemType {
             id: 2197,
+            slot_position: 1 << (InventorySlot::Necklace as u32 - 1),
             charges: 5,
             ..Default::default()
         };
@@ -225,6 +234,7 @@ mod tests {
         }
         let mut it = ItemType {
             id: 2164,
+            slot_position: 1 << (InventorySlot::Ring as u32 - 1),
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 100;
@@ -291,6 +301,7 @@ mod tests {
         }
         let mut it = ItemType {
             id: 2164,
+            slot_position: 1 << (InventorySlot::Ring as u32 - 1),
             ..Default::default()
         };
         it.abilities.absorb_percent[combat_absorb_index(CombatType::Physical)] = 20;

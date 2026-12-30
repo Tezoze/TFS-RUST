@@ -1,0 +1,14 @@
+# An NPC with a queue remembers who spoke last.
+name fuzz_602940
+seed 823114
+beats 163
+arena 7
+player p1 0 0
+player p2 0 2
+npc al aldee 2 1
+at 5 p2 say hi
+at 5 p1 say hi
+at 92 p1 say bye
+at 160 p1 say hi
+at 161 p2 say hi
+wire

@@ -1,0 +1,19 @@
+name fuzz_501307
+seed 745529
+beats 137
+arena 14
+world enforced
+wire
+player p1 2 2
+vocation p1 knight
+level p1 60
+player p2 -3 2
+vocation p2 paladin
+home h1 6 3
+monster h1 rabbit 1 -3 h1
+monster h2 rabbit 2 -4 h1
+monster h3 rabbit 0 -3 h1
+monster m1 monk 3 5
+monster m2 ghoul 6 -5
+monster m4 rat 0 0
+at 13 p1 go nw

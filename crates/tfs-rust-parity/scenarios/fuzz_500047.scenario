@@ -1,0 +1,22 @@
+name fuzz_500047
+seed 468084
+beats 182
+arena 7
+wire
+player p1 -3 2
+player p2 -3 0
+vocation p2 paladin
+level p2 47
+hp p2 496 888
+player p3 3 3
+vocation p3 druid
+level p3 62
+hp p3 54 1481
+monster m1 crypt_shambler -2 -6
+monster m2 scorpion 2 -5
+monster m3 giant_spider -5 4
+item 3264 -6 3
+at 35 p3 follow m1
+at 43 p2 go sw
+at 19 p2 go s
+at 90 p2 move 3264 -6 3 3 -3

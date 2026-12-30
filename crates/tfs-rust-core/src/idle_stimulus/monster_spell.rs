@@ -363,8 +363,8 @@ impl GameWorld {
                 // SetTimer`) announces the speed once (`crskill.cc:715-740`, `:1206-1216`).
                 // No `Damage`, so no attacker mark or damage stimulus.
                 if let Some(kind) = self.creatures.get_mut(target_id) {
-                    kind.base_mut().active_conditions.retain(|c| {
-                        !matches!(c.ctype, ConditionType::Haste | ConditionType::Paralyze)
+                    crate::condition::del_timers(&mut kind.base_mut().active_conditions, |c| {
+                        matches!(c.ctype, ConditionType::Haste | ConditionType::Paralyze)
                     });
                 }
                 crate::combat::apply_condition(&mut self.creatures, target_id, cond);
@@ -382,6 +382,15 @@ impl GameWorld {
             } => {
                 // `TDrunkenImpact::handleCreature` needs `IsAggressionValid` (`magic.cc:276`).
                 if caster_id == target_id {
+                    return;
+                }
+                // The race flag `NoParalyze` keeps a monster sober too (`magic.c`
+                // `TDrunkenImpact`).
+                if self
+                    .creatures
+                    .get(target_id)
+                    .is_some_and(creature_immune_paralyze)
+                {
                     return;
                 }
                 // 772 `TDrunkenImpact` (`magic.cc:255-285`): Power = drunkness/20 ≤ 6.
@@ -425,6 +434,17 @@ impl GameWorld {
                         });
                         if running && self.creatures.player(target_id).is_some() {
                             self.send_player_icons_timer_cleared(target_id, ConditionType::Drunk);
+                        }
+                        // `TDrunkenImpact` never asks whether the victim just died: the timer
+                        // runs on the body until the round ends.
+                        if self
+                            .creatures
+                            .get(target_id)
+                            .is_some_and(|k| k.base().is_dead)
+                        {
+                            crate::combat::apply_condition(&mut self.creatures, target_id, cond);
+                            self.on_condition_started(target_id, ConditionType::Drunk);
+                            return;
                         }
                         let params = CombatParams {
                             origin: crate::combat::HitOrigin::Spell,

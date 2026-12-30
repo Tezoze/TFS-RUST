@@ -1,0 +1,28 @@
+name fuzz_534404
+seed 198072
+beats 97
+arena 7
+wire
+player p1 -2 3
+vocation p1 druid
+hp p1 1043 1212
+equip p1 left 3176 2
+player p2 1 -3
+vocation p2 druid
+hp p2 169 229
+equip p2 right 3300
+monster m1 orc_shaman 6 6
+monster m2 hunter -1 -4
+monster m3 deer -3 -1
+monster m4 vampire 0 3
+monster m5 stalker 5 5
+item 1112 4 0
+at 16 p2 say utani gran hur
+at 4 p2 attack m5
+at 48 p1 move 1112 4 0 -1 1
+at 63 p2 attack m4
+at 68 p1 go sw
+at 95 p2 path se s nw w nw n n se sw
+at 53 p2 move 99 -1 3 -2 3
+at 56 p1 useon 3176 left m1
+at 9 p2 path nw n ne

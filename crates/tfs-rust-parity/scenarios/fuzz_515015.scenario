@@ -1,0 +1,17 @@
+name fuzz_515015
+seed 666320
+beats 274
+arena 7
+player p1 0 0
+vocation p1 knight
+level p1 100
+hp p1 9000 9000
+monster m lich 4 3
+at 20 p1 path e e w w
+at 60 p1 path e e w w
+at 100 p1 path e e w w
+at 140 p1 path e e w w
+at 180 p1 path e e w w
+at 220 p1 path e e w w
+wire
+monster f2 poison_spider -1 4

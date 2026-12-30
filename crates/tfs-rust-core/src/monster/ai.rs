@@ -19,9 +19,9 @@ use tfs_rust_common::enums::{CombatType, Direction, ZoneType};
 
 use crate::combat::{CombatDamage, CombatParams, FightMode, weapon_damage};
 use crate::creature::{ChaseMode, CreatureKind, MonsterState};
-use crate::creature::{creature_immune_poison, melee_poison_on_hit, roll_target_defense};
+use crate::creature::{melee_poison_on_hit, roll_target_defense};
 use crate::game_world::{GameWorld, monster_can_see};
-use crate::ids::CreatureId;
+use crate::ids::{CreatureId, ItemId};
 use crate::monster::distance_step::{
     distance_x, distance_y, offset_x, offset_y, search_flight_field,
 };
@@ -211,6 +211,22 @@ pub struct TShortwayFillTile {
     pub walkable: bool,
     /// Ground `WAYPOINTS` when walkable terrain exists; `-1` when blocked or no bank.
     pub wp: i32,
+}
+
+/// What a monster finds on a square it wants to step on
+/// ([`GameWorld::monster_square_verdict`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SquareVerdict {
+    /// Nothing in the way.
+    Free,
+    /// `return false`: something it can neither ignore nor shove.
+    Refused,
+    /// A player stands there: `Target = 0; throw EXHAUSTED`.
+    Player,
+    /// A monster it kicks away (`KickCreature`).
+    Kick(CreatureId),
+    /// A box or field it shoves away (`KickBoxes`).
+    Shove(ItemId),
 }
 
 impl GameWorld {
@@ -450,10 +466,9 @@ impl GameWorld {
         let _trace_atk = crate::sim_glibc_rand::sim_rng_trace_site("melee_attack_probe");
 
         let defense_snap = self.melee_defense_snapshot_for(target_id);
-        let Some(target_immune_poison) = self.creatures.get(target_id).map(creature_immune_poison)
-        else {
+        if self.creatures.get(target_id).is_none() {
             return;
-        };
+        }
 
         if let Some(k) = self.creatures.get_mut(cid) {
             k.base_mut().delay_attack_ms(server_ms, 200);
@@ -565,15 +580,14 @@ impl GameWorld {
             k.base_mut().activate_learning();
         }
 
-        if !target_immune_poison
-            && let Some(cond) = melee_poison_on_hit(
-                poison_cycles,
-                attack_roll,
-                defense_roll,
-                damage_done,
-                &self.parity_rng,
-            )
-        {
+        // The rolls come before `Damage` finds the target immune.
+        if let Some(cond) = melee_poison_on_hit(
+            poison_cycles,
+            attack_roll,
+            defense_roll,
+            damage_done,
+            &self.parity_rng,
+        ) {
             // 772 CloseAttack poison → `Damage(…, DAMAGE_POISON_PERIODIC)` (`crcombat.cc:660`).
             let strength = match cond.data {
                 crate::condition::ConditionData::Damage { total_rank, .. } => total_rank,
@@ -611,15 +625,6 @@ impl GameWorld {
             && let Some(k) = self.creatures.get_mut(cid)
         {
             k.base_mut().attack_target = None;
-        }
-
-        // C++ panic melee at band 1 — observable `combat_state` logs `attacking` after first hit.
-        if cheb == 1
-            && let Some(m) = self.creatures.monster_mut(cid)
-            && m.state == MonsterState::Panic
-            && m.melee_skill > 0
-        {
-            m.state = MonsterState::Attacking;
         }
 
         if let Some(m) = self.creatures.monster(cid) {
@@ -687,7 +692,9 @@ impl GameWorld {
             Some(CreatureKind::Monster(m)) => (
                 goal_band
                     .unwrap_or_else(|| self.monster_effective_target_distance(m.target_distance)),
-                m.is_fleeing(),
+                // A given band is `CanToDoAttack`'s walk to the target, which a monster hurt
+                // below its flight limit still makes for an attack queued earlier.
+                goal_band.is_none() && m.is_fleeing(),
                 m.base.is_summon(),
                 m.base.has_follow_path,
             ),
@@ -964,29 +971,22 @@ impl GameWorld {
         &mut self,
         cid: CreatureId,
     ) -> MonsterCombatCloseChaseEnqueue {
-        let (chase_mode, attack_id, pos, fleeing) = {
+        let (chase_mode, attack_id, pos) = {
             let Some(m) = self.creatures.monster(cid) else {
                 return MonsterCombatCloseChaseEnqueue::Skipped;
             };
-            (
-                m.base.chase_mode,
-                m.base.attack_target,
-                m.base.position,
-                m.is_fleeing(),
-            )
+            (m.base.chase_mode, m.base.attack_target, m.base.position)
         };
-        if chase_mode != ChaseMode::Close || fleeing {
+        // A monster hurt below its flight limit while an attack was already queued still
+        // follows (`CanToDoAttack` does not ask); it turns to flee at its next idle turn.
+        if chase_mode != ChaseMode::Close {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         }
         let Some(attack_id) = attack_id else {
             return MonsterCombatCloseChaseEnqueue::Skipped;
         };
-        debug_assert!(
-            self.creatures
-                .get(cid)
-                .is_none_or(|k| { k.base().follow_target == Some(attack_id) }),
-            "close-chase repath requires follow_target == attack_target"
-        );
+        // `AttackDest` counts here, not `Target`: a challenge gives a monster a new target
+        // while the attack on the old one is still queued.
         // No alive check: `CanToDoAttack` chases a player who just died while the body is
         // still on the map (`crcombat.cc:454-498`).
         let Some(target_pos) = self.creatures.get(attack_id).map(|k| k.position()) else {
@@ -1210,7 +1210,8 @@ impl GameWorld {
         } else {
             1
         };
-        if chebyshev(pos, target_pos) != band {
+        let distance = chebyshev(pos, target_pos);
+        if distance > band || (band > 1 && distance != band) {
             return false;
         }
         // The dance roll and sidestep go by `Target` alone, attacking or not
@@ -1362,7 +1363,14 @@ impl GameWorld {
                 }
             }
         }
-        self.monster_idle_chase_repath(cid, repath_reason, CHASE_PATH_MAX_STEPS, false)
+        // `ToDoGo(master, MustReach=false, 3)`: a distance fighter walks up to its master too.
+        self.monster_idle_chase_repath_band(
+            cid,
+            repath_reason,
+            CHASE_PATH_MAX_STEPS,
+            false,
+            Some(1),
+        )
     }
 
     /// Apply A* path or return false so caller can try one-tile fallbacks.
@@ -1948,6 +1956,19 @@ impl GameWorld {
     /// those are [`Self::monster_tshortway_fill_walkable`]'s responsibility. Used by
     /// [`Self::monster_can_occupy_chase_tile`] for single-step gates (dance/roam/flee/chase).
     pub(crate) fn monster_move_possible_planning(&self, cid: CreatureId, pos: Position) -> bool {
+        self.monster_square_verdict(cid, pos, false) == SquareVerdict::Free
+    }
+
+    /// `TMonster::MovePossible` over the square's things, in their order (`crnonpl.c`). With
+    /// `execute` it ends at the first thing the monster has to shove or at a player: the
+    /// original acts on that one before it sees what lies under it (a player on a fire field
+    /// is `EXHAUSTED`, a box on a fire field is shoved away before the step is refused).
+    pub(crate) fn monster_square_verdict(
+        &self,
+        cid: CreatureId,
+        pos: Position,
+        execute: bool,
+    ) -> SquareVerdict {
         let (
             spawn,
             start,
@@ -1955,13 +1976,12 @@ impl GameWorld {
             home_radius,
             creature_radius,
             can_push_creatures,
-            can_push_items,
             immunity_poison,
             immunity_fire,
             immunity_energy,
             see_invisible,
             state,
-            chase_target,
+            target,
             master,
         ) = match self.creatures.get(cid) {
             Some(CreatureKind::Monster(m)) => (
@@ -1974,29 +1994,30 @@ impl GameWorld {
                 },
                 m.radius,
                 m.can_push_creatures,
-                m.can_push_items,
                 m.immunity_poison,
                 m.immunity_fire,
                 m.immunity_energy,
                 m.see_invisible,
                 m.state,
-                m.base.attack_target.or(m.base.follow_target),
+                m.base.follow_target,
                 m.base.master,
             ),
-            _ => return false,
+            _ => return SquareVerdict::Refused,
         };
+        // `CanKickBoxes`: a summon kicks what its master can (`crnonpl.c`).
+        let can_push_items = self.monster_can_kick_boxes(cid);
         // C++ skips home and creature Radius when `ATTACKING|PANIC` (`crnonpl.cc:2148-2159`).
         // `Home == 0` (`home_radius <= 0`) is never leashed (`crnonpl.cc:1516`).
         if state != MonsterState::Attacking && state != MonsterState::Panic {
             if let Some(leash) = Self::monster_roam_leash_radius(home_radius)
                 && !is_in_spawn_range(pos, spawn, leash, cfg.despawn_z_range)
             {
-                return false;
+                return SquareVerdict::Refused;
             }
             // `TCreature::Radius` — Chebyshev from `startx/starty`, the creation tile (original
             // binary `TMonster::MovePossible` reads `this+0x264/0x268`; fusion32 uses `posx`).
             if chebyshev(pos, start) > creature_radius {
-                return false;
+                return SquareVerdict::Refused;
             }
         }
         // `Skills[SKILL_GO_STRENGTH]->Act < 0`: the monster may not move at all
@@ -2006,34 +2027,36 @@ impl GameWorld {
             .get(cid)
             .is_some_and(|k| k.base().base_speed < 0)
         {
-            return false;
+            return SquareVerdict::Refused;
         }
         let Some(tile) = self.map.get_tile(pos) else {
-            return false;
+            return SquareVerdict::Refused;
         };
         // C++ `MovePossible` blocks house tiles (`crnonpl.cc:2168` `IsHouse(x,y,z)`).
         if matches!(tile, crate::tile::Tile::House(_)) {
-            return false;
+            return SquareVerdict::Refused;
         }
         let body = tile.body();
         // Only protection zones (and houses, above): a trapdoor or pitfall without an `Avoid`
         // flag is a floor like any other, and the monster falls. Stairs, holes and teleporters
         // have the flag and are refused below.
-        if (body.flags & tilestate::PROTECTIONZONE) != 0 {
-            return false;
+        if (body.flags & tilestate::PROTECTIONZONE) != 0
+            || crate::walk::walk_tile::refuses_monster_floor_change(body)
+        {
+            return SquareVerdict::Refused;
         }
 
-        let chain = body.map_object_chain();
+        let chain = self.cip_object_chain(body);
         // `GetFirstObject` must be a BANK ground (`crnonpl.cc:2187-2189`).
         if body.ground.is_none() {
-            return false;
+            return SquareVerdict::Refused;
         }
         for entry in &chain {
             match entry {
                 // Ground BANK with objects.srv Unpass (incl. Bank+wp0 after cliff clear-solid).
                 MapStackEntry::Ground(server_id) => {
                     if self.items_db.is_unpassable_for_field(*server_id) {
-                        return false;
+                        return SquareVerdict::Refused;
                     }
                     // Ground AVOID: Bank+Avoid grounds (trapdoors, stairs with `Avoid`
                     // in objects.srv) map to OTB `blockPathFind`. Monsters treat these
@@ -2054,7 +2077,7 @@ impl GameWorld {
                         if !ignore_hazard
                             && (self.items_db.is_immovable(*server_id) || !can_push_items)
                         {
-                            return false;
+                            return SquareVerdict::Refused;
                         }
                     }
                 }
@@ -2064,66 +2087,75 @@ impl GameWorld {
                         continue;
                     }
                     if state != MonsterState::Attacking && state != MonsterState::Panic {
-                        return false;
+                        return SquareVerdict::Refused;
                     }
-                    if chase_target.is_none() {
-                        return false;
+                    if target.is_none() {
+                        return SquareVerdict::Refused;
                     }
                     if !can_push_creatures {
-                        return false;
+                        return SquareVerdict::Refused;
                     }
-                    if Some(*tile_c) == chase_target {
-                        return false;
+                    if Some(*tile_c) == target {
+                        return SquareVerdict::Refused;
                     }
                     if master == Some(*tile_c) {
-                        return false;
+                        return SquareVerdict::Refused;
                     }
                     let Some(other) = self.creatures.get(*tile_c) else {
-                        return false;
+                        return SquareVerdict::Refused;
                     };
                     // C++ `MovePossible` invisibility gate (`crnonpl.cc:2221-2223`): a blocker
                     // the mover can't see (no SeeInvisible + blocker invisible) is a hard block.
                     if !see_invisible && other.base().is_invisible() {
-                        return false;
+                        return SquareVerdict::Refused;
                     }
                     match other {
                         CreatureKind::Monster(m) => {
                             if !m.is_pushable() {
-                                return false;
+                                return SquareVerdict::Refused;
                             }
                             // C++ `MovePossible` has no summon gate — a summon with KickCreatures
                             // plans through pushable monsters like any other kicker (`crnonpl.cc:2202`).
                             // P1-A1: the old `!is_summon` gate is dropped.
+                            if execute {
+                                return SquareVerdict::Kick(*tile_c);
+                            }
                             continue;
                         }
                         CreatureKind::Player(p) if p.ghost_mode => continue,
                         // C++ `crnonpl.cc:2230`: a summon (Master != 0) treats a player tile as a
                         // hard block. `IGNORED_BY_MONSTERS` players are also hard blocks.
-                        CreatureKind::Player(p) if master.is_some() => return false,
+                        CreatureKind::Player(_) if master.is_some() => {
+                            return SquareVerdict::Refused;
+                        }
                         CreatureKind::Player(p)
                             if has_player_flag(
                                 flags_for_group(&self.groups, p.group_id),
                                 PLAYER_FLAG_IGNORED_BY_MONSTERS,
                             ) =>
                         {
-                            return false;
+                            return SquareVerdict::Refused;
                         }
                         // C++ `crnonpl.cc:2229-2233`: a non-summon kicker facing a normal player
                         // falls past the creature (plannable-through); EXHAUSTED fires at Execute.
+                        CreatureKind::Player(_) if execute => return SquareVerdict::Player,
                         CreatureKind::Player(_) => continue,
-                        CreatureKind::Npc(_) => return false,
+                        CreatureKind::Npc(_) => return SquareVerdict::Refused,
                     }
                 }
                 MapStackEntry::Item(item_id) => {
                     let Some(item) = self.items.get(*item_id) else {
-                        return false;
+                        return SquareVerdict::Refused;
                     };
                     let server_id = item.item_type;
                     // Field Unpass includes Bank+wp0 cliffs (lesson 171) — players walk them via
                     // cleared blockSolid; monsters still see objects.srv Unpass (`crnonpl.cc:2249`).
                     if self.items_db.is_unpassable_for_field(server_id) {
                         if self.items_db.is_immovable(server_id) || !can_push_items {
-                            return false;
+                            return SquareVerdict::Refused;
+                        }
+                        if execute {
+                            return SquareVerdict::Shove(*item_id);
                         }
                         continue;
                     }
@@ -2146,16 +2178,20 @@ impl GameWorld {
                             // Furniture/terrain AVOID (`AvoidDamageTypes=0`) — never ignored.
                             None => false,
                         };
-                        if !ignore_hazard
-                            && (self.items_db.is_immovable(server_id) || !can_push_items)
-                        {
-                            return false;
+                        if ignore_hazard {
+                            continue;
+                        }
+                        if self.items_db.is_immovable(server_id) || !can_push_items {
+                            return SquareVerdict::Refused;
+                        }
+                        if execute {
+                            return SquareVerdict::Shove(*item_id);
                         }
                     }
                 }
             }
         }
-        true
+        SquareVerdict::Free
     }
 
     /// 772 `TShortway::FillMap` walkable gate — `cract.cc` `FillMap` + `MovePossible(Execute=false)`.

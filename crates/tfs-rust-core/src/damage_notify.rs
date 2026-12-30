@@ -39,26 +39,19 @@ impl GameWorld {
     }
 
     /// `AnnounceChangedCreature(CREATURE_HEALTH_CHANGED)` with `TCreature::GetHealth`
-    /// (`crmain.cc:466-474`): percent rounded down, 1 while any hit point is left.
+    /// (`crmain.cc:466-474`).
     pub(crate) fn announce_creature_health(&mut self, target: CreatureId) {
         let Some(kind) = self.creatures.get(target) else {
             return;
         };
         let base = kind.base();
-        let (hp, max_hp) = (
-            i64::from(base.health.max(0)),
-            i64::from(base.max_health.max(1)),
-        );
-        let mut percent = hp * 100 / max_hp;
-        if percent <= 0 {
-            percent = i64::from(hp != 0);
-        }
+        let percent = crate::login_out::health_percent(base.health, base.max_health.max(1));
         let pos = base.position;
         let packet = self
             .codec
             .encode_creature_health(&CreatureHealthWire {
                 creature_id: crate::login_out::creature_wire_id(target, kind),
-                health_percent: percent.min(100) as u8,
+                health_percent: percent,
             })
             .into_bytes();
         self.mark_outdated_where_unseen(target);

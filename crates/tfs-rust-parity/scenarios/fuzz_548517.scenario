@@ -1,0 +1,18 @@
+name fuzz_548517
+seed 162330
+beats 800
+arena 12
+player p1 0 0
+vocation p1 knight
+hp p1 3000 3000
+item 388 -1 -1
+item 388 -1 1
+item 388 0 -1
+item 388 0 1
+item 388 1 -1
+item 388 1 1
+item 388 -1 0
+monster m giant_spider 7 0
+wire
+monster f3 giant_spider -4 3
+monster f4 dragon -4 4

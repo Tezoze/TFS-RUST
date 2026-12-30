@@ -210,7 +210,7 @@ impl GameWorld {
             .base()
             .active_conditions
             .iter()
-            .any(|c| c.ctype == ConditionType::Invisible)
+            .any(|c| c.ctype == ConditionType::Invisible && c.skill_effect_active())
         {
             return;
         }

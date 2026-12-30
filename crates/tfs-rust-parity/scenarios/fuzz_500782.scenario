@@ -1,0 +1,11 @@
+name fuzz_500782
+seed 818241
+beats 181
+arena 7
+wire
+player p1 2 -3
+vocation p1 druid
+monster m2 deer 1 -5
+at 179 p1 attack m2
+at 21 p1 attack m2
+at 140 p1 path ne w se ne ne s n sw

@@ -60,6 +60,14 @@ impl GameWorld {
             return;
         }
         self.monster_face_toward(monster, target, true);
+        // Only `Target` changes: a monster busy with a step or an attack ends that first,
+        // against whom it had chosen (`ToDoYield` does nothing while the list runs).
+        if let Some(k) = self.creatures.get_mut(monster)
+            && k.base().todo.locked
+        {
+            k.base_mut().follow_target = Some(target);
+            return;
+        }
         let _ = self.monster_set_follow_creature(monster, Some(target));
         self.creature_todo_yield(monster);
     }

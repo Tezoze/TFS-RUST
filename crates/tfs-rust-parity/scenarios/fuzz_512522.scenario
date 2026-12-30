@@ -1,0 +1,12 @@
+name fuzz_512522
+seed 481367
+beats 162
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 20 255
+equip p1 neck 3057
+monster m2 orc -1 0
+player p3 0 4
+vocation p3 knight
+wire

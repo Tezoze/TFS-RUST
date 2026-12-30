@@ -1,0 +1,18 @@
+name fuzz_522545
+seed 765483
+beats 127
+arena 7
+player p2 -5 0
+monster m1 orc -4 0
+monster m2 orc -5 1
+monster m3 orc -5 -2
+player p1 6 0
+premium p1
+vocation p1 knight
+level p1 30
+mana p1 200 200
+learn p1 exeta res
+at 3 p1 path w w w w w w w w
+at 120 p1 say exeta res
+wire
+monster f4 skeleton 0 -2

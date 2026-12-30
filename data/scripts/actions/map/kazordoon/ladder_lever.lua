@@ -6,12 +6,14 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:transform(2773, 1)
 		item:decay()
 		doRelocate({x = 32605, y = 31902, z = 04},{x = 32605, y = 31902, z = 05})
+		return true
 	elseif item:getId() == 2773 then 
 		Game.transformItemInPosition({x = 32605, y = 31902, z = 04}, 432, 436)
 		item:transform(2772, 1)
 		item:decay()
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2034)

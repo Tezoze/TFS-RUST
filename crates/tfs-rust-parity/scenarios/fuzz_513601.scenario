@@ -1,0 +1,13 @@
+name fuzz_513601
+seed 647358
+beats 105
+arena 7
+wire
+player p2 1 -2
+vocation p2 knight
+player p3 3 1
+vocation p3 druid
+monster m2 valkyrie -6 -4
+at 101 p2 stop
+at 95 p2 attack m2
+at 103 p2 attack p3

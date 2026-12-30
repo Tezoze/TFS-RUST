@@ -17,6 +17,7 @@ use crate::creature::CreatureKind;
 use crate::game_world::{GameWorld, OutgoingPacket};
 use crate::ids::{CreatureId, ItemId};
 use crate::return_value::ReturnValue;
+use crate::tile::MapStackEntry;
 
 impl GameWorld {
     /// Cip `PRIORITY_BOTTOM` (pool/splash) — sits before creatures; magic fields are LOW.
@@ -25,6 +26,27 @@ impl GameWorld {
             .get(item_id)
             .and_then(|it| self.items_db.items.get(&it.item_type))
             .is_some_and(|ty| ty.is_cip_priority_bottom())
+    }
+
+    /// The objects of a square in the original's order: ground, pools and always-on-top
+    /// items, creatures, then everything else (fields, movable items), the newest first.
+    pub(crate) fn cip_object_chain(&self, body: &crate::tile::TileBody) -> Vec<MapStackEntry> {
+        let mut out = body.map_object_chain();
+        let head = usize::from(body.ground.is_some());
+        let down = body.down_items().len();
+        out[head..head + down].reverse();
+        // Stable, so each group keeps its own order.
+        out.sort_by_key(|entry| match entry {
+            MapStackEntry::Ground(_) => 0,
+            MapStackEntry::Item(id)
+                if body.top_items().contains(id) || self.item_is_cip_priority_bottom(*id) =>
+            {
+                1
+            }
+            MapStackEntry::Creature(_) => 2,
+            MapStackEntry::Item(_) => 3,
+        });
+        out
     }
 
     /// Whether `viewer` sees tiles in Cip map-container order rather than TVP order.
@@ -640,7 +662,7 @@ impl GameWorld {
         } = snapshot;
         let max_hp = max_hp.max(1);
         let hp_pct = self.creatures.get(target_id).map_or(0, |k| {
-            ((k.base().health.max(0) as u64 * 100) / max_hp as u64).min(100) as u8
+            crate::login_out::health_percent(k.base().health, max_hp)
         });
 
         if is_player {
@@ -790,7 +812,7 @@ impl GameWorld {
     fn has_invisible(conditions: &[ActiveCondition]) -> bool {
         conditions
             .iter()
-            .any(|c| c.ctype == ConditionType::Invisible)
+            .any(|c| c.ctype == ConditionType::Invisible && c.skill_effect_active())
     }
 
     pub(crate) fn send_cancel_message(&mut self, conn_id: ConnId, rv: ReturnValue) {

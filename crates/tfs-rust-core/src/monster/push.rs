@@ -16,8 +16,6 @@
 //! Called from [`crate::walk::GameWorld::on_walk`] before the mover steps. A successful kick
 //! relocates via `::Move` parity: `0x6D` broadcast + `NotifyTurn`/`NotifyGo` (dest floor speed).
 
-use std::time::Instant;
-
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::{CombatType, Direction};
 
@@ -25,7 +23,7 @@ use crate::creature::{CreatureKind, MonsterState};
 use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
-use crate::player_flags::{PLAYER_FLAG_IGNORED_BY_MONSTERS, flags_for_group, has_player_flag};
+use crate::monster::ai::SquareVerdict;
 use crate::refused::LogRefused;
 use crate::tile::flags as tilestate;
 
@@ -37,6 +35,16 @@ const KICK_DIRS: [Direction; 4] = [
     Direction::West,
     Direction::East,
 ];
+
+/// `y - 1 != posy`, `y + 1 != posy`, `x - 1 != posx`, `x + 1 != posx` (`crnonpl.c`
+/// `KickBoxes`, `KickCreature`): nothing is kicked into the kicker's own row or column, so a
+/// diagonal kicker leaves two of the four directions.
+fn kicks_towards_kicker(dir: Direction, target: Position, kicker: Position) -> bool {
+    match dir {
+        Direction::North | Direction::South => target.y == kicker.y,
+        _ => target.x == kicker.x,
+    }
+}
 
 /// CipSoft `EFFECT_BLOCK_HIT` — graphical effect on a kick-kill / box delete
 /// (`crnonpl.cc:3071`, `:3025`). This is the raw client wire byte: `encode_magic_effect` writes
@@ -61,6 +69,10 @@ const MAX_KICK_DEPTH: u8 = 8;
 pub(crate) enum MonsterKickOutcome {
     /// Not a 772 kick situation, or the destination was cleared — proceed with the normal step.
     Proceed,
+    /// `MovePossible` returned false: a creature the mover may not kick stands there (its
+    /// target, its master, an NPC, somebody it cannot see). The step fails with
+    /// `MOVENOTPOSSIBLE`.
+    Refused,
     /// 772 `EXHAUSTED` — a `KickCreature` kill (blocker boxed in). The mover must **not** step
     /// this beat; the caller runs `ToDoClear; Wait(1000); ToDoStart` (**Target preserved** —
     /// C++ `Execute` catch `cract.cc:870-877`; throw site `crnonpl.cc:2241-2242`).
@@ -72,29 +84,60 @@ pub(crate) enum MonsterKickOutcome {
 }
 
 impl GameWorld {
-    /// Push blocking creatures/boxes off the destination tile before the mover steps.
+    /// 772 `TMonster::MovePossible(x, y, z, Execute=true)` (`crnonpl.c`): looks at the square
+    /// from the top, kicks or shoves the first thing in the way and looks again, until the
+    /// square is free, something refuses the step, or the monster is `EXHAUSTED`.
+    ///
+    /// For [`MonsterKickOutcome::ExhaustedDropTarget`] the caller clears `Target`.
     pub(crate) fn monster_push_before_step(
         &mut self,
         mover: CreatureId,
         dest: Position,
-        now: Instant,
     ) -> MonsterKickOutcome {
-        self.monster_kick_before_step(mover, dest, now)
+        self.monster_clear_square(mover, dest, 0)
     }
 
-    /// 772 `TMonster::MovePossible(x, y, z, Execute=true)` for the idle arms that test a
-    /// single step (dance `crnonpl.cc:2852`, `:2890`; roam `:2948`): the planning gate, then
-    /// the kicks run at once. `Err` is the `EXHAUSTED` throw (player tile or kick-kill).
+    fn monster_clear_square(
+        &mut self,
+        mover: CreatureId,
+        dest: Position,
+        depth: u8,
+    ) -> MonsterKickOutcome {
+        if self.summon_blocked_next_to_master(mover, dest) {
+            return MonsterKickOutcome::Refused;
+        }
+        for _ in 0..100 {
+            let Some(from) = self.creatures.get(mover).map(CreatureKind::position) else {
+                return MonsterKickOutcome::Refused;
+            };
+            match self.monster_square_verdict(mover, dest, true) {
+                SquareVerdict::Free => return MonsterKickOutcome::Proceed,
+                SquareVerdict::Refused => return MonsterKickOutcome::Refused,
+                SquareVerdict::Player => return MonsterKickOutcome::ExhaustedDropTarget,
+                SquareVerdict::Kick(blocker) => {
+                    if !self.monster_kick_creature(mover, blocker, from, depth) {
+                        return MonsterKickOutcome::Exhausted;
+                    }
+                }
+                SquareVerdict::Shove(item) => {
+                    self.monster_kick_single_box(mover, item, dest, from);
+                }
+            }
+        }
+        // `Try > 100`: `throw EXHAUSTED`.
+        MonsterKickOutcome::Exhausted
+    }
+
+    /// [`Self::monster_push_before_step`] for the idle arms that test a single step (dance,
+    /// roam). `Err` is the `EXHAUSTED` throw (player tile or kick-kill).
     pub(crate) fn monster_move_possible_execute(
         &mut self,
         mover: CreatureId,
         dest: Position,
     ) -> Result<bool, ()> {
-        if !self.monster_move_possible_planning(mover, dest) {
-            return Ok(false);
-        }
-        match self.monster_kick_before_step(mover, dest, Instant::now()) {
+        match self.monster_push_before_step(mover, dest) {
             MonsterKickOutcome::Proceed => Ok(true),
+            MonsterKickOutcome::Refused => Ok(false),
             MonsterKickOutcome::Exhausted | MonsterKickOutcome::ExhaustedDropTarget => Err(()),
         }
     }
@@ -103,7 +146,7 @@ impl GameWorld {
 
     /// 772 `CanKickBoxes()` — race `KickBoxes` flag, or inherited from a monster master
     /// (`crnonpl.cc:2984-2992`).
-    fn monster_can_kick_boxes(&self, mover: CreatureId) -> bool {
+    pub(crate) fn monster_can_kick_boxes(&self, mover: CreatureId) -> bool {
         let mut current = mover;
         // Bounded walk up the master chain to avoid cycles (summon-of-summon is shallow in 772).
         for _ in 0..8 {
@@ -119,249 +162,6 @@ impl GameWorld {
                 }
                 _ => return false,
             }
-        }
-        false
-    }
-
-    /// 772 pre-step kick side-effects — `TMonster::MovePossible(Execute=true)` (`crnonpl.cc:2225-2272`).
-    ///
-    /// Includes the C++ kick-and-retry loop (`crnonpl.cc:2185` `for Attempt 0..100`): after each
-    /// successful kick, the destination tile is re-checked. If still blocked by another creature,
-    /// the loop kicks again. This lets a monster step through a multi-deep creature wall on the
-    /// same beat. After 100 attempts or a non-recoverable block (player, IGNORED, invisible,
-    /// forced kill), returns `Exhausted`.
-    pub(crate) fn monster_kick_before_step(
-        &mut self,
-        mover: CreatureId,
-        dest: Position,
-        now: Instant,
-    ) -> MonsterKickOutcome {
-        let Some((
-            mover_pos,
-            master,
-            target_attack,
-            target_follow,
-            state,
-            can_push_creatures,
-            see_invisible,
-        )) = ({
-            match self.creatures.get(mover) {
-                Some(CreatureKind::Monster(m)) => Some((
-                    m.base.position,
-                    m.base.master,
-                    m.base.attack_target,
-                    m.base.follow_target,
-                    m.state,
-                    m.can_push_creatures,
-                    m.see_invisible,
-                )),
-                _ => return MonsterKickOutcome::Proceed,
-            }
-        })
-        else {
-            return MonsterKickOutcome::Proceed;
-        };
-
-        // C++ creature-block gate: only an ATTACKING/PANIC monster with a target and the
-        // `KickCreatures` race flag ever kicks a blocking creature. P1-A1: no `!is_summon` gate —
-        // C++ `MovePossible` (`crnonpl.cc:2202`) has no summon check; a summon with KickCreatures
-        // can kick blocking monsters.
-        // D7: 772 checks the single `this->Target` (`crnonpl.cc:2198`) — the attack target. A
-        // follow-only monster (follow_target set, attack_target None) does NOT enter the kick
-        // loop in 772. Was `target_attack.is_some() || target_follow.is_some()`.
-        let has_target = target_attack.is_some();
-        let posture = matches!(state, MonsterState::Attacking | MonsterState::Panic);
-        let creature_kicker = can_push_creatures && posture && has_target;
-
-        // C++ box-block gate (`CanKickBoxes`) is independent of attack posture.
-        let can_kick_boxes = self.monster_can_kick_boxes(mover);
-
-        // C++ kick-and-retry loop (`crnonpl.cc:2185` `for Attempt 0..100`): after each kick,
-        // re-check the destination. If still blocked, kick again. Up to 100 attempts.
-        // D5: 772 `MovePossible` `return false`s immediately on a creature hard block
-        // (`crnonpl.cc:2194-2233`) — the item (`KickBoxes`) branch is never reached. Track
-        // hard blocks via `creature_hard_block` so `monster_kick_boxes` is skipped when one
-        // was hit, matching 772's `return false` before the `else` (item) branch.
-        let mut creature_hard_block = false;
-        if creature_kicker {
-            for _attempt in 0..100 {
-                let blockers: Vec<CreatureId> = self.map.get_tile(dest).map_or_default(|t| {
-                    t.body()
-                        .creatures()
-                        .iter()
-                        .copied()
-                        .filter(|&c| c != mover)
-                        .collect()
-                });
-                if blockers.is_empty() {
-                    break; // destination clear — proceed with the step
-                }
-                // C++ `MovePossible` processes the first creature on the tile; if it's a hard
-                // block or a kick-kill, throw EXHAUSTED. Otherwise kick it and loop.
-                let blocker = blockers[0];
-                // C++ `MovePossible` creature gate (`crnonpl.cc:2207-2210`): never kick the
-                // mover's own target or master — these are hard blocks, not `EXHAUSTED`.
-                if Some(blocker) == target_attack
-                    || Some(blocker) == target_follow
-                    || Some(blocker) == master
-                {
-                    creature_hard_block = true;
-                    break; // hard block — stop kicking, but still proceed (step will fail at tile_query)
-                }
-                match self.creatures.get(blocker) {
-                    // P1-B3: C++ `crnonpl.cc:2221-2223`: invisible blocker (when mover lacks
-                    // SeeInvisible) is a hard block — not kicked, not EXHAUSTED.
-                    Some(k) if !see_invisible && k.base().is_invisible() => {
-                        creature_hard_block = true;
-                        break;
-                    }
-                    // P1-B2: C++ `crnonpl.cc:2230`: a summon (Master != 0) treats a player tile
-                    // as a hard block. A player with `IGNORED_BY_MONSTERS` is also a hard block.
-                    // Otherwise (`crnonpl.cc:2236-2238`): a player blocker clears `Target` and
-                    // throws `EXHAUSTED`.
-                    Some(CreatureKind::Player(p)) if master.is_some() => {
-                        creature_hard_block = true;
-                        break;
-                    }
-                    Some(CreatureKind::Player(p))
-                        if has_player_flag(
-                            flags_for_group(&self.groups, p.group_id),
-                            PLAYER_FLAG_IGNORED_BY_MONSTERS,
-                        ) =>
-                    {
-                        creature_hard_block = true;
-                        break;
-                    }
-                    // C++ `crnonpl.cc:2236-2238`: player-tile `EXHAUSTED` — `Target = 0` before
-                    // `throw EXHAUSTED`. The `Execute` catch (`cract.cc:870-877`) does NOT clear
-                    // `Target` itself; the throw site does. F3: split from kick-kill `Exhausted`.
-                    Some(CreatureKind::Player(_)) => {
-                        return MonsterKickOutcome::ExhaustedDropTarget;
-                    }
-                    // NPC / unpushable monster → hard block (`crnonpl.cc:2216,2228`), not kicked.
-                    Some(CreatureKind::Npc(_)) => {
-                        creature_hard_block = true;
-                        break;
-                    }
-                    Some(CreatureKind::Monster(m)) if !m.is_pushable() => {
-                        creature_hard_block = true;
-                        break;
-                    }
-                    Some(CreatureKind::Monster(_)) => {
-                        // C++ `crnonpl.cc:2240-2242`: kick the blocker; a forced kill (no free
-                        // adjacent tile) still throws `EXHAUSTED`. F3: `Exhausted` (not
-                        // `ExhaustedDropTarget`) — the kick-kill throw site does NOT clear
-                        // `Target` (`crnonpl.cc:2241-2242`); the `Execute` catch preserves it
-                        // (`cract.cc:870-877`).
-                        if !self.monster_kick_creature(mover, blocker, mover_pos, now) {
-                            return MonsterKickOutcome::Exhausted;
-                        }
-                        // Kick succeeded — loop re-checks the destination tile for more blockers.
-                    }
-                    None => {
-                        creature_hard_block = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Boxes / hazard fields — `MovePossible` `UNPASS`/`AVOID` branches (`crnonpl.cc:2249-2287`).
-        // D5: skip when a creature hard block was hit — 772 `return false`s before the item
-        // branch (`crnonpl.cc:2194-2233`).
-        if can_kick_boxes && !creature_hard_block {
-            self.monster_kick_boxes(mover, dest, state);
-        }
-
-        MonsterKickOutcome::Proceed
-    }
-
-    /// 772 `TMonster::KickBoxes` — `crnonpl.cc:2994-3033`.
-    ///
-    /// Shoves every blocking movable `UNPASS` / non-ignored `AVOID` item off `dest` to the first
-    /// adjacent `BANK && !UNPASS` tile in fixed N,S,W,E order (skipping the mover's own tile),
-    /// deleting it (with `EFFECT_BLOCK_HIT`) when no destination is free. Immovable (`UNMOVE`)
-    /// items are hard blocks and left in place (handled by the `MovePossible` planning gate).
-    fn monster_kick_boxes(&mut self, mover: CreatureId, dest: Position, state: MonsterState) {
-        let mover_pos = match self.creatures.get(mover) {
-            Some(k) => k.position(),
-            None => return,
-        };
-        // P1-B1: C++ `MovePossible` AVOID branch (`crnonpl.cc:2264-2267`) — per-damage-type
-        // immunity. PANIC ignores damaging hazards only (`AvoidDamageTypes != 0`);
-        // NoPoison/NoBurning/NoEnergy ignore matching fields only. Furniture
-        // (`AvoidDamageTypes=0`) is never ignored. Was poison-only, now per-type.
-        let (immunity_poison, immunity_fire, immunity_energy) = match self.creatures.get(mover) {
-            Some(CreatureKind::Monster(m)) => {
-                (m.immunity_poison, m.immunity_fire, m.immunity_energy)
-            }
-            _ => (false, false, false),
-        };
-
-        // Snapshot the blocking items first — kicking mutates the tile chain.
-        let to_kick: Vec<ItemId> = self.map.get_tile(dest).map_or_default(|t| {
-            t.body()
-                .down_items()
-                .iter()
-                .chain(t.body().top_items().iter())
-                .copied()
-                .filter(|&iid| {
-                    self.item_is_kickable_box(
-                        iid,
-                        state,
-                        immunity_poison,
-                        immunity_fire,
-                        immunity_energy,
-                    )
-                })
-                .collect()
-        });
-
-        for item_id in to_kick {
-            self.monster_kick_single_box(mover, item_id, dest, mover_pos);
-        }
-    }
-
-    /// True when an item on a destination tile is a movable blocker the mover must shove
-    /// (`MovePossible` `UNPASS`/`AVOID` branches, `crnonpl.cc:2250-2284`). AVOID covers
-    /// magic fields (damaging, `AvoidDamageTypes≠0`) and furniture/terrain (non-damaging,
-    /// `AvoidDamageTypes=0` → OTB `blockPathFind`). Hazard AVOID fields are ignored while
-    /// PANIC (damaging only) or when the mover is immune to the field's damage type
-    /// (`crnonpl.cc:2264-2267`). Furniture (`AvoidDamageTypes=0`) is never ignored.
-    fn item_is_kickable_box(
-        &self,
-        item_id: ItemId,
-        state: MonsterState,
-        immunity_poison: bool,
-        immunity_fire: bool,
-        immunity_energy: bool,
-    ) -> bool {
-        let Some(item) = self.items.get(item_id) else {
-            return false;
-        };
-        let server_id = item.item_type;
-        if self.items_db.is_unpassable(server_id) {
-            return !self.items_db.is_immovable(server_id);
-        }
-        if self.items_db.is_avoid(server_id) {
-            // P1-B1: per-damage-type immunity — PANIC ignores damaging hazards only
-            // (`AvoidDamageTypes != 0`); type-specific immunity ignores matching fields.
-            // Furniture (`AvoidDamageTypes=0` → `avoid_damage_type() == None`) is never
-            // ignored, even in PANIC (`crnonpl.cc:2264`: `PANIC && AvoidDamageTypes != 0`).
-            let ignore_hazard = match self.items_db.avoid_damage_type(server_id) {
-                Some(tfs_rust_content::items::FieldDamageType::Poison) => {
-                    state == MonsterState::Panic || immunity_poison
-                }
-                Some(tfs_rust_content::items::FieldDamageType::Fire) => {
-                    state == MonsterState::Panic || immunity_fire
-                }
-                Some(tfs_rust_content::items::FieldDamageType::Energy) => {
-                    state == MonsterState::Panic || immunity_energy
-                }
-                // Furniture/terrain AVOID (`AvoidDamageTypes=0`) — never ignored.
-                None => false,
-            };
-            return !ignore_hazard && !self.items_db.is_immovable(server_id);
         }
         false
     }
@@ -420,8 +220,7 @@ impl GameWorld {
         let count = self.items.get(item_id).map_or(1, |i| i.count);
         for dir in KICK_DIRS {
             let target = item_pos.offset(dir);
-            // C++: skip the tile the mover itself stands on.
-            if target.x == mover_pos.x && target.y == mover_pos.y && target.z == mover_pos.z {
+            if kicks_towards_kicker(dir, target, mover_pos) {
                 continue;
             }
             if !self.tile_is_bank_and_passable(target) {
@@ -484,134 +283,60 @@ impl GameWorld {
             })
     }
 
-    /// 772 `TMonster::KickCreature` — `crnonpl.cc:3036`.
+    /// 772 `TMonster::KickCreature` (`crnonpl.c`): moves the blocker to the first of north,
+    /// south, west and east that its own `MovePossible(Execute=true)` allows, so it kicks in
+    /// turn what stands there. With no such square the blocker is killed, credited to the
+    /// kicker. When the blocker's own check throws (a player there, or a kill further on),
+    /// the kick just fails: no other side is tried and the blocker lives.
     ///
-    /// Tries the fixed N,S,W,E offsets (skipping the kicker's own tile and `AVOID`/magic-field
-    /// tiles); relocates the blocker to the first valid one. If none work, the blocker is **killed**
-    /// with full parity to C++ (`crnonpl.cc:3076-3080`): full-HP physical damage attributed to the
-    /// kicker (combat list + `DistributeExperiencePoints` `SKILL_LEVEL` Increase, including
-    /// monster killers — `crcombat.cc:957-958`) + the block-hit effect, then the death pipeline.
-    ///
-    /// F2: destination validation uses the execute-mode `MovePossible` gate
-    /// ([`Self::monster_move_possible_execute_for_kick`]) — the blocker's own
-    /// `MovePossible(Execute=true)` (`crnonpl.cc:3066`) — which recursively kicks pushable
-    /// creatures on the escape tile (chain-push). Was: planning gate (`Execute=false`) which
-    /// skipped the recursive kick and caused stacking + spurious kills in dense convoys.
-    /// Returns `true` if moved, `false` if killed.
+    /// `true` if the blocker moved. `depth` bounds the chain; the original has no bound.
     fn monster_kick_creature(
         &mut self,
         kicker: CreatureId,
         blocker: CreatureId,
-        mover_pos: Position,
-        now: Instant,
-    ) -> bool {
-        self.monster_kick_creature_inner(kicker, blocker, mover_pos, now, 0)
-    }
-
-    /// F2: depth-threaded inner variant of [`Self::monster_kick_creature`].
-    ///
-    /// `depth` bounds the recursive chain-push (A→B→C→…). C++ has no explicit guard — it relies
-    /// on the fixed N,S,W,E offset order + `skip kicker's tile` check (`crnonpl.cc:3062-3064`).
-    /// Rust is explicit via [`MAX_KICK_DEPTH`].
-    fn monster_kick_creature_inner(
-        &mut self,
-        kicker: CreatureId,
-        blocker: CreatureId,
-        mover_pos: Position,
-        now: Instant,
+        kicker_pos: Position,
         depth: u8,
     ) -> bool {
-        // F2 cycle guard.
         if depth >= MAX_KICK_DEPTH {
             return false;
         }
-        // C++ `KickCreature` only kicks monsters (`crnonpl.cc:3042-3045`). The top-level caller
-        // only invokes this for monster blockers, but the recursive chain-push may encounter
-        // non-monsters on escape tiles — guard prevents accidentally killing players.
-        if !self
-            .creatures
-            .get(blocker)
-            .is_some_and(|k| matches!(k, CreatureKind::Monster(_)))
-        {
+        let Some(CreatureKind::Monster(m)) = self.creatures.get(blocker) else {
             return false;
-        }
-        let blocker_pos = match self.creatures.get(blocker) {
-            Some(k) => k.position(),
-            None => return false,
         };
-
+        let blocker_pos = m.base.position;
         for dir in KICK_DIRS {
             let try_pos = blocker_pos.offset(dir);
-            // C++: skip the tile the kicker itself stands on.
-            if try_pos.x == mover_pos.x && try_pos.y == mover_pos.y && try_pos.z == mover_pos.z {
+            if kicks_towards_kicker(dir, try_pos, kicker_pos) {
                 continue;
             }
-            // C++ `!CoordinateFlag(Dest, AVOID)` — don't shove a creature onto a hazard field.
-            if let Some(tile) = self.map.get_tile(try_pos)
-                && (tile.body().flags & tilestate::MAGICFIELD) != 0
-            {
+            match self.monster_clear_square(blocker, try_pos, depth + 1) {
+                MonsterKickOutcome::Proceed => {}
+                MonsterKickOutcome::Refused => continue,
+                MonsterKickOutcome::Exhausted => return false,
+                MonsterKickOutcome::ExhaustedDropTarget => {
+                    if let Some(k) = self.creatures.get_mut(blocker) {
+                        k.base_mut().follow_target = None;
+                    }
+                    return false;
+                }
+            }
+            // `!CoordinateAvoid(Dest)`, after the kicks of `MovePossible`: nobody is shoved
+            // onto a field, even one that would not hurt.
+            if self.tile_has_avoid(try_pos) {
                 continue;
             }
-            // F2: C++ `Creature->MovePossible(Dest, Execute=true)` (`crnonpl.cc:3066`) — the
-            // blocker's own `MovePossible` in execute mode, which recursively kicks pushable
-            // creatures on the escape tile (chain-push). Was: planning gate (`Execute=false`)
-            // which treated pushable monsters as plannable-through and skipped the recursive
-            // kick, causing stacking + spurious kills in dense convoys (audit F2).
-            let can_occupy = self.monster_move_possible_execute_for_kick(
-                blocker,
-                try_pos,
-                blocker_pos,
-                now,
-                depth,
-            );
-            if !can_occupy {
-                continue;
-            }
-            // Forced relocate — bypasses `tile_query_add_creature` (no walk-timer gate, no 1098
-            // creature-block model). C++ `KickCreature` calls `Creature::Move` directly after
-            // `MovePossible` passes.
-            //
-            // C++ `Creature::Move` updates spectators (`sendCreatureMove`). We must do the same:
-            // capture the blocker's old tile creature list *before* the relocate, then broadcast
-            // a `0x6D` move packet. Without this the client keeps the creature on its old tile;
-            // a later removal packet (computed at the NEW tile) is then discarded by the client,
-            // leaving the creature visibly alive after it has died server-side (the reported
-            // cyclops-walks-over-wolf desync). The creature list is needed for per-viewer stack
-            // position computation (`Tile::getClientIndexOfCreature`, `tile.cpp:1207-1214`).
-            let old_snap = crate::walk::capture_creature_stack_snapshot(self, blocker_pos);
-            // Walk order: NotifyTurn → MoveObject → queryDestination chain → CollisionEvent
-            // → spectator `from → final` (`game.cpp` ~863–880). Broadcast after the chain so
-            // a kick onto a hole is not frozen on the hole tile. `old_snap` still
-            // matches C++ `GetObjectRNum` while CrObject is on the old field.
-            let kick_dir = dir;
+            // `::Move`: `NotifyTurn` (facing only, no `0x6B`), then the announced moves.
+            // It does not clear the kicked creature's list: its next `Go` finds the old
+            // destination out of reach and throws `NOTACCESSIBLE` (`cract.c` `Go`). Its wakeup
+            // and `EarliestWalkTime` go on as they were.
             if let Some(k) = self.creatures.get_mut(blocker) {
-                // NotifyTurn — facing only (`cract.cc:1566–1581`); no `0x6B`.
                 crate::walk::set_direction_from_step_for_kick(blocker_pos, try_pos, k);
             }
-            self.move_creature_on_map(blocker, blocker_pos, try_pos);
-            let _ = self.apply_query_destination_chain(blocker, try_pos);
-            self.flush_pending_creature_step_events();
-            let final_pos = self
-                .creatures
-                .get(blocker)
-                .map_or(try_pos, |k| k.position());
-            self.broadcast_spectator_move(blocker, blocker_pos, final_pos, &old_snap);
-            // C++ `KickCreature` → `::Move` relocates the creature but does NOT clear its
-            // ToDoList (`operate.cc:1403-1446`). The displacement is detected on the next
-            // `Execute` when `Go(oldDestX, oldDestY, oldDestZ)` checks `Distance > 1`
-            // (`cract.cc:386-389`) → `throw NOTACCESSIBLE` → `ToDoClear + ToDoYield`
-            // (`cract.cc:870-877`). The Rust `walk_destinations` overlay (now populated for
-            // monsters too) stores the absolute destination of each queued step, so `on_walk`
-            // detects the displacement via the same adjacency check as players.
-            // NotifyGo already applied facing — pass `apply_notify_turn=false`.
-            self.apply_notify_go_after_relocate(blocker, blocker_pos, final_pos, kick_dir, false);
-            // The kicked creature's wakeup stays as it is: `Move` does not touch the ToDo
-            // heap, and its next `Execute` defers a `Go` by `EarliestWalkTime`
-            // (`cract.cc:795-801`, `:917-921`).
+            self.push_moves_announced_one_by_one(blocker, blocker_pos, try_pos);
             return true;
         }
 
-        // C++ KickCreature: "Kein Platz zum Verschieben => Töten." (`crnonpl.cc:3074-3080`).
+        // "Kein Platz zum Verschieben => Töten."
         self.monster_kick_creature_kill(kicker, blocker, blocker_pos);
         false
     }
@@ -640,52 +365,12 @@ impl GameWorld {
             );
         }
         // C++ `Kill()` — HP 0 + `Death()` flags; ProcessCreatures destructor removes.
-        self.mark_dead(blocker);
-    }
-
-    /// F2: 772 `TMonster::MovePossible(Execute=true)` for `KickCreature` dest validation
-    /// (`crnonpl.cc:3066`). Unlike [`Self::monster_move_possible_planning`] (Execute=false),
-    /// this recursively kicks pushable creatures on the escape tile (chain-push) before declaring
-    /// it passable. Returns `true` if the blocker can occupy `try_pos` (after any chain-kick
-    /// side-effects), `false` on a hard block or a failed chain-kick.
-    ///
-    /// `kicker_pos` is the blocker's current position (the blocker is the "kicker" in the
-    /// recursive call) — used to skip the blocker's own tile in the recursive kick.
-    fn monster_move_possible_execute_for_kick(
-        &mut self,
-        blocker: CreatureId,
-        try_pos: Position,
-        kicker_pos: Position,
-        now: Instant,
-        depth: u8,
-    ) -> bool {
-        // Reuse the planning gate for non-creature blocks (leash, PZ, house, items, terrain).
-        // Hard blocks (unpushable, target, master, invisible, NPC, summon-player, IGNORED) return
-        // false here. Pushable monsters and players are plannable-through (planning `continue`s).
-        // Stairs and teleports do not block (772 `MovePossible`, `crnonpl.cc:2141-2293`), so a
-        // chain-kicked creature can be shoved onto them.
-        if !self.monster_move_possible_planning(blocker, try_pos) {
-            return false;
+        // `Skills[2]->Set(0)` sends the health bar even when the blocker was dead already.
+        if self.creature_is_dead(blocker) {
+            self.announce_health_zero(blocker);
+        } else {
+            self.mark_dead(blocker);
         }
-        // Planning passed — but if a pushable creature is on `try_pos`, planning treated it as
-        // plannable-through. Execute-mode must KICK it (chain-push) before declaring the tile
-        // occupiable. Re-check the tile each iteration (creatures move during chain-kicks).
-        loop {
-            let other = self
-                .map
-                .get_tile(try_pos)
-                .and_then(|t| t.body().creatures().iter().copied().find(|&c| c != blocker));
-            let Some(other) = other else {
-                break; // tile clear → passable
-            };
-            // Only pushable monsters reach here (hard blocks returned false via planning;
-            // non-monsters cause `monster_kick_creature_inner` to return false). Recursively
-            // kick — C++ `Creature->MovePossible(Execute=true)` (`crnonpl.cc:3066`).
-            if !self.monster_kick_creature_inner(blocker, other, kicker_pos, now, depth + 1) {
-                return false; // kick failed (kill or no escape) → tile not passable
-            }
-        }
-        true
     }
 }
 

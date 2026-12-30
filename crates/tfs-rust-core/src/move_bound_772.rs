@@ -31,18 +31,30 @@ impl GameWorld {
                 }
                 Some(ActionObjectRef { pos, ..obj })
             }
+            // An item that has become another one in the meantime (a chest that was opened, a
+            // lamp that was lit) is still the same object.
             Thing::Item(item_id) => match self.items.get(item_id)?.parent? {
                 Cylinder::Tile { pos } => {
                     if !self.object_accessible(cid, pos, item_id, 1) {
                         return None;
                     }
-                    Some(ActionObjectRef { pos, ..obj })
+                    Some(ActionObjectRef {
+                        pos,
+                        sprite_id: self.wire_id_of_item(item_id)?,
+                        ..obj
+                    })
                 }
                 // In the player's own inventory or an open container of theirs.
                 Cylinder::Container { .. } | Cylinder::Inventory { .. } => {
-                    self.wire_action_ref_for_item(cid, item_id, obj.sprite_id)
+                    self.wire_action_ref_for_item(cid, item_id, self.wire_id_of_item(item_id)?)
                 }
             },
         }
+    }
+
+    /// The number the client knows the item by as it is now.
+    pub(crate) fn wire_id_of_item(&self, item_id: crate::ids::ItemId) -> Option<u16> {
+        let item = self.items.get(item_id)?;
+        Some(self.items_db.wire_id_for_server(item.item_type))
     }
 }

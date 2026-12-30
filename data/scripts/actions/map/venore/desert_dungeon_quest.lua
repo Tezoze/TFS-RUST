@@ -20,11 +20,13 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.sendMagicEffect({x = 32672, y = 32069, z = 08}, 11)
 		Game.sendMagicEffect({x = 32671, y = 32070, z = 08}, 11)
 		Game.sendMagicEffect({x = 32672, y = 32070, z = 08}, 11)
+		return true
 	elseif item:getId() == 2773 then
 		item:transform(2772, 1)
 		item:decay()
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2010)

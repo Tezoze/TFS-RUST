@@ -1,0 +1,14 @@
+name fuzz_501885
+seed 510052
+beats 290
+arena 14
+wire
+player p1 2 -2
+vocation p1 druid
+player p2 -1 -3
+home h1 8 2
+monster h1 minotaur_guard -12 3 h1
+monster h2 minotaur_guard -11 4 h1
+monster m1 minotaur_mage -5 -1
+at 225 p2 path n se w n sw n se e w
+at 33 p2 go e

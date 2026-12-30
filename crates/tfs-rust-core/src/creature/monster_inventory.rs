@@ -4,6 +4,7 @@
 //! - `CheckCombatValues` / `GetWeapon` / `GetArmorStrength` — `crcombat.cc:128,36,286`.
 //! - `CreatePool` NOROOM / replace — `operate.cc:2596-2629`; callers `crmain.cc:216,771`.
 
+use crate::refused::LogRefused;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::BloodType;
@@ -261,8 +262,9 @@ impl GameWorld {
         if has_missile {
             return (0, race_skill);
         }
-        // No shield or weapon: `SKILL_FIST`, whose `Get()` adds `MDAct` (`crskill.cc:19-25`).
-        (race_def, race_skill + m.fist_mdact)
+        // No shield or weapon: `SKILL_FIST`, with what the monster has learned in this fight.
+        // `Get()` adds `MDAct` (`crskill.cc:19-25`).
+        (race_def, m.melee_skill + m.fist_mdact)
     }
 
     /// True when the monster holds a shield in a hand slot.
@@ -441,7 +443,7 @@ impl GameWorld {
         }
         // NOROOM catch: Bottom non-pool scenery (tables, ramps, walls). Ladders/TOP
         // and corpses are not blockers — see `ItemType::is_create_pool_bottom_blocker`.
-        if self.tile_has_create_pool_bottom_blocker(pos) {
+        if !self.clear_field_for_pool(pos) {
             return;
         }
         // Splash replace lives in `internal_add_item_to_tile` (772 `CreatePool`
@@ -462,23 +464,36 @@ impl GameWorld {
         }
     }
 
-    /// 772 `CreatePool` scan (`operate.cc:2611-2626`): any `BOTTOM && !LIQUIDPOOL`
-    /// on the map container. Ground is `BANK`; creatures are not items.
-    fn tile_has_create_pool_bottom_blocker(&self, pos: Position) -> bool {
+    /// 772 `CreatePool` scan (`operate.c`): walks the `Bottom` objects of the field in order,
+    /// deletes the pools and stops at the first object that is not one (`NOROOM`, `false`).
+    /// A pool below that object is gone by then. Ground is `BANK`; creatures are not items.
+    fn clear_field_for_pool(&mut self, pos: Position) -> bool {
         let Some(tile) = self.map.get_tile(pos) else {
             return false;
         };
         let body = tile.body();
-        body.top_items()
-            .iter()
-            .chain(body.down_items().iter())
-            .copied()
-            .any(|iid| {
-                self.items
-                    .get(iid)
-                    .and_then(|it| self.items_db.items.get(&it.item_type))
-                    .is_some_and(|ty| ty.is_create_pool_bottom_blocker())
-            })
+        let mut pools = Vec::new();
+        let mut free = true;
+        for iid in body.top_items().iter().chain(body.down_items()).copied() {
+            let Some(ty) = self
+                .items
+                .get(iid)
+                .and_then(|it| self.items_db.items.get(&it.item_type))
+            else {
+                continue;
+            };
+            if ty.is_splash() {
+                pools.push(iid);
+            } else if ty.is_create_pool_bottom_blocker() {
+                free = false;
+                break;
+            }
+        }
+        for iid in pools {
+            self.internal_remove_item_from_tile(pos, iid, u16::MAX)
+                .log_refused();
+        }
+        free
     }
 
     /// The blood or slime pool a physical hit leaves (`crmain.cc:766-773`).

@@ -63,15 +63,32 @@ fn outfit_wire_visible(base: &crate::creature::CreatureBase) -> OutfitWire {
     if base.is_invisible() {
         OutfitWire::default()
     } else {
-        outfit_to_wire(&base.outfit)
+        let mut wire = outfit_to_wire(&base.outfit);
+        // `TOutfitImpact` overwrites `Outfit` itself, so whoever comes into view later sees
+        // the changed look too.
+        if let Some((look_type, look_type_ex, colors)) = base.changed_look() {
+            wire.look_type = look_type.max(0) as u16;
+            wire.look_type_ex = look_type_ex;
+            if let Some([head, body, legs, feet]) = colors {
+                wire.look_head = head;
+                wire.look_body = body;
+                wire.look_legs = legs;
+                wire.look_feet = feet;
+                wire.look_addons = 0;
+            }
+        }
+        wire
     }
 }
 
-fn health_percent(cur: i32, max_hp: i32) -> u8 {
+/// 772 `TCreature::GetHealth` (`crmain.c`): percent rounded down, 1 while any hit point is
+/// left.
+pub(crate) fn health_percent(cur: i32, max_hp: i32) -> u8 {
     if max_hp <= 0 {
         return 100;
     }
-    ((cur.max(0) as u64 * 100) / max_hp as u64).min(100) as u8
+    let percent = ((cur.max(0) as u64 * 100) / max_hp as u64).min(100) as u8;
+    percent.max(u8::from(cur > 0))
 }
 
 /// Non-player creatures: use slot key index (low 32 bits of `KeyData::as_ffi`) as protocol id until a global id allocator exists.
@@ -197,7 +214,7 @@ fn build_add_creature_wire_raw(
         CreatureKind::Npc(_) => 2,
     }) {
         Some(0) => {
-            let light = world.player_creature_light(cid);
+            let light = world.creature_light(cid);
             let skull = world.player_get_killing_mark(cid, viewer);
             let party_shield = world.player_get_party_mark(cid, viewer);
             let subject_guid = match world.creatures.get(cid) {
@@ -226,9 +243,7 @@ fn build_add_creature_wire_raw(
             )
         }
         Some(1) => match world.creatures.get(cid) {
-            Some(CreatureKind::Monster(m)) => {
-                monster_to_add_creature_wire(cid, m, &world.mechanics)
-            }
+            Some(CreatureKind::Monster(m)) => monster_to_add_creature_wire(cid, m, world),
             _ => AddCreatureWire::default(),
         },
         Some(2) => match world.creatures.get(cid) {
@@ -323,8 +338,9 @@ pub(crate) fn fill_monster_wire(
     out: &mut AddCreatureWire,
     cid: CreatureId,
     m: &Monster,
-    mech: &crate::formulas::Mechanics,
+    world: &GameWorld,
 ) {
+    let light = world.monster_creature_light(m);
     out.id = if m.wire_id != 0 {
         m.wire_id
     } else {
@@ -340,9 +356,9 @@ pub(crate) fn fill_monster_wire(
     out.health_percent = health_percent(m.base.health, m.base.max_health);
     out.direction = m.base.direction as u8;
     out.outfit = outfit_wire_visible(&m.base);
-    out.light_level = 0;
-    out.light_color = 0;
-    out.step_speed = wire_step_speed(WalkSpeedRole::MonsterOrNpc, &m.base, mech);
+    out.light_level = light.level;
+    out.light_color = light.color;
+    out.step_speed = wire_step_speed(WalkSpeedRole::MonsterOrNpc, &m.base, &world.mechanics);
     out.skull = skull_byte(m.base.skull);
     out.party_shield = 0;
     out.guild_emblem = 0;
@@ -355,10 +371,10 @@ pub(crate) fn fill_monster_wire(
 fn monster_to_add_creature_wire(
     cid: CreatureId,
     m: &Monster,
-    mech: &crate::formulas::Mechanics,
+    world: &GameWorld,
 ) -> AddCreatureWire {
     let mut out = AddCreatureWire::default();
-    fill_monster_wire(&mut out, cid, m, mech);
+    fill_monster_wire(&mut out, cid, m, world);
     out
 }
 
@@ -498,7 +514,7 @@ impl MapDescribeCtx {
     ) -> Option<Self> {
         world.creatures.player(self_cid)?;
         let viewer_access = world.player_is_access_player(self_cid);
-        let self_light = world.player_creature_light(self_cid);
+        let self_light = world.creature_light(self_cid);
         let self_skull = world.player_get_killing_mark(self_cid, self_cid);
         let self_party_shield = world.player_get_party_mark(self_cid, self_cid);
         let self_player = world.creatures.player(self_cid)?;
@@ -596,7 +612,7 @@ pub(crate) fn map_tile_content_into(
                 _ => 0,
             };
             let light = match world.creatures.get(ocid) {
-                Some(CreatureKind::Player(_)) => world.player_creature_light(ocid),
+                Some(CreatureKind::Player(_)) => world.creature_light(ocid),
                 _ => LightInfo::default(),
             };
             match world.creatures.get(ocid) {
@@ -621,7 +637,7 @@ pub(crate) fn map_tile_content_into(
                 }
                 Some(CreatureKind::Monster(m)) => {
                     let slot = out.creature_slot();
-                    fill_monster_wire(slot, ocid, m, &world.mechanics);
+                    fill_monster_wire(slot, ocid, m, world);
                     if world.creature_passable_for(ctx.self_cid, ocid) {
                         slot.walkthrough_blocked = 0;
                     }
@@ -828,7 +844,7 @@ fn enqueue_initial_login_packets_classic(
         conn_id,
         send_world_light(wl_level, wl_color, false).into_bytes(),
     );
-    let pl = world.player_creature_light(creature_id);
+    let pl = world.creature_light(creature_id);
     world.enqueue_encoded(
         conn_id,
         world
@@ -1039,7 +1055,7 @@ fn enqueue_initial_login_packets_1098(
         conn_id,
         send_world_light(wl_level, wl_color, false).into_bytes(),
     );
-    let pl = world.player_creature_light(creature_id);
+    let pl = world.creature_light(creature_id);
     world.enqueue_encoded(
         conn_id,
         world

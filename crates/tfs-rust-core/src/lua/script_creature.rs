@@ -6,8 +6,9 @@ use tfs_rust_lua::ScriptResult;
 
 use super::script_player_state::SCRIPT_STAT_MAX;
 use crate::creature::CreatureKind;
-use crate::game_world::GameWorld;
+use crate::game_world::{GameWorld, monster_can_see};
 use crate::ids::CreatureId;
+use crate::monster::ai::MAP_MAX_VIEWPORT;
 
 /// How far `changeSpeed` may move a creature's speed in total.
 const SCRIPT_SPEED_CHANGE_MAX: i32 = 10_000;
@@ -130,10 +131,22 @@ impl GameWorld {
         if target == cid || matches!(self.creatures.get(target), Some(CreatureKind::Npc(_))) {
             return Ok(false);
         }
+        // The monster refuses a target it cannot see.
+        let in_view = matches!(
+            (self.creatures.get(cid), self.creatures.get(target)),
+            (Some(m), Some(t)) if monster_can_see(
+                m.position(),
+                t.position(),
+                i32::from(MAP_MAX_VIEWPORT),
+                i32::from(MAP_MAX_VIEWPORT),
+            )
+        );
+        if !in_view || !self.monster_is_target(cid, target) {
+            return Ok(false);
+        }
         // A sleeping monster would keep the target without acting on it.
         self.monster_set_idle(cid, false);
         self.monster_set_target_772(cid, target);
-        // The monster refuses a target it cannot see.
         Ok(self
             .creatures
             .get(cid)

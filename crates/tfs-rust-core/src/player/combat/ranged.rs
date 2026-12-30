@@ -231,7 +231,7 @@ impl GameWorld {
 
         // Per-type `WANDRANGE` — `items.xml` `range` on `ItemType.shoot_range`
         // (`crcombat.cc:706` throws `TARGETOUTOFRANGE` if `Distance > WANDRANGE`).
-        let wand_range = self.player_weapon_max_range(cid);
+        let wand_range = self.item_shoot_range(wand_iid);
         if cheb > wand_range {
             // `TARGETOUTOFRANGE` — `sending.cc:348` `default: break` (no message).
             // `DelayAttack(200)` then the Execute catch (`cract.cc:870-887`).

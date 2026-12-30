@@ -428,7 +428,8 @@ pub(crate) fn apply_item_tile_flags(
         body.flags |= flags::TELEPORT;
     }
 
-    if item_type.is_magic_field() {
+    // The last flames of a fire have no `Avoid` in `objects.srv`: everybody walks over them.
+    if item_type.is_avoid_hazard() {
         body.flags |= flags::MAGICFIELD;
     }
 

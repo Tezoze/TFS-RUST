@@ -1,0 +1,12 @@
+name fuzz_521693
+seed 953085
+beats 83
+arena 6
+floor 1
+player p2 1 0
+monster m rat 1 2
+hole 2 0
+item 476 2 0
+wire
+at 44 p2 go n
+monster f2 hero 4 4

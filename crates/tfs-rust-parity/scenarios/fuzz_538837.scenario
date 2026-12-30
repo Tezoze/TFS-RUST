@@ -1,0 +1,18 @@
+name fuzz_538837
+seed 469061
+beats 4
+arena 14
+wire
+player p1 2 0
+vocation p1 sorcerer
+player p2 3 1
+vocation p2 sorcerer
+player p3 1 -3
+vocation p3 paladin
+home h1 5 2
+monster h1 giant_spider 12 2 h1
+monster h2 giant_spider 12 1 h1
+monster m1 minotaur_guard 1 3
+monster m3 deer 3 -6
+monster m4 skeleton 5 3
+monster m5 cyclops 5 5

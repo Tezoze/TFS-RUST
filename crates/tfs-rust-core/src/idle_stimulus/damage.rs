@@ -75,6 +75,13 @@ impl GameWorld {
             return 0;
         }
         let healing = damage.primary.1 > 0 || damage.secondary.1 > 0;
+        // 7.72 `TCreature::Damage` returns at once for an NPC: no puff and no logout block.
+        if !healing
+            && self.codec.version() == tfs_rust_common::ProtocolVersion::V772
+            && self.creatures.npc(target).is_some()
+        {
+            return 0;
+        }
         if params.apply_condition.is_none() {
             self.note_party_activity(attacker, target, healing);
         }
@@ -593,7 +600,7 @@ impl GameWorld {
     /// a player victim marks the attacker black, then the attacker and its master (the
     /// responsible creature) block logout, then a player responsible records the attack.
     /// The victim's own logout block comes later, from `DamageStimulus` (`crmain.cc:632`).
-    fn damage_attacker_block(&mut self, attacker_id: CreatureId, target: CreatureId) {
+    pub(crate) fn damage_attacker_block(&mut self, attacker_id: CreatureId, target: CreatureId) {
         let target_is_player = self.creatures.player(target).is_some();
         if target_is_player {
             self.send_mark_creature_on_attacker(target, attacker_id);
@@ -735,7 +742,7 @@ impl GameWorld {
             k.base()
                 .active_conditions
                 .iter()
-                .any(|c| c.ctype == ConditionType::Invisible)
+                .any(|c| c.ctype == ConditionType::Invisible && c.skill_effect_active())
         });
         if !had_invisible {
             return;
@@ -784,6 +791,8 @@ impl GameWorld {
                 .encode_creature_outfit(wire_id, &self.codec.known_look(outfit));
             self.broadcast_to_knowers(cid, pos, wire_id, msg.into_bytes());
         }
+        // `NotifyAllCreatures(OBJECT_CHANGED)`: a sleeper wakes when it is seen again.
+        self.notify_all_creatures_of_look(cid, pos);
     }
 
     /// C++ `TMonster::DamageStimulus` — `crnonpl.cc:2278`.
@@ -801,7 +810,8 @@ impl GameWorld {
             let Some(m) = self.creatures.monster(victim_id) else {
                 return;
             };
-            let has_target = m.base.attack_target.is_some() || m.base.follow_target.is_some();
+            // `Target`, not `Combat.AttackDest`: a stale attack does not count (`crnonpl.c`).
+            let has_target = m.base.follow_target.is_some();
             let old_state = m.state;
             let was_sleeping = old_state == MonsterState::Sleeping;
             let new_state = if was_sleeping {

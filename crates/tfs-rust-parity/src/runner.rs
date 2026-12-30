@@ -1280,12 +1280,17 @@ fn send_bytes(tokens: &[SendTok], world: &GameWorld, actors: &[Actor]) -> Result
             SendTok::Str(t) => push_str(&mut out, t),
             SendTok::Name(label) => push_str(&mut out, &format!("Parity {label}")),
             SendTok::Id(label) => {
-                let cid = actors
+                let actor = actors
                     .iter()
-                    .find(|a| a.label == *label)
-                    .and_then(|a| a.cid)
+                    .find(|a| a.label == *label && a.cid.is_some())
                     .ok_or_else(|| anyhow!("target `{label}` was not created"))?;
-                out.extend_from_slice(&wire_id(world, cid).to_le_bytes());
+                // A client still knows the number of a creature that died or left.
+                let id = actor
+                    .cid
+                    .map(|cid| wire_id(world, cid))
+                    .filter(|&id| id != 0)
+                    .unwrap_or(actor.wire);
+                out.extend_from_slice(&id.to_le_bytes());
             }
             SendTok::Pos(dx, dy, dz) => {
                 let p = offset_z(*dx, *dy, *dz);

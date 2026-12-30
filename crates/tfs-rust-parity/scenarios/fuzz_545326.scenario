@@ -1,0 +1,22 @@
+name fuzz_545326
+seed 287658
+beats 98
+arena 7
+world enforced
+wire
+player p1 -1 1
+vocation p1 druid
+player p2 3 1
+vocation p2 knight
+hp p2 465 1103
+skill p2 magic 6
+equip p2 right 3190 3
+player p3 -2 0
+vocation p3 druid
+level p3 74
+monster m1 hero 5 -5
+monster m2 necromancer -3 -3
+item 2130 -2 -4
+at 84 p2 usewith 3190 right 102 -2 -3
+at 50 p3 move 2130 -2 -4 -3 -4
+at 1 p1 attack m1

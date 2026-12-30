@@ -1,0 +1,8 @@
+name fuzz_511582
+seed 37655
+beats 16
+arena 7
+player p1 0 0
+at 14 p1 look 3447 0 -1 1
+wire
+monster f1 stalker 1 -1

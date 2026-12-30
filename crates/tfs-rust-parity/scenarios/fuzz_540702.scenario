@@ -1,0 +1,16 @@
+name fuzz_540702
+seed 479416
+beats 172
+arena 7
+wire
+player p1 0 2
+vocation p1 paladin
+player p2 2 -3
+vocation p2 paladin
+player p3 3 -2
+vocation p3 sorcerer
+monster m1 orc 5 2
+monster m2 lich 5 -1
+monster m3 dragon_lord -2 5
+monster m4 vampire 5 5
+at 28 p1 attack m3

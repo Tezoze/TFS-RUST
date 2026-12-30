@@ -1,0 +1,11 @@
+# A stealth ring hides from a monster for as long as it is worn.
+name fuzz_601328
+seed 342476
+beats 94
+arena 5
+player p1 0 0
+player p2 2 0
+item 3049 -1 0
+at 51 p1 take 3049 -1 0 finger
+wire
+monster f1 slime -4 1

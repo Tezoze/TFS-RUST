@@ -1,0 +1,20 @@
+name fuzz_521735
+seed 105293
+beats 92
+arena 7
+wire
+player p1 -2 1
+vocation p1 paladin
+level p1 93
+player p2 0 2
+vocation p2 druid
+player p3 0 -3
+vocation p3 sorcerer
+monster m1 hero 6 2
+monster m2 minotaur_guard -4 -6
+monster m3 necromancer -2 0
+at 80 p3 go nw
+at 77 p1 tactics 1 1 0
+at 7 p3 path s e ne s s e n
+at 60 p1 say exani hur down
+at 45 p1 follow p3

@@ -1,0 +1,10 @@
+name fuzz_535832
+seed 775
+beats 202
+arena 7
+player p1 0 0
+player p2 1 0
+item 3267 1 1
+at 40 p1 path w w w
+at 200 p2 trade 3267 1 1 p1
+wire

@@ -121,6 +121,23 @@ impl GameWorld {
             trace_creature_todo(self, cid, "process_creature_todo");
             let mut ran_idle = false;
             if self.creature_todo_queue_empty(cid) {
+                // An empty list with a wakeup is the `TDWait` of a `ToDoYield`. Someone who was
+                // shoved since then waits for the end of that step first (`CalculateDelay`).
+                let earliest = self
+                    .creatures
+                    .get(cid)
+                    .map_or(0, |k| k.base().earliest_walk_server_ms);
+                if earliest > self.clock.server_ms && !self.player_todo_stop_requested(cid) {
+                    self.schedule_creature_wakeup(cid, earliest);
+                    self.cleanup();
+                    return;
+                }
+                // `Execute` runs it and then looks at `Stop`.
+                if self.player_todo_stop_requested(cid) {
+                    self.apply_player_todo_stop(cid);
+                    self.cleanup();
+                    return;
+                }
                 self.creature_todo_release_lock_if_drained(cid);
                 self.maybe_idle_stimulus_after_go_complete(cid);
                 ran_idle = true;

@@ -8,13 +8,15 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.createItem(1949, 1, {x = 32225, y = 32276, z = 10})
 		doRelocate({x = 32233, y = 32276, z = 09},{x = 32232, y = 32276, z = 09})
 		Game.createItem(1949, 1, {x = 32233, y = 32276, z = 09})
+		return true
 	elseif item:getId() == 2773 then
 		item:transform(2772, 1)
 		item:decay()
 		Game.removeItemInPosition({x = 32233, y = 32276, z = 09}, 1949)
 		Game.removeItemInPosition({x = 32225, y = 32276, z = 10}, 1949)
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2065)

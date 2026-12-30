@@ -511,7 +511,11 @@ impl GameWorld {
         // Apply via the existing target helpers so follow/attack stay aligned. The later
         // `monster_think_summon_stub` pass refines the follow target; this block sets the
         // authoritative attack-dest per C++.
-        if let Some(target_id) = new_target {
+        if new_target.is_some_and(|t| !self.creatures.contains_key(t)) {
+            // `AttackDest` still names a creature that is gone: `Target` becomes 0 a few lines
+            // on (`GetCreature(Target) == NULL`), not the master.
+            let _ = self.monster_set_follow_creature(cid, None);
+        } else if let Some(target_id) = new_target {
             // 772 assigns `Target` only here (`crnonpl.cc:2397-2404`). `Combat.AttackDest` is
             // set in the walk prelude via `SetAttackDest` (`:2784`) — do not write
             // `attack_target` or fire AttackStimulus here.
@@ -652,6 +656,10 @@ impl GameWorld {
             if !matches!(state, Some(MonsterState::UnderAttack | MonsterState::Panic)) {
                 self.idle_enqueue_wait_and_start(cid, MONSTER_IDLE_WAIT_MS);
                 return true;
+            }
+            // Hurt without a target: this one pass roams, the next one waits (`State = IDLE`).
+            if let Some(m) = self.creatures.monster_mut(cid) {
+                m.state = MonsterState::Idle;
             }
             return false;
         }
@@ -978,6 +986,10 @@ impl GameWorld {
             let base = k.base();
             let chase_target = base.follow_target.or(base.attack_target)?;
             if !base.todo.is_empty() || base.next_wakeup.is_some() {
+                return None;
+            }
+            // A monster that leaves (its time is up, too far from home) only goes to sleep.
+            if base.logging_out {
                 return None;
             }
             if !self.creatures.contains_key(chase_target) {

@@ -1,0 +1,12 @@
+name fuzz_500214
+seed 196716
+beats 163
+arena 7
+world enforced
+wire
+player p1 0 3
+vocation p1 knight
+level p1 17
+player p2 -2 -2
+monster m1 fire_elemental 0 1
+monster m2 hunter -6 6

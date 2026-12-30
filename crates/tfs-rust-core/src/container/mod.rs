@@ -443,11 +443,15 @@ impl ContainerRegistry {
         self.containers.keys().copied()
     }
 
-    /// Open container windows for a player: `(client_cid, container_item_id)`.
+    /// Open container windows for a player: `(client_cid, container_item_id)`, the lowest
+    /// number first, as 7.72 goes through them.
     pub fn open_container_entries(&self, player: CreatureId) -> Vec<(u8, ItemId)> {
-        self.player_open
+        let mut entries: Vec<(u8, ItemId)> = self
+            .player_open
             .get(&player)
-            .map_or_default(|m| m.iter().map(|(&cid, oc)| (cid, oc.container_id)).collect())
+            .map_or_default(|m| m.iter().map(|(&cid, oc)| (cid, oc.container_id)).collect());
+        entries.sort_unstable_by_key(|&(client_cid, _)| client_cid);
+        entries
     }
 
     /// Register a new container

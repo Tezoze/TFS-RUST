@@ -1,0 +1,20 @@
+# An empty monster home fills again although a player stands near.
+name fuzz_622328
+seed 17774
+beats 82
+arena 14
+wire
+player p1 3 3
+vocation p1 druid
+player p2 2 3
+vocation p2 knight
+at 67 p2 say utevo gran lux
+home h1 5 3
+monster h1 necromancer 0 11 h1
+monster h2 necromancer 1 11 h1
+monster h3 necromancer 0 12 h1
+monster m1 witch -2 2
+monster m2 giant_spider 3 6
+at 25 p2 attack m2
+at 78 p1 go se
+at 41 p1 move 99 -3 2 -4 2

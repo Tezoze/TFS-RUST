@@ -109,7 +109,7 @@ fn carried_light_has_a_colour_only_since_7_6() {
             InventorySlot::Right as u8,
             MAGIC_LIGHT_WAND,
         );
-        let light = world.player_creature_light(cid);
+        let light = world.creature_light(cid);
         assert_eq!((light.level, light.color), (8, color));
     }
 }

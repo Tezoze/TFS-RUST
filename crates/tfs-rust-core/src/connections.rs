@@ -216,6 +216,20 @@ impl GameWorld {
         }
         conns
     }
+
+    /// Who hears a message for everybody (`BroadcastMessage`): also a player who is dead or
+    /// logged out while the connection is still open (`IsOnline`).
+    pub(crate) fn broadcast_recipient_conns(&self) -> Vec<ConnId> {
+        let mut conns = self.ambiente_recipient_conns();
+        for conn in self.sessions.logout_at_round.keys() {
+            if !self.sessions.conn_to_creature.contains_key(conn)
+                && !self.sessions.dead_state.contains_key(conn)
+            {
+                conns.push(*conn);
+            }
+        }
+        conns
+    }
 }
 
 /// Whether a client packet counts as player action for idle kick.

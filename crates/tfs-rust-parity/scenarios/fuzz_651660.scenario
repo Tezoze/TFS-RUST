@@ -1,0 +1,11 @@
+# An illusion that ends wakes monsters and NPCs in map order.
+name fuzz_651660
+seed 77
+beats 627
+arena 7
+player p1 0 0
+vocation p1 knight
+npc bb bunny 2 0
+wire
+monster f1 stalker 0 4
+monster f2 black_knight -3 -3

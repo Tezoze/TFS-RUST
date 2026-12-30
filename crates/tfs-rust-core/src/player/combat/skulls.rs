@@ -84,13 +84,18 @@ impl Player {
 
     /// 772 `TPlayer::InPartyWith` — `crplayer.cc:1686–1694`.
     pub(crate) fn in_party_with(&self, other: &Self, check_former: bool, round_nr: u32) -> bool {
-        matches!(
-            (
-                self.party_key(check_former, round_nr),
-                other.party_key(check_former, round_nr),
-            ),
-            (Some(a), Some(b)) if a == b
-        )
+        let (Some(a), Some(b)) = (
+            self.party_key(check_former, round_nr),
+            other.party_key(check_former, round_nr),
+        ) else {
+            return false;
+        };
+        // 7.72 compares the leaders: a party disbanded and founded again by the same leader
+        // is the same one.
+        match (self.social.party_leader, other.social.party_leader) {
+            (Some(a), Some(b)) => a == b,
+            _ => a == b,
+        }
     }
 
     /// Mark party leave for CheckFormer window — `crplayer.cc:1701–1703`.
@@ -103,7 +108,8 @@ impl Player {
     }
 
     /// Join / rejoin clears leave window — `crplayer.cc:1696–1699`.
-    pub(crate) fn join_party_marks(&mut self, party_id: u32) {
+    pub(crate) fn join_party_marks(&mut self, party_id: u32, leader: Option<u32>) {
+        self.social.party_leader = leader;
         self.social.party_id = Some(party_id);
         self.social.party_leaving_round = 0;
         self.social.former_party_id = None;
@@ -663,7 +669,7 @@ impl GameWorld {
             .sessions
             .known_creatures
             .get(&obs_conn)
-            .is_some_and(|table| table.contains(wire_id));
+            .is_some_and(|table| table.is_up_to_date(wire_id));
         if !known {
             return;
         }
@@ -718,8 +724,13 @@ impl GameWorld {
 
     /// Assign live party id and clear FormerParty window — `crplayer.cc:1696`.
     pub(crate) fn player_join_party(&mut self, cid: CreatureId, party_id: u32) {
+        let leader = self
+            .parties
+            .get(&party_id)
+            .and_then(|party| self.creatures.player(party.leader))
+            .map(|p| p.guid.get());
         if let Some(p) = self.creatures.player_mut(cid) {
-            p.join_party_marks(party_id);
+            p.join_party_marks(party_id, leader);
         }
     }
 

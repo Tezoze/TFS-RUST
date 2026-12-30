@@ -77,6 +77,18 @@ impl GameWorld {
             sprite_id,
             creature_id: None,
         };
+        // As in `CMoveObject`: a refusal before the first `ToDoAdd` leaves the running list
+        // alone, and `ToDoYield` does nothing while it runs.
+        if let Err(rv) = self.check_trade_request(cid, obj, partner_wire) {
+            self.send_cancel_message(conn_id, rv);
+            if !self.player_todo_list_running(cid) {
+                self.creature_todo_yield(cid);
+            }
+            return;
+        }
+        if self.walk_already_ends_at(cid, pos) {
+            return;
+        }
         let snapback = self.player_todo_clear_with_snapback(conn_id, cid);
         if let Err(rv) = self.enqueue_player_trade(cid, obj, partner_wire) {
             self.snapback_on_no_way(cid, rv, snapback);
@@ -89,8 +101,8 @@ impl GameWorld {
         }
     }
 
-    /// `TCreature::ToDoTrade` (`cract.cc:1202-1256`).
-    pub(crate) fn enqueue_player_trade(
+    /// What `TCreature::ToDoTrade` refuses before it adds anything to the list.
+    fn check_trade_request(
         &mut self,
         cid: CreatureId,
         obj: ActionObjectRef,
@@ -131,16 +143,27 @@ impl GameWorld {
         }
         if obj.pos.x != 0xFFFF {
             self.validate_action_object_z_floor(cid, obj)?;
-            if !self.object_in_range(cid, obj.pos, 1) {
-                let now = std::time::Instant::now();
-                self.setup_player_walk_to_target(cid, obj.pos, now)?;
-                let has_steps = self
-                    .creatures
-                    .get(cid)
-                    .is_some_and(|k| !k.base().walk_queue.is_empty());
-                if has_steps && let Some(k) = self.creatures.get_mut(cid) {
-                    k.base_mut().todo.queue.push_back(CreatureAction::Go);
-                }
+        }
+        Ok(())
+    }
+
+    /// `TCreature::ToDoTrade` (`cract.cc:1202-1256`).
+    pub(crate) fn enqueue_player_trade(
+        &mut self,
+        cid: CreatureId,
+        obj: ActionObjectRef,
+        partner_wire: u32,
+    ) -> Result<(), ReturnValue> {
+        self.check_trade_request(cid, obj, partner_wire)?;
+        if obj.pos.x != 0xFFFF && !self.object_in_range(cid, obj.pos, 1) {
+            let now = std::time::Instant::now();
+            self.setup_player_walk_to_target(cid, obj.pos, now)?;
+            let has_steps = self
+                .creatures
+                .get(cid)
+                .is_some_and(|k| !k.base().walk_queue.is_empty());
+            if has_steps && let Some(k) = self.creatures.get_mut(cid) {
+                k.base_mut().todo.queue.push_back(CreatureAction::Go);
             }
         }
         if let Some(k) = self.creatures.get_mut(cid) {
@@ -237,7 +260,7 @@ impl GameWorld {
             .map(|k| k.position())
             .ok_or(ReturnValue::PlayerWithThisNameIsNotOnline)?;
         if object_distance(pos, partner_pos) > TRADE_DISTANCE {
-            return Err(ReturnValue::TooFarAway);
+            return Err(ReturnValue::DestinationOutOfReach);
         }
         if !self.map.throw_possible(pos, partner_pos, 0) {
             return Err(ReturnValue::CannotThrow);
@@ -1067,7 +1090,7 @@ mod tests {
             .internal_add_item_to_tile(a_pos, gold, crate::cylinder::CylinderFlags::NONE)
             .unwrap();
         let rv = world.internal_start_trade(a, b, gold, None).unwrap_err();
-        assert_eq!(rv, ReturnValue::TooFarAway);
+        assert_eq!(rv, ReturnValue::DestinationOutOfReach);
     }
 
     #[test]

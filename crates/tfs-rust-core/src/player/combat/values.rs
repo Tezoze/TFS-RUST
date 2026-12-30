@@ -394,13 +394,17 @@ impl GameWorld {
         let w = self.player_get_combat_weapons(cid);
         // Same lookup for bows, throws, and wands (`crcombat.cc:706,762,775`).
         if let Some(iid) = w.missile.or(w.throw_).or(w.wand) {
-            return self
-                .items
-                .get(iid)
-                .and_then(|i| self.items_db.items.get(&i.item_type))
-                .map_or(1, |it| it.shoot_range.max(1));
+            return self.item_shoot_range(iid);
         }
         1
+    }
+
+    /// `BOWRANGE` / `THROWRANGE` / `WANDRANGE` of one weapon.
+    pub(crate) fn item_shoot_range(&self, iid: crate::ids::ItemId) -> i32 {
+        self.items
+            .get(iid)
+            .and_then(|i| self.items_db.items.get(&i.item_type))
+            .map_or(1, |it| it.shoot_range.max(1))
     }
 
     /// Deprecated name for categorical distance — prefer [`Self::player_weapon_distance`].

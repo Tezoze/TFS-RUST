@@ -16,7 +16,36 @@ use crate::ids::CreatureId;
 use crate::monster::ai::{MAP_MAX_VIEWPORT, MonsterEnqueueAttackResult, chebyshev};
 
 impl GameWorld {
+    /// A new monster wakes itself and chooses its first action.
+    ///
+    /// The summon of a player also wakes the sleeping monsters around it, each at its place
+    /// in map order (`NotifyAllCreatures(OBJECT_CREATED)`, `TMonster::CreatureMoveStimulus`).
     pub fn monster_on_creature_appear_self(&mut self, cid: CreatureId) {
+        let summoned_at = self.creatures.monster(cid).and_then(|m| {
+            let by_player = m
+                .base
+                .master
+                .is_some_and(|master| self.creatures.player(master).is_some());
+            by_player.then_some(m.base.position)
+        });
+        let Some(pos) = summoned_at else {
+            self.monster_wake_on_own_creation(cid);
+            return;
+        };
+        self.fill_move_spectators(pos, pos);
+        let around = std::mem::take(&mut self.scratch.spectators);
+        for id in around.iter().copied() {
+            if id == cid {
+                self.monster_wake_on_own_creation(cid);
+            } else {
+                self.monster_sleep_wake_on_creature_move(id, cid);
+            }
+        }
+        // The loop needed `&mut self`, so the list was taken. Put the allocation back.
+        Self::restore_larger_scratch(&mut self.scratch.spectators, around);
+    }
+
+    fn monster_wake_on_own_creation(&mut self, cid: CreatureId) {
         self.monster_update_target_list(cid);
         // `Create` ends with `NotifyAllCreatures(OBJECT_CREATED)`; the new monster's own
         // `CreatureMoveStimulus` wakes it (`crnonpl.cc:2976-2980`). Whether it sleeps again is
@@ -286,6 +315,16 @@ impl GameWorld {
             // clears `Target` when the target moves out of sight (another floor, too far):
             // only the next `IdleStimulus` drops it (`crnonpl.cc:2422`).
             return;
+        }
+
+        // `CreatureMoveStimulus` asks for `Combat.AttackDest`, which can be another creature
+        // than `Target`: a challenged monster still has its blow at the old one waiting.
+        if self
+            .creatures
+            .monster(monster_id)
+            .is_some_and(|m| m.base.attack_target == Some(creature_id))
+        {
+            self.monster_combat_creature_move_stimulus(monster_id, creature_id);
         }
 
         // TFS `Monster::onCreatureMove` — `monster.cpp` ~287–289: `selectTarget(creature)` only

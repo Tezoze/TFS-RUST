@@ -17,8 +17,6 @@ use crate::return_value::ReturnValue;
 use crate::script_events::creature_arg;
 use tfs_rust_common::script_event::{CallbackKind, EventArg};
 
-const MAX_PARTY_MEMBERS: usize = 10;
-const MAX_PARTY_INVITES: usize = 10;
 const MESSAGE_INFO_DESCR: u8 = 0x16;
 /// 8.1 shared experience: members within this many squares of the leader...
 const SHARED_EXP_RANGE: u16 = 30;
@@ -57,6 +55,9 @@ pub struct Party {
     pub leader: CreatureId,
     pub members: Vec<CreatureId>,
     pub invited: Vec<CreatureId>,
+    /// Invited players who are out of the game now, by player id. 7.72 keeps the list by
+    /// player id, so an invitation outlives the guest's death or logout.
+    pub absent_invited: Vec<u32>,
     pub shared_experience_enabled: bool,
     /// The shared-experience state the members' shields last showed: active, and the
     /// members who stop it (8.1, `GameWorld::tick_party_shared_exp`).
@@ -70,6 +71,7 @@ impl Party {
             leader,
             members: vec![leader],
             invited: Vec::new(),
+            absent_invited: Vec::new(),
             shared_experience_enabled: true,
             shared_exp_shown: None,
         }
@@ -116,7 +118,7 @@ impl Party {
     }
 
     pub fn invite(&mut self, guest: CreatureId) -> bool {
-        if self.invited.len() >= MAX_PARTY_INVITES || self.is_invited(guest) {
+        if self.is_invited(guest) {
             return false;
         }
         self.invited.push(guest);
@@ -140,7 +142,13 @@ impl Party {
         false
     }
 
+    /// Everyone invited, in the game or not (`InvitedPlayers`).
+    pub fn invite_count(&self) -> usize {
+        self.invited.len() + self.absent_invited.len()
+    }
+
     pub fn clear_invites(&mut self) -> Vec<CreatureId> {
+        self.absent_invited.clear();
         std::mem::take(&mut self.invited)
     }
 }
@@ -157,9 +165,9 @@ pub fn split_shared_experience(total: u64, participants: usize) -> u64 {
 
 impl GameWorld {
     /// Client `0xA3` — `InviteToParty` (`operate.cc:3919-4001`).
-    pub fn player_party_invite(&mut self, conn_id: ConnId, host: CreatureId, target_wire: u32) {
+    pub fn player_party_invite(&mut self, _conn_id: ConnId, host: CreatureId, target_wire: u32) {
         let Some(guest) = self.creature_by_wire_id(target_wire) else {
-            self.send_cancel_message(conn_id, ReturnValue::PlayerWithThisNameIsNotOnline);
+            // `CInviteToParty`: someone who is gone gets no answer.
             return;
         };
         if host == guest {
@@ -219,7 +227,8 @@ impl GameWorld {
         };
 
         if self.player_has_party(guest, true) {
-            let same = self.player_party_id(guest) == Some(party_id);
+            // `GetPartyLeader(true) == Host`: also a party of this leader left just now.
+            let same = self.player_in_party_with(guest, host, true);
             let word = if same { "your" } else { "a" };
             self.send_party_info(
                 host,
@@ -234,9 +243,6 @@ impl GameWorld {
             };
             if party.is_invited(guest) {
                 self.send_party_info(host, format!("{guest_name} has already been invited."));
-                return;
-            }
-            if party.members.len() >= MAX_PARTY_MEMBERS {
                 return;
             }
             true
@@ -270,7 +276,9 @@ impl GameWorld {
         let Some(party_id) = self.player_party_id(host) else {
             return;
         };
-        let guest = self.creature_by_wire_id(target_wire);
+        let guest = self
+            .creature_by_wire_id(target_wire)
+            .filter(|&g| self.creatures.player(g).is_some());
         let host_name = self.player_name(host);
         let host_sex = self.player_sex(host);
         let possessive = if host_sex == PlayerSex::Male {
@@ -280,7 +288,17 @@ impl GameWorld {
         };
 
         let Some(guest_cid) = guest else {
-            self.send_party_info(host, "This player has not been invited.");
+            let revoked = self.parties.get_mut(&party_id).is_some_and(|p| {
+                let before = p.absent_invited.len();
+                p.absent_invited.retain(|&id| id != target_wire);
+                p.absent_invited.len() < before
+            });
+            if !revoked {
+                self.send_party_info(host, "This player has not been invited.");
+                return;
+            }
+            self.send_party_info(host, "Invitation has been revoked.");
+            self.disband_party_without_guests(party_id);
             return;
         };
         if !self
@@ -313,11 +331,16 @@ impl GameWorld {
             self.send_party_shield(guest_cid, host);
         }
 
-        let should_disband = self
+        self.disband_party_without_guests(party_id);
+    }
+
+    /// A leader alone in the party, with nobody invited, has no party.
+    fn disband_party_without_guests(&mut self, party_id: u32) {
+        let alone = self
             .parties
             .get(&party_id)
-            .is_some_and(|p| p.members.len() == 1 && p.invited.is_empty());
-        if should_disband {
+            .is_some_and(|p| p.members.len() == 1 && p.invite_count() == 0);
+        if alone {
             self.disband_party(party_id, false);
         }
     }
@@ -350,7 +373,7 @@ impl GameWorld {
         let may_join = self
             .parties
             .get(&party_id)
-            .is_some_and(|p| p.is_invited(guest) && p.members.len() < MAX_PARTY_MEMBERS);
+            .is_some_and(|p| p.is_invited(guest));
         if may_join
             && (self
                 .run_callback(
@@ -369,12 +392,7 @@ impl GameWorld {
                 self.send_party_info(guest, format!("{host_name} has not invited you."));
                 return;
             };
-            if !party.is_invited(guest) || party.members.len() >= MAX_PARTY_MEMBERS {
-                false
-            } else {
-                party.accept_invite(guest);
-                true
-            }
+            party.accept_invite(guest)
         };
         if !accepted {
             self.send_party_info(guest, format!("{host_name} has not invited you."));
@@ -443,6 +461,10 @@ impl GameWorld {
             .parties
             .get(&party_id)
             .map_or_default(|p| p.members.clone());
+        // `JoinParty(NewLeader)` for each member.
+        for member in &members {
+            self.player_join_party(*member, party_id);
+        }
         for member in &members {
             if *member == new_leader {
                 self.send_party_info(*member, "You are now leader of your party.");
@@ -505,7 +527,7 @@ impl GameWorld {
             };
             (
                 party.members.len(),
-                party.invited.len(),
+                party.invite_count(),
                 party.leader == member,
             )
         };
@@ -795,7 +817,7 @@ impl GameWorld {
 
     /// Forced leave on logout/disconnect — `crplayer.cc:311`.
     pub(crate) fn player_forced_leave_party(&mut self, cid: CreatureId) {
-        self.clear_party_invites_for(cid);
+        self.keep_party_invites_of(cid);
         if self.player_has_party(cid, false) {
             self.player_party_leave(cid, true);
         }
@@ -840,9 +862,24 @@ impl GameWorld {
         }
     }
 
-    fn clear_party_invites_for(&mut self, cid: CreatureId) {
+    /// `cid` leaves the game: its invitations wait for its return.
+    fn keep_party_invites_of(&mut self, cid: CreatureId) {
+        let player_id = self.creature_wire_id_for(cid);
         for party in self.parties.values_mut() {
-            party.invited.retain(|&g| g != cid);
+            if party.revoke_invite(cid) {
+                party.absent_invited.push(player_id);
+            }
+        }
+    }
+
+    /// `cid` is back in the game with player id `player_id`: so are its invitations.
+    pub(crate) fn restore_party_invites_of(&mut self, cid: CreatureId, player_id: u32) {
+        for party in self.parties.values_mut() {
+            let before = party.absent_invited.len();
+            party.absent_invited.retain(|&id| id != player_id);
+            if party.absent_invited.len() < before {
+                party.invite(cid);
+            }
         }
     }
 

@@ -1,0 +1,16 @@
+name fuzz_510323
+seed 424
+beats 122
+arena 7
+player p1 0 0
+vocation p1 druid
+premium p1
+level p1 35
+mana p1 1500 1500
+learn p1 exana mas mort
+item 4001 1 0
+item 4001 -1 1
+item 3994 0 -2
+at 5 p1 say exana mas mort
+wire
+monster f1 vampire 2 3

@@ -1,0 +1,19 @@
+name illusion_dworcs_1
+seed 771
+beats 900
+arena 5
+wire
+player p1 0 0
+vocation p1 sorcerer
+level p1 60
+mana p1 1800 1800
+player p2 2 0
+learn p1 utana vid
+learn p1 utevo res ina "x
+item 3049 -1 0
+hp p1 9000 9000
+at 5 p1 take 3049 -1 0 finger
+at 605 p1 shift 3086 finger left
+monster m1 dworc_voodoomaster 4 1
+monster m2 dworc_voodoomaster 4 -1
+monster m3 dworc_voodoomaster -4 -1

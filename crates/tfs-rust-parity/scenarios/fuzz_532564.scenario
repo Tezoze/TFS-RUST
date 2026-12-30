@@ -1,0 +1,13 @@
+name fuzz_532564
+seed 103172
+beats 75
+arena 7
+wire
+player p1 0 -2
+vocation p1 druid
+player p2 3 1
+vocation p2 knight
+at 12 p2 attack p1
+at 18 p2 path se s n
+at 3 p2 tactics 3 0 0
+at 32 p2 tactics 3 1 1

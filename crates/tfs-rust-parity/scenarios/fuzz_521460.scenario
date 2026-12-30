@@ -1,0 +1,13 @@
+name fuzz_521460
+seed 302969
+beats 174
+arena 7
+player p1 0 0
+vocation p1 knight
+skill p1 sword 60
+equip p1 right 3264
+monster m frost_troll 3 0
+wire
+at 1 p1 attack m
+at 166 p1 usewith 3264 right 102 -5 4
+monster f2 minotaur_guard 0 -2

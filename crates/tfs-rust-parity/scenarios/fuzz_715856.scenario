@@ -1,0 +1,22 @@
+# A challenged monster keeps an eye on its old target.
+name fuzz_715856
+seed 31407
+beats 108
+arena 7
+wire
+player p1 -2 0
+vocation p1 druid
+level p1 42
+mana p1 291 1229
+premium p1
+player p2 -2 3
+vocation p2 sorcerer
+player p3 -1 -1
+vocation p3 knight
+level p3 83
+monster m1 cyclops -1 -2
+monster m3 minotaur_archer -4 6
+at 82 p3 path sw s e w se
+at 32 p3 go s
+at 87 p1 say exeta res
+learn p1 exeta res

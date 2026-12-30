@@ -8,6 +8,7 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.removeItemInPosition({x = 32605, y = 31905, z = 03}, 1790)
 		Game.removeItemInPosition({x = 32604, y = 31904, z = 03}, 1787)
 		Game.removeItemInPosition({x = 32605, y = 31904, z = 03}, 1788)
+		return true
 	elseif item:getId() == 2773 then 
 		item:transform(2772, 1)
 		item:decay()
@@ -19,8 +20,9 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		Game.createItem(1789, 1, {x = 32604, y = 31905, z = 03})
 		Game.createItem(1788, 1, {x = 32605, y = 31904, z = 03})
 		Game.createItem(1790, 1, {x = 32605, y = 31905, z = 03})
+		return true
 	end
-	return true
+	return false
 end
 
 action:aid(2033)

@@ -447,7 +447,14 @@ impl GameWorld {
                         return false;
                     }
                 }
-                let signed_dist = classic772_signed_search_distance(effective_radius, act);
+                // An empty home searches with its own radius, not with the one a player nearby
+                // made smaller (`ProcessMonsterhomes`: `min(1, MH.Radius)`).
+                let search_radius = if act == 0 {
+                    home_radius
+                } else {
+                    effective_radius
+                };
+                let signed_dist = classic772_signed_search_distance(search_radius, act);
                 let home_tile = self.map.get_tile(home);
                 let place_in_pz = home_tile.is_some_and(|t| t.body().zone == ZoneType::Protection);
                 let home_house_id = match home_tile {
@@ -468,7 +475,10 @@ impl GameWorld {
                         || self.parity_random(0, 99),
                     );
                     self.scratch.spawn_phases = phases;
-                    pos
+                    // `CreateMonster` looks again: a square with a box or a field on it was good
+                    // enough above, and here the monster goes up to two squares aside. That may
+                    // be outside its home, and then it leaves on its first turn.
+                    pos.map(|at| self.search_free_field(at, 2).unwrap_or(at))
                 };
                 let Some(pos) = pos else {
                     return false;

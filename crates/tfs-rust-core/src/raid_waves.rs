@@ -355,7 +355,7 @@ impl GameWorld {
     }
 
     fn broadcast_raid_announce(&mut self, msg_class: u8, text: &str) {
-        let conns: Vec<_> = self.sessions.conn_to_creature.keys().copied().collect();
+        let conns = self.broadcast_recipient_conns();
         let pkt = send_text_message_simple(msg_class, text).into_bytes();
         for conn in conns {
             self.enqueue_outgoing(conn, pkt.clone());

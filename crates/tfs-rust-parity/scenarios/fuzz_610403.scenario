@@ -1,0 +1,10 @@
+name fuzz_610403
+seed 151
+beats 117
+arena 7
+player p2 2 0
+player p3 -2 0
+at 90 p2 send u8:0x96 u8:5 u16:8 str:still_here?
+at 100 p3 send u8:0x96 u8:6 str:help_me_please
+at 115 p3 send u8:0x96 u8:6 str:second_request
+wire

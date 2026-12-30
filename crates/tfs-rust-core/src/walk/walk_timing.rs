@@ -237,7 +237,8 @@ fn uses_corpus_step_clock(kind: &CreatureKind) -> bool {
 
 /// Monster/NPC `NotifyGo` on every client version — `(Waypoints * 1000) / (2×Go+80)`,
 /// ceil to `Beat` (`crmain.cc:484`, `cract.cc:1586-1595`). Ignores `player_speed_model`
-/// and `step_speed`. Players stay on the profile arm.
+/// and `step_speed`. Players stay on the profile arm. A body killed this round takes its
+/// time too: `GetSpeed` never asks for the hit points.
 fn corpus_monster_step_ms(
     kind: &CreatureKind,
     base: &crate::creature::CreatureBase,
@@ -245,9 +246,6 @@ fn corpus_monster_step_ms(
     waypoint_cost: u32,
     mech: &crate::formulas::Mechanics,
 ) -> i64 {
-    if base.health <= 0 {
-        return 0;
-    }
     let go = step_speed_for_walk(kind, base, mech);
     let gs = if ground_speed == 0 { 150 } else { ground_speed };
     let waypoints = gs.saturating_mul(waypoint_cost.max(1));
@@ -268,9 +266,6 @@ fn linear_go_step_duration_ms(
     waypoint_cost: u32,
     mech: &crate::formulas::Mechanics,
 ) -> i64 {
-    if base.health <= 0 {
-        return 0;
-    }
     let go = step_speed_for_walk(kind, base, mech);
     let gs = if ground_speed == 0 { 150 } else { ground_speed };
     let waypoints = gs.saturating_mul(waypoint_cost.max(1));

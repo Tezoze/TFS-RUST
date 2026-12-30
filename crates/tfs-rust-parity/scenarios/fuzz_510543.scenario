@@ -1,0 +1,8 @@
+name fuzz_510543
+seed 876583
+beats 42
+arena 7
+player p1 0 0
+npc pri prisoner 2 0
+wire
+monster f1 demon 1 -2

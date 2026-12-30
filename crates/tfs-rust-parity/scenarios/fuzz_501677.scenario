@@ -1,0 +1,19 @@
+name fuzz_501677
+seed 391941
+beats 172
+arena 14
+wire
+player p1 2 1
+vocation p1 paladin
+player p2 3 0
+vocation p2 paladin
+hp p2 90 168
+home h1 7 2
+monster h1 dworc_voodoomaster -2 -9 h1
+monster h2 dworc_voodoomaster -1 -8 h1
+monster m1 slime -4 -2
+monster m2 stalker -4 6
+monster m3 scorpion 3 -4
+monster m4 lich -5 -4
+monster m5 minotaur_guard -1 0
+hole -2 -2

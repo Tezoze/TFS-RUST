@@ -1,0 +1,14 @@
+# A party that ended is founded again by the same leader.
+name fuzz_601036
+seed 991826
+beats 162
+arena 7
+player p1 0 0
+player p2 2 0
+player p3 0 2
+at 20 p1 send u8:0xA3 id:p2
+at 30 p1 send u8:0xA3 id:p3
+at 40 p2 send u8:0xA4 id:p1
+at 134 p1 send u8:0xA7
+at 160 p2 send u8:0xA3 id:p1
+wire

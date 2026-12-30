@@ -169,6 +169,7 @@ impl GameWorld {
             if let Some(npc) = self.creatures.npc_mut(npc_id) {
                 npc.runtime.activity = NpcActivity::Talking;
                 npc.runtime.focus = Some(entry.player);
+                npc.runtime.last_partner = Some(entry.player);
             }
             trace.push(DialogueEvent::State { value: "talking" });
             trace.push(DialogueEvent::Focus {
@@ -524,7 +525,8 @@ impl GameWorld {
                 Some(CreatureKind::Npc(n)) => n.runtime.focus,
                 _ => return,
             };
-            if Some(speaker) == focus {
+            let partner = focus.or_else(|| self.creatures.npc(npc_id)?.runtime.last_partner);
+            if Some(speaker) == partner {
                 if let Some(n) = self.creatures.npc_mut(npc_id) {
                     n.runtime.last_talk_round = self.clock.round_nr;
                 }
@@ -575,6 +577,7 @@ impl GameWorld {
             if let Some(n) = self.creatures.npc_mut(npc_id) {
                 n.runtime.activity = NpcActivity::Talking;
                 n.runtime.focus = Some(speaker);
+                n.runtime.last_partner = Some(speaker);
                 n.runtime.last_talk_round = self.clock.round_nr;
             }
             trace.push(DialogueEvent::State { value: "talking" });

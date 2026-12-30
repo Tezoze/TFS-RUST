@@ -1,0 +1,10 @@
+name fuzz_703176
+seed 19456
+beats 54
+arena 6
+floor 1
+player p1 0 0
+hole 2 0
+item 476 2 0
+wire
+at 38 p1 move 476 2 0 2 -2

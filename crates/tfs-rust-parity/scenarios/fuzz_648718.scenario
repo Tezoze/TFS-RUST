@@ -1,0 +1,16 @@
+name fuzz_648718
+seed 229
+beats 53
+arena 7
+player p1 0 0
+vocation p1 druid
+skill p1 magic 30
+equip p1 left 3160 3
+player p2 2 0
+vocation p2 knight
+hp p2 100 400
+monster m1 rat 0 3
+at 50 p1 usewith 3160 left 99 2 0
+wire
+monster f2 poison_spider -4 1
+monster f3 black_knight -3 -1

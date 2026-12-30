@@ -288,6 +288,19 @@ fn remap_create_item_id(
     item_id
 }
 
+/// A magic wall or a wild growth of any version.
+fn is_magic_barrier(item_id: ItemTypeId) -> bool {
+    matches!(
+        item_id,
+        ITEM_MAGICWALL
+            | ITEM_MAGICWALL_NOPVP
+            | ITEM_MAGICWALL_SAFE_860
+            | ITEM_WILDGROWTH
+            | ITEM_WILDGROWTH_NOPVP
+            | ITEM_WILDGROWTH_SAFE_860
+    )
+}
+
 fn create_item_applies_infight(item_id: ItemTypeId) -> bool {
     matches!(
         item_id,
@@ -364,6 +377,17 @@ impl GameWorld {
         // The scripts run `combat:execute` on the target's tile; 7.72 `Heal` takes the creature.
         if let Some(only) = self.script_env.combat_only_target {
             targets.retain(|(id, _)| *id == only);
+        }
+
+        // `Heal` and `MassHeal` (`magic.c`): on a non-PvP world only players and their
+        // summons can be healed. `Heal` refuses the cast, `MassHeal` passes the others by.
+        if combat_type == CombatType::Healing && self.settings.pvp.world_type == WorldType::NoPvp {
+            let found = targets.len();
+            targets.retain(|(id, _)| self.is_peaceful_772(*id));
+            if self.script_env.combat_only_target.is_some() && targets.len() < found {
+                self.script_env.heal_refused = true;
+                return Ok(());
+            }
         }
 
         // The area shows its effects, but players do not hurt each other on a non-PvP world
@@ -499,6 +523,7 @@ impl GameWorld {
         // it heals the creatures there; a single-tile `Heal` shows it after.
         let effect_first = combat_type == CombatType::Healing && iter.tiles.len() > 1;
         for &tile in &iter.tiles {
+            let mut healed_a_body = false;
             if effect_first && request.effect > 0 {
                 self.broadcast_magic_effect(tile, request.effect as u8);
             }
@@ -521,6 +546,15 @@ impl GameWorld {
                         ITEM_WILDGROWTH_NOPVP => ITEM_WILDGROWTH_SAFE_860,
                         other => other,
                     };
+                } else if matches!(item_type, ITEM_MAGICWALL_NOPVP | ITEM_WILDGROWTH_NOPVP)
+                    && !self.items_db.items.contains_key(&item_type)
+                {
+                    // A catalog without the 10.98 ids has one magic wall and one wild growth.
+                    item_type = if item_type == ITEM_MAGICWALL_NOPVP {
+                        ITEM_MAGICWALL
+                    } else {
+                        ITEM_WILDGROWTH
+                    };
                 }
                 let mut item = Item::new_single(item_type);
                 if let Some(owner) = owner_wire {
@@ -529,6 +563,11 @@ impl GameWorld {
                         .set_owner(owner);
                 }
                 let iid = self.items.insert(item);
+                // `CreateField` deletes the fields that lie there, for a magic wall and a wild
+                // growth too. The new field does that by itself (`internal_add_item_to_tile`).
+                if is_magic_barrier(item_type) {
+                    self.remove_replaceable_magic_fields_on_tile(tile_pos);
+                }
                 if create_item_applies_infight(item_type) {
                     applied_infight = true;
                 }
@@ -557,6 +596,7 @@ impl GameWorld {
                         .get(target_id)
                         .is_none_or(|k| k.base().health <= 0)
                 {
+                    healed_a_body = true;
                     continue;
                 }
 
@@ -611,9 +651,14 @@ impl GameWorld {
                     };
 
                     self.combat_execute_with_stimulus(caster_id, target_id, &damage, &params);
-                    // Spell heals clear paralyze on their own (`magic.cc:202-205`).
-                    // The pack dispel flag is a separate condition removal.
                     if combat_type == CombatType::Healing {
+                        // `HitPoints->Change` announces the health, damage does so inside
+                        // `combat_execute_with_stimulus` (`TCreature::Damage`).
+                        if let Some(snap) = notify_snap {
+                            self.notify_creature_healed(target_id, snap);
+                        }
+                        // Spell heals clear paralyze on their own (`magic.cc:202-205`).
+                        // The pack dispel flag is a separate condition removal.
                         self.clear_paralyze_after_heal_spell(target_id, hp_before);
                     }
                 }
@@ -635,6 +680,15 @@ impl GameWorld {
                         })
                     {
                         self.send_player_icons_timer_cleared(target_id, ctype);
+                    }
+                    // `Enlight` leaves a stronger light alone and tells nobody (`magic.c`).
+                    if self.creatures.get(target_id).is_some_and(|k| {
+                        k.base()
+                            .active_conditions
+                            .iter()
+                            .any(|c| c.is_brighter_than(&cond))
+                    }) {
+                        continue;
                     }
                     apply_condition(&mut self.creatures, target_id, cond);
                     self.on_condition_started(target_id, ctype);
@@ -658,22 +712,19 @@ impl GameWorld {
                         }
                     }
                 }
-
-                // Client HP/mana bar fan-out after combat apply.
-                // Damage notifies inside `combat_execute_with_stimulus` (`TCreature::Damage`).
-                // Healing: `notify_creature_healed` — 772 `THealingImpact` has no
-                // TextualEffect but still `SendPlayerData` + health announce
-                // (`TSkillHitpoints::Set` `crskill.cc:682-683`). Using damage_done
-                // alone would skip heals (`hp_after > hp_before` → delta 0).
-                if !no_damage
-                    && combat_type == CombatType::Healing
-                    && let Some(snap) = notify_snap
-                {
-                    self.notify_creature_healed(target_id, snap);
-                }
             }
 
-            if !effect_first && request.effect > 0 {
+            // `CreateField` of one square ends with `BlockLogout`; the effect comes after it.
+            if applied_infight
+                && iter.tiles.len() == 1
+                && let Some(pid) = infight_player
+            {
+                applied_infight = false;
+                self.player_block_logout_infight(pid, true);
+            }
+
+            // `Heal` returns before its effect when the hit points are 0.
+            if !effect_first && !healed_a_body && request.effect > 0 {
                 self.broadcast_magic_effect(tile, request.effect as u8);
             }
         }

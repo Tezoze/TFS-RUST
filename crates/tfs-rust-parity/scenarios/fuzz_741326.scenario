@@ -1,0 +1,13 @@
+# A route may cross an open trapdoor.
+name fuzz_741326
+seed 536545
+beats 108
+arena 9
+floor 1
+player p1 0 0
+hole 2 0
+item 476 2 0
+monster m1 rat 6 0
+wire
+at 106 p1 move 476 2 0 3 -5
+at 15 p1 go s

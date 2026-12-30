@@ -54,7 +54,13 @@ impl GameWorld {
                 primary: (kind, -damage),
                 secondary: (CombatType::Undefined, 0),
             },
-            &CombatParams::default(),
+            // Physical damage goes through the victim's armor whatever it came from
+            // (`TCreature::Damage`, `crmain.c:746-751`).
+            &CombatParams {
+                armor: (kind == CombatType::Physical)
+                    .then(|| self.melee_defense_snapshot_for(victim).armor),
+                ..CombatParams::default()
+            },
         );
         // Only a poison this call armed (a stronger one already running stays as it is).
         if non_lethal && kind == CombatType::PoisonPeriodic {

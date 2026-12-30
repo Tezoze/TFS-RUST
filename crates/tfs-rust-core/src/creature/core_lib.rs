@@ -214,12 +214,14 @@ impl GameWorld {
     /// Pack items use `abilities.invisible` for the illusion skillboost. On a
     /// PVP-enforced world, `random(1, 5) == 1` deletes the first equipped one.
     pub fn lua_script_try_break_illusion_item(&mut self, creature_u64: u64) -> bool {
+        self.resolve_creature_u64(creature_u64)
+            .is_some_and(|cid| self.try_break_illusion_item(cid))
+    }
+
+    pub(crate) fn try_break_illusion_item(&mut self, cid: CreatureId) -> bool {
         if self.settings.pvp.world_type != tfs_rust_common::enums::WorldType::PvpEnforced {
             return false;
         }
-        let Some(cid) = self.resolve_creature_u64(creature_u64) else {
-            return false;
-        };
         let slots = match self.creatures.get(cid) {
             Some(CreatureKind::Player(p)) => p.equipment_slots,
             _ => return false,
@@ -280,6 +282,7 @@ impl GameWorld {
             ConditionData::Outfit {
                 look_type,
                 look_type_ex,
+                colors: None,
             },
             rounds,
         );

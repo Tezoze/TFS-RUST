@@ -1,0 +1,28 @@
+name fuzz_532559
+seed 926459
+beats 126
+arena 14
+wire
+player p1 3 3
+vocation p1 paladin
+hp p1 299 561
+player p2 3 -1
+vocation p2 sorcerer
+level p2 45
+equip p2 right 3178 5
+equip p2 left 3155 5
+player p3 0 2
+vocation p3 druid
+level p3 92
+hp p3 1017 1331
+at 89 p3 say utevo vis lux
+home h1 8 2
+monster h1 warlock -9 -2 h1
+monster h2 warlock -10 -2 h1
+monster m1 demon 0 5
+monster m2 black_knight 5 -6
+monster m3 cyclops -6 -2
+monster m4 crypt_shambler -2 2
+hole -1 2
+at 94 p3 path nw sw sw s nw n w se nw w
+at 29 p3 path nw ne n w e nw w ne w

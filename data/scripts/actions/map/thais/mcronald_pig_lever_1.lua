@@ -5,20 +5,24 @@ function action.onUse(player, item, fromPosition, target, toPosition)
 		item:transform(2773, 1)
 		item:decay()
 		Game.transformItemInPosition({x = 32400, y = 32241, z = 06}, 432, 408)
+		return true
 	elseif item:getId() == 2772 then 
 		item:transform(2773, 1)
 		item:decay()
+		return true
 	elseif item:getId() == 2773 and Game.isItemInPosition({x = 32400, y = 32241, z = 06}, 408) then 
 		item:transform(2772, 1)
 		item:decay()
 		Game.transformItemInPosition({x = 32400, y = 32241, z = 06}, 408, 432)
 		doRelocate({x = 32400, y = 32241, z = 06},{x = 32400, y = 32241, z = 07})
+		return true
 	elseif item:getId() == 2773 then 
 		item:transform(2772, 1)
 		item:decay()
+		return true
 	end
 
-	return true
+	return false
 end
 
 action:aid(2062)

@@ -1,0 +1,13 @@
+name fuzz_511412
+seed 860474
+beats 165
+arena 7
+player p1 0 0
+vocation p1 knight
+player p2 2 0
+vocation p2 knight
+player p3 -2 0
+vocation p3 knight
+equip p3 neck 3057
+wire
+monster f1 fire_elemental 2 2

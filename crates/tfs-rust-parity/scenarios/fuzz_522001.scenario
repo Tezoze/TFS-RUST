@@ -1,0 +1,9 @@
+name fuzz_522001
+seed 415402
+beats 147
+arena 7
+player p1 0 0
+vocation p1 knight
+hp p1 9000 9000
+monster m bazir 3 0
+wire

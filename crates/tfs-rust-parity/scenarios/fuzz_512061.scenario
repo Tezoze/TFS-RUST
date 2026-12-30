@@ -1,0 +1,9 @@
+name fuzz_512061
+seed 303579
+beats 3
+arena 9
+player p1 0 0
+vocation p1 knight
+npc mar markwin 3 0
+wire
+monster f1 demon -2 -2

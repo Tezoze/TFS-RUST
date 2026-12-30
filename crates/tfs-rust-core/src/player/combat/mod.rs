@@ -116,6 +116,30 @@ impl GameWorld {
                 && follow == b.follow_target.is_some()
                 && (resolved_target.is_some() || target_wire_id == 0)
         });
+        // `ToDoAttack` first asks `CanToDoAttack`: a target gone, out of reach or no longer
+        // allowed ends the attack before `ToDoAdd` touches the running list, and
+        // `ToDoYield` does nothing while there is one.
+        let names_lost_target = resolved_target.is_none()
+            && self.creatures.get(cid).is_some_and(|k| {
+                let b = k.base();
+                b.attack_target
+                    .is_some_and(|t| !self.creatures.contains_key(t))
+                    && b.attack_target_wire == target_wire_id
+                    && follow == b.follow_target.is_some()
+            });
+        let refused = if names_lost_target {
+            Some(CombatResult::TargetLost)
+        } else if already {
+            self.player_attack_refusal(cid)
+        } else {
+            None
+        };
+        if let Some(result) = refused {
+            self.player_stop_attack(conn_id, cid);
+            self.send_combat_result(conn_id, result);
+            self.creature_todo_yield(cid);
+            return result;
+        }
         if already {
             // `SetAttackDest` returns, but `CAttack` still runs `ToDoAttack` and
             // `ToDoStart` (`crcombat.c:205`, `receiving.c:1226-1228`): the running list
@@ -162,6 +186,7 @@ impl GameWorld {
         if let Some(k) = self.creatures.get_mut(cid) {
             let base = k.base_mut();
             base.attack_target = Some(target_id);
+            base.attack_target_wire = target_wire_id;
             // 772 follow == attack-with-Following; set `follow_target` so shared `Go`/pathfinding
             // arms repath. `Following ⇒ ChaseMode = CHASE_MODE_CLOSE` (`crcombat.cc:493-495`).
             // `Following` only overrides the chase mode inside `CanToDoAttack`
@@ -193,6 +218,17 @@ impl GameWorld {
 
     /// The `ToDoAttack(); ToDoStart();` half of `CAttack` (`receiving.c:1226-1228`).
     fn player_attack_todo_restart(&mut self, conn_id: ConnId, cid: CreatureId) {
+        // The chase of `CanToDoAttack` is a `ToDoGo` to the target's square. A player who is
+        // walking to that very square already keeps walking: `throw NOERROR`, no attack is
+        // queued and the target stays set.
+        let chase_square = self.creatures.get(cid).and_then(|k| {
+            let b = k.base();
+            (b.follow_target.is_some() || b.chase_mode == ChaseMode::Close)
+                .then(|| self.creatures.get(b.attack_target?).map(|t| t.position()))?
+        });
+        if chase_square.is_some_and(|pos| self.walk_already_ends_at(cid, pos)) {
+            return;
+        }
         // `ToDoAttack()` → `ToDoAdd(TDAttack)`. Every `ToDoAdd` runs the `LockToDo` preamble:
         // when a walk/action is already armed, it `ToDoClear()`s the queue and — for a player
         // with a pending `Go` — `SendSnapback`s before appending the new entry
@@ -350,12 +386,12 @@ impl GameWorld {
         snapback: Snapback,
     ) -> Option<ToDoAttackThrow> {
         match self.player_chase_toward_target(cid, ChasePlan::Queue) {
-            PlayerChaseOutcome::TargetLost => {
-                // `StopAttack(0)` + `throw TARGETLOST` (`crcombat.cc:454-490`).
+            PlayerChaseOutcome::Refused(result) => {
+                // `StopAttack(0)` and the throw.
                 if let Some(conn) = self.conn_for_creature(cid) {
                     self.player_stop_attack(conn, cid);
                 }
-                Some(ToDoAttackThrow::TargetLost)
+                Some(ToDoAttackThrow::Refused(result))
             }
             PlayerChaseOutcome::NoPath => {
                 self.snapback_on_no_way(cid, ReturnValue::ThereIsNoWay, snapback);
@@ -400,7 +436,7 @@ impl GameWorld {
     /// `SendResult` for a `RESULT` thrown out of `ToDoAttack` (`sending.cc:285`).
     fn send_to_do_attack_throw(&mut self, conn: ConnId, thrown: ToDoAttackThrow) {
         match thrown {
-            ToDoAttackThrow::TargetLost => self.send_combat_result(conn, CombatResult::TargetLost),
+            ToDoAttackThrow::Refused(result) => self.send_combat_result(conn, result),
             ToDoAttackThrow::NoWay => {
                 let msg = ReturnValue::ThereIsNoWay.description();
                 crate::analytics::security::note_refusal(self, conn);
@@ -410,6 +446,34 @@ impl GameWorld {
                 );
             }
         }
+    }
+
+    /// What `CanToDoAttack` throws for the target it is asked about, in its order: gone or
+    /// unseen, secure mode, a peaceful world, more than 8 squares away or on another floor.
+    /// Following asks only for the target itself and the distance.
+    fn player_attack_refusal(&self, cid: CreatureId) -> Option<CombatResult> {
+        let player = self.creatures.get(cid)?;
+        let target_id = player.base().attack_target?;
+        let Some(target) = self.creatures.get(target_id) else {
+            return Some(CombatResult::TargetLost);
+        };
+        if !matches!(target, CreatureKind::Player(_)) && target.base().is_invisible() {
+            return Some(CombatResult::TargetLost);
+        }
+        if player.base().follow_target.is_none() {
+            // `protectionLevel` before the secure mode: turning that off would not help.
+            if self.protection_level_blocks(cid, target_id) {
+                return Some(CombatResult::AttackNotAllowed);
+            }
+            if self.player_secure_mode_blocks_attack(cid, target_id) {
+                return Some(CombatResult::SecureMode);
+            }
+            if self.player_nopvp_peaceful_blocks_attack(cid, target_id) {
+                return Some(CombatResult::AttackNotAllowed);
+            }
+        }
+        let (from, to) = (player.position(), target.position());
+        (from.z != to.z || chebyshev(from, to) > 8).then_some(CombatResult::TargetLost)
     }
 
     fn player_chase_toward_target(
@@ -433,29 +497,14 @@ impl GameWorld {
             return PlayerChaseOutcome::NoTarget;
         };
 
-        // `Target == NULL` → `StopAttack` + `TARGETLOST` (`crcombat.cc:454-458`).
-        let target_pos = match self.creatures.get(target_id) {
-            // A body that has not left the map yet still is one.
-            Some(k) => k.position(),
-            None => return PlayerChaseOutcome::TargetLost,
+        if let Some(result) = self.player_attack_refusal(cid) {
+            return PlayerChaseOutcome::Refused(result);
+        }
+        // A body that has not left the map yet still is one.
+        let Some(target_pos) = self.creatures.get(target_id).map(|k| k.position()) else {
+            return PlayerChaseOutcome::Refused(CombatResult::TargetLost);
         };
-
-        // Invisible mid-fight — `CanToDoAttack` (`crcombat.cc:460-465`).
-        if self.creatures.get(target_id).is_some_and(|k| {
-            matches!(k, CreatureKind::Monster(_) | CreatureKind::Npc(_)) && k.base().is_invisible()
-        }) {
-            return PlayerChaseOutcome::TargetLost;
-        }
-
-        // `Distance > 8` → `StopAttack` + `TARGETLOST` (`crcombat.cc:486-490`). `ObjectDistance`
-        // returns `INT_MAX` across Z-levels (`info.cc:313`), so cross-floor always drops here.
-        if pos.z != target_pos.z {
-            return PlayerChaseOutcome::TargetLost;
-        }
         let cheb = chebyshev(pos, target_pos);
-        if cheb > 8 {
-            return PlayerChaseOutcome::TargetLost;
-        }
 
         // `Following ⇒ ChaseMode = CHASE_MODE_CLOSE` (`crcombat.cc:493-495`).
         let effective_chase = if following {
@@ -599,49 +648,16 @@ impl GameWorld {
         // (`cract.cc:1412-1423`, `crcombat.cc:530-640`).
         let outcome = self.player_chase_toward_target(cid, ChasePlan::AttackOnly);
 
-        // PC-4 — `Attack()` re-validation for non-lost targets (`crcombat.cc:563-606`):
-        // secure-mode / profession NONE / `NO_ATTACK` / NoPvp peaceful / PZ + `BlockLogout(60)`.
+        // What `Attack()` asks on top of `CanToDoAttack` (`crcombat.cc:563-606`):
+        // profession NONE / `NO_ATTACK` / PZ + `BlockLogout(60)`.
         // Skipped entirely when `Following` (`Attack` returns before these checks).
         if !following
             && !matches!(
                 outcome,
-                PlayerChaseOutcome::NoTarget | PlayerChaseOutcome::TargetLost
+                PlayerChaseOutcome::NoTarget | PlayerChaseOutcome::Refused(_)
             )
             && let Some(target_id) = self.creatures.get(cid).and_then(|k| k.base().attack_target)
         {
-            // Invisible mid-fight — `Attack()` (`crcombat.cc:556-561`).
-            if self.creatures.get(target_id).is_some_and(|k| {
-                matches!(k, CreatureKind::Monster(_) | CreatureKind::Npc(_))
-                    && k.base().is_invisible()
-            }) {
-                return self.player_attack_abort_with_result(
-                    cid,
-                    conn_id,
-                    CombatResult::TargetLost,
-                    "player_attack_target_invisible",
-                );
-            }
-
-            // `protectionLevel` before the secure mode: turning that off would not help.
-            if self.protection_level_blocks(cid, target_id) {
-                return self.player_attack_abort_with_result(
-                    cid,
-                    conn_id,
-                    CombatResult::AttackNotAllowed,
-                    "player_attack_protection_level_blocked",
-                );
-            }
-
-            // Secure-mode PVP gate — `crcombat.cc:563-568`.
-            if self.player_secure_mode_blocks_attack(cid, target_id) {
-                return self.player_attack_abort_with_result(
-                    cid,
-                    conn_id,
-                    CombatResult::SecureMode,
-                    "player_attack_secure_mode_blocked",
-                );
-            }
-
             // Profession NONE / `!allowPvp` vs player — `crcombat.cc:580-586`.
             if self.player_vocation_blocks_pvp_attack(cid, target_id) {
                 return self.player_attack_abort_with_result(
@@ -669,16 +685,6 @@ impl GameWorld {
                     conn_id,
                     CombatResult::AttackNotAllowed,
                     "player_attack_right_blocked",
-                );
-            }
-
-            // NON_PVP peaceful×peaceful — `CanToDoAttack` (`crcombat.cc:476-483`).
-            if self.player_nopvp_peaceful_blocks_attack(cid, target_id) {
-                return self.player_attack_abort_with_result(
-                    cid,
-                    conn_id,
-                    CombatResult::AttackNotAllowed,
-                    "player_attack_nopvp_peaceful_blocked",
                 );
             }
 
@@ -733,30 +739,20 @@ impl GameWorld {
                 // `Attack()` returns, the list has run out: `ToDoClear`, and `IdleStimulus`
                 // has no target to queue.
                 if self.creature_todo_queue_empty(cid) {
-                    let _ = self.creature_todo_clear(cid);
+                    if self.player_todo_stop_requested(cid) {
+                        self.apply_player_todo_stop(cid);
+                    } else {
+                        let _ = self.creature_todo_clear(cid);
+                    }
                 }
                 trace_creature_todo(self, cid, "player_attack_no_target");
                 TodoExecuteKind::AttackDeferred
             }
-            PlayerChaseOutcome::TargetLost => {
-                if let Some(conn) = conn_id {
-                    self.player_stop_attack(conn, cid);
-                } else if let Some(k) = self.creatures.get_mut(cid) {
-                    let base = k.base_mut();
-                    base.attack_target = None;
-                    base.follow_target = None;
-                }
-                // `Attack()` throws `TARGETLOST`; the `Execute` catch clears, yields and sends
+            PlayerChaseOutcome::Refused(result) => {
+                // `Attack()` throws; the `Execute` catch clears, yields and sends
                 // the result (`cract.cc:905-934`). Only `EXHAUSTED` waits 1000 ms there.
-                if let Some(conn) = conn_id {
-                    self.player_todo_clear_with_snapback(conn, cid);
-                    self.send_combat_result(conn, CombatResult::TargetLost);
-                } else {
-                    let _ = self.creature_todo_clear(cid);
-                }
-                self.creature_todo_yield(cid);
-                trace_creature_todo(self, cid, "player_attack_target_lost");
-                TodoExecuteKind::AttackDeferred
+                self.drop_kept_push(cid);
+                self.player_attack_abort_with_result(cid, conn_id, result, "player_attack_refused")
             }
             PlayerChaseOutcome::ChaseArmed => {
                 let _ = self.enqueue_creature_attack(cid);
@@ -913,9 +909,18 @@ impl GameWorld {
             base.attack_target = None;
             base.follow_target = None;
         }
-        self.creature_todo_clear(cid);
+        // `Execute` catch: `ToDoClear() || Stop`, sent after the result (`cract.c:828-835`).
+        // `ToDoClear` has reset `Stop` by the time it is asked, so only a pending step counts.
+        let snapback = self.creature_todo_clear(cid);
         if let Some(conn) = conn_id {
             self.send_combat_result(conn, result);
+            if snapback {
+                let dir = self
+                    .creatures
+                    .get(cid)
+                    .map_or(0, |k| k.base().direction as u8);
+                self.enqueue_encoded(conn, self.codec.encode_cancel_walk(dir));
+            }
         }
         self.creature_todo_yield(cid);
         trace_creature_todo(self, cid, trace);
@@ -1079,38 +1084,16 @@ impl GameWorld {
         );
     }
 
-    /// 772 `TCreature::CreatureMoveStimulus` for players whose attack dest moved
-    /// (`crmain.cc:920-965`).
-    ///
-    /// Called from the creature-move fanout. Spectators are the same old+new viewport
-    /// merge monsters use; only players with `attack_target == moved` are kept.
-    pub(crate) fn player_dispatch_combat_move_stimulus(
-        &mut self,
-        moved: CreatureId,
-        old_pos: tfs_rust_common::Position,
-        new_pos: tfs_rust_common::Position,
-    ) {
-        // One `TFindCreatures` pass over both ends (`operate.cc:937-985`).
-        self.fill_move_spectators(old_pos, new_pos);
-        let mut watchers = std::mem::take(&mut self.scratch.spectators);
-        watchers.retain(|&id| {
-            id != moved
-                && self.creatures.get(id).is_some_and(|k| {
-                    matches!(k, CreatureKind::Player(_)) && k.base().attack_target == Some(moved)
-                })
-        });
-        for player_id in watchers.iter().copied() {
-            self.player_combat_creature_move_stimulus(player_id, moved);
-        }
-        Self::restore_larger_scratch(&mut self.scratch.spectators, watchers);
-    }
-
     /// Close-chase rearm when the attack dest steps out of melee (`crmain.cc:920-965`).
     ///
     /// Head todo must be `TDAttack`, distance > 1, and `earliest_attack_ms` more than
     /// 200 ms ahead. Then `ToDoClear` + snapback if a Go was pending, `ToDoWait(200)`,
     /// `ToDoAttack`, `ToDoStart`. Attack dest is left set.
-    fn player_combat_creature_move_stimulus(&mut self, player_id: CreatureId, moved: CreatureId) {
+    pub(crate) fn player_combat_creature_move_stimulus(
+        &mut self,
+        player_id: CreatureId,
+        moved: CreatureId,
+    ) {
         let server_ms = self.clock.server_ms;
         let Some(target_pos) = self.creatures.get(moved).map(|k| k.position()) else {
             return;
@@ -1227,7 +1210,7 @@ pub(crate) enum AttackOrigin {
 /// `RESULT` thrown out of the player's `ToDoAttack`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ToDoAttackThrow {
-    TargetLost,
+    Refused(CombatResult),
     NoWay,
 }
 
@@ -1236,8 +1219,8 @@ enum ToDoAttackThrow {
 pub(crate) enum PlayerChaseOutcome {
     /// No `attack_target` set — idle drain complete.
     NoTarget,
-    /// Target gone / dead / out of range — caller should `StopAttack` + `SendResult(TARGETLOST)`.
-    TargetLost,
+    /// The attack may not go on: `StopAttack(0)` and `SendResult`.
+    Refused(CombatResult),
     /// Chase `Go` armed — keep `Attack` deferred; re-arm on the `Go` wake.
     ChaseArmed,
     /// Target reachable but no path found this beat — re-arm on the attack beat.

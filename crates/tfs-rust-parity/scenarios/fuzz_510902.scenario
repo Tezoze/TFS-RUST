@@ -1,0 +1,14 @@
+name fuzz_510902
+seed 520571
+beats 20
+arena 7
+origin 32369 32215 7
+player p1 3 0
+hp p1 500 500
+right p1 ACCESS
+group p1 99
+right p1 TELEPORT_TO_MARK
+at 6 p1 say alani thais
+right p1 TELEPORT_TO_COORDINATE
+at 18 p1 say alani "THAIS"
+wire

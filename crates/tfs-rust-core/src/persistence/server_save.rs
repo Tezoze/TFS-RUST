@@ -302,11 +302,8 @@ pub fn next_save_unix(cfg: ServerSaveConfig, now_unix: i64) -> i64 {
 
 fn broadcast_status(world: &mut GameWorld, text: &str) {
     let packet = send_text_message_simple(MESSAGE_STATUS_WARNING, text).into_bytes();
-    let cids: Vec<_> = world.player_by_guid.values().copied().collect();
-    for cid in cids {
-        if let Some(conn) = world.sessions.creature_to_conn.get(&cid).copied() {
-            world.enqueue_outgoing(conn, packet.clone());
-        }
+    for conn in world.broadcast_recipient_conns() {
+        world.enqueue_outgoing(conn, packet.clone());
     }
 }
 
