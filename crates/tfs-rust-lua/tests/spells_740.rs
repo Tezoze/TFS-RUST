@@ -146,11 +146,10 @@ fn spells_740_match_the_cipsoft_pages() {
             ),
             "{name}"
         );
-        if name != "Animate Dead" {
-            assert_eq!(spell.vocations, before.vocations, "{name}");
-        }
+        assert_eq!(spell.vocations, before.vocations, "{name}");
     }
-    let animate = &old.instant_by_name["Animate Dead"].vocations;
+    // Ursula of 7.72 teaches it to druids too.
+    let animate = &base.instant_by_name["Animate Dead"].vocations;
     assert!(animate.iter().any(|v| v == "Druid"));
     assert_eq!(old.runes_by_id.len(), base.runes_by_id.len());
 }

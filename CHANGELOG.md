@@ -85,6 +85,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 - 2026-12-30 — Damage and conditions: a bear trap and other physical damage of the map go through armor; protection of an amulet or ring counts only on the body slot it is made for; a weaker light leaves a stronger one alone; poison of a creature that is gone has no murderer; timers run and end in the original's order. Healing on a non-PvP world reaches only players and their summons. Applies to all versions. Lab scenarios: `fuzz_*`.
 - 2026-12-30 — Parties, chat and trade: an invitation outlives the death or logout of the leader and the guest, and has no limit; a party founded again by the same leader counts as the same one for skulls; on 7.72 a line for a channel the player is not in is said aloud; a trade is cancelled when the bag of the object is dropped. Applies to all versions. Lab scenarios: `fuzz_*`.
 - 2026-12-30 — Objects: a queued move takes the object although it became another type while the player walked to it; food is eaten and a letter opened whatever it is used on; several things that vanish in the same round do so in the original's order. NPCs of the races that nobody can push, such as djinns, stay where they are. Applies to all versions. Lab scenarios: `fuzz_*`.
+- 2026-12-31 — Druids can cast Animate Dead, as in 7.72. Before, Ursula took their 1200 gold for a spell that only sorcerers could cast. Applies to 7.72 and 8.0.
 
 ### Item rules
 
