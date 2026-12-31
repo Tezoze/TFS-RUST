@@ -69,6 +69,7 @@ impl GameWorld {
         }
         let npcs: Vec<CreatureId> = self.creatures.npc_ids().to_vec();
         for npc_id in npcs {
+            self.npc_close_shop_of(npc_id, cid);
             let (focused, queued, session) = match self.creatures.get(npc_id) {
                 Some(CreatureKind::Npc(n)) => (
                     n.runtime.focus == Some(cid),

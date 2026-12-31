@@ -117,6 +117,7 @@ fn minimal_player(next_action_until: Option<u64>) -> Player {
         shop_messages: tfs_rust_content::npcs::NpcShopMessages::default(),
         shop_bag_item_id: 1988,
         shop_bag_price: 0,
+        shop_told: None,
         vip_list: Vec::new(),
         outfits: Vec::new(),
         health_hidden: false,

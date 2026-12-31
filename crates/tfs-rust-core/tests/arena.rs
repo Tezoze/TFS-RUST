@@ -115,6 +115,7 @@ fn test_player(name: &str, guid: u32, pos: Position) -> Player {
         shop_messages: tfs_rust_content::npcs::NpcShopMessages::default(),
         shop_bag_item_id: 1988,
         shop_bag_price: 0,
+        shop_told: None,
         vip_list: Vec::new(),
         outfits: Vec::new(),
         health_hidden: false,

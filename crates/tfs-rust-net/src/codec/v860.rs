@@ -56,7 +56,13 @@ impl Codec860 {
         m.write_u8(0xA0);
         m.write_u16(s.health);
         m.write_u16(s.max_health);
-        m.write_u32(s.free_capacity);
+        // The client reads a signed number: "infinite" (`u32::MAX`) would show as 0 and make every
+        // ware too heavy to buy. 65535 oz is what 7.72 and 8.0 show for it.
+        m.write_u32(if i32::try_from(s.free_capacity).is_ok() {
+            s.free_capacity
+        } else {
+            u32::from(u16::MAX) * 100
+        });
         if s.experience >= u64::from(u32::MAX) - 1 {
             m.write_u32(0);
         } else {
@@ -500,6 +506,12 @@ mod tests {
         // ml u8, ml% u8, soul u8, stamina u16.
         assert_eq!(b.len(), 1 + 2 + 2 + 4 + 4 + 2 + 1 + 2 + 2 + 1 + 1 + 1 + 2);
         assert_eq!(u32::from_le_bytes(b[5..9].try_into().unwrap()), 40_050);
+        let infinite = PlayerStatsWire {
+            free_capacity: u32::MAX,
+            ..s
+        };
+        let b = Codec860.encode_player_stats(&infinite).into_bytes();
+        assert_eq!(u32::from_le_bytes(b[5..9].try_into().unwrap()), 6_553_500);
     }
 
     #[test]

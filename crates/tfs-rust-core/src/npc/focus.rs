@@ -1113,6 +1113,11 @@ impl GameWorld {
             }
         }
 
+        // A farewell closes the trade window; a timeout (VANISH) leaves it to who still looks at it.
+        if (plan.go_idle || plan.deferred_idle) && situation != DialogueSituationKind::Vanish {
+            self.npc_close_shop_of(npc_id, player);
+        }
+
         // Schedule Wait→Talk pairs + optional ChangeState + trailing Wait/Start (NPC-6).
         // Busy reactions do not extend LastTalk and still may speak; C++ only skips LastTalk bump.
         if plan.start_todo || !plan.replies.is_empty() || plan.deferred_idle {
@@ -1254,7 +1259,7 @@ impl GameWorld {
         trace.push(DialogueEvent::TurnTo { player: target });
     }
 
-    fn npc_player_in_focus_range(&self, npc_id: CreatureId, player: CreatureId) -> bool {
+    pub(crate) fn npc_player_in_focus_range(&self, npc_id: CreatureId, player: CreatureId) -> bool {
         let tuning = self.mechanics.profile.npc;
         let npc_pos = match self.creatures.get(npc_id) {
             Some(CreatureKind::Npc(n)) => n.base.position,

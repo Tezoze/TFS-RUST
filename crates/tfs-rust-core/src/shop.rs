@@ -14,7 +14,7 @@ use tfs_rust_net::outgoing_extra::{
 };
 
 use crate::container::ContainerIterator;
-use crate::creature::CreatureKind;
+use crate::creature::{CreatureKind, Player};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
@@ -204,6 +204,9 @@ impl GameWorld {
         let Some(npc) = self.player_shop_npc(player) else {
             return;
         };
+        if !self.npc_player_in_focus_range(npc, player) {
+            return;
+        }
         let Some((server_id, sub_type)) = self.resolve_shop_client_item(player, client_id, count)
         else {
             return;
@@ -253,6 +256,9 @@ impl GameWorld {
         let Some(npc) = self.player_shop_npc(player) else {
             return;
         };
+        if !self.npc_player_in_focus_range(npc, player) {
+            return;
+        }
         let Some((server_id, sub_type)) = self.resolve_shop_client_item(player, client_id, count)
         else {
             return;
@@ -292,14 +298,66 @@ impl GameWorld {
         if p.shop_owner.is_none() {
             return;
         }
-        let shop_items = p.shop_items.clone();
-        let coins = self.player_shop_money_total(player);
-        let sale_counts = self.build_sale_counts(player, &shop_items);
+        let (coins, sale_counts) = self.shop_window_state(player, p);
         let Some(conn) = self.conn_for_creature(player) else {
             return;
         };
         let pkt = send_sale_item_list(coins, &sale_counts, self.codec.version());
         self.enqueue_outgoing(conn, pkt.into_bytes());
+        if let Some(p) = self.creatures.player_mut(player) {
+            p.shop_told = Some((coins, sale_counts));
+        }
+    }
+
+    fn shop_window_state(&self, player: CreatureId, p: &Player) -> (u64, Vec<(u16, u8)>) {
+        (
+            self.player_shop_money_total(player),
+            self.build_sale_counts(player, &p.shop_items),
+        )
+    }
+
+    /// Closes every trade window whose NPC is gone or no longer in talking range of its player,
+    /// however the two got apart (a step, a teleport, a step of the NPC).
+    fn close_left_shops(&mut self) {
+        let left: Vec<_> = (self.sessions.conn_to_creature.values().copied())
+            .filter(|&cid| {
+                (self.creatures.player(cid)).is_some_and(|p| p.shop_owner.is_some())
+                    && !self.player_shop_in_range(cid)
+            })
+            .collect();
+        for cid in left {
+            self.player_close_shop(cid, true);
+        }
+    }
+
+    fn player_shop_in_range(&self, player: CreatureId) -> bool {
+        self.player_shop_npc(player)
+            .is_some_and(|npc| self.npc_player_in_focus_range(npc, player))
+    }
+
+    /// The conversation of `player` with `npc` is over: its trade window goes too.
+    pub(crate) fn npc_close_shop_of(&mut self, npc: CreatureId, player: CreatureId) {
+        if self.player_shop_npc(player) == Some(npc) {
+            self.player_close_shop(player, true);
+        }
+    }
+
+    /// Before the packets go out: every open trade window shows what its player really has.
+    /// The client refuses to buy for more than it was told. The hooks on single moves
+    /// ([`Self::try_update_sale_shop_list`]) miss coins that join or leave a stack.
+    pub(crate) fn refresh_open_shops(&mut self) {
+        self.close_left_shops();
+        let outdated: Vec<_> = (self.sessions.conn_to_creature.values().copied())
+            .filter(|&cid| {
+                self.creatures.player(cid).is_some_and(|p| {
+                    p.shop_owner.is_some()
+                        && p.shop_told.as_ref() != Some(&self.shop_window_state(cid, p))
+                })
+            })
+            .collect();
+        for cid in outdated {
+            self.player_update_sale_shop_list(cid);
+        }
     }
 
     /// Resolve `Player::shopOwner` wire id to live NPC `CreatureId`.
@@ -1062,6 +1120,65 @@ pub(crate) mod tests {
             Some(2)
         );
         world.player_update_sale_shop_list(player);
+    }
+
+    /// 4 squares to the sides and 3 up and down is the range of a conversation (`crnonpl.c:1332`).
+    #[test]
+    fn the_window_closes_once_when_the_player_is_out_of_range() {
+        for (dx, dy, dz, stays) in [
+            (4, 3, 0, true),
+            (5, 0, 0, false),
+            (0, 4, 0, false),
+            (0, 0, 1, false),
+        ] {
+            let (mut world, player, npc) = shop_fixture();
+            world.player_open_shop(player, npc, vec![bag_shop_item()]);
+            let mut pos = world.creatures.get(npc).expect("npc").position();
+            pos.x += dx;
+            pos.y += dy;
+            pos.z += dz;
+            world
+                .creatures
+                .player_mut(player)
+                .expect("player")
+                .base
+                .position = pos;
+            let closes = |world: &mut GameWorld| {
+                let sent = world.flush_output_buffers().into_values().flatten();
+                sent.filter(|p| p.as_ref().first() == Some(&0x7C)).count()
+            };
+            assert_eq!(closes(&mut world), usize::from(!stays), "{dx} {dy} {dz}");
+            assert_eq!(world.player_shop_npc(player).is_some(), stays);
+            assert_eq!(closes(&mut world), 0, "once is enough");
+        }
+    }
+
+    /// The client refuses to buy for more than the last `0x7B` said.
+    #[test]
+    fn coins_that_join_a_stack_reach_the_open_window() {
+        let (mut world, player, npc) = shop_fixture();
+        world.player_create_money(player, 5).expect("first coins");
+        world.player_open_shop(player, npc, vec![bag_shop_item()]);
+        let told = |world: &mut GameWorld| {
+            let sent = world.flush_output_buffers();
+            let lists = sent.into_values().flatten();
+            let lists = lists.filter(|p| p.as_ref().first() == Some(&0x7B)).count();
+            let shown = world
+                .creatures
+                .player(player)
+                .expect("player")
+                .shop_told
+                .clone();
+            (lists > 0, shown.expect("open window").0)
+        };
+        assert_eq!(told(&mut world), (true, 5));
+        world.player_create_money(player, 7).expect("more coins");
+        assert_eq!(told(&mut world), (true, 12));
+        world
+            .player_delete_money(player, 2)
+            .expect("a part of the stack");
+        assert_eq!(told(&mut world), (true, 10));
+        assert_eq!(told(&mut world), (false, 10), "nothing changed");
     }
 
     #[test]
