@@ -6,7 +6,7 @@ spell:isPremium(true) -- 7.72 InitSpells Flags & 2
 spell:soul(5)
 spell:isAggressive(false)
 spell:name("Animate Dead")
-spell:vocation("Sorcerer", "Master Sorcerer")
+spell:vocation("Sorcerer", "Master Sorcerer", "Druid", "Elder Druid")
 spell:words("ad,ana, mort")
 spell:reagent(3147) -- a blank rune in a hand, before any mana is spent
 
