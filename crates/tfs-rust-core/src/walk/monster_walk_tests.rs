@@ -754,3 +754,79 @@ fn hard_block_player_stops_cleanly() {
         "player Err arm must re-arm IdleStimulus at server_ms + 1"
     );
 }
+
+/// Two monsters share a field and the older one leaves. The 8.60 client keeps the older in front
+/// (`0x4e2d60`), 7.72 and 8.0 the newer (`0x4ce0f0`): the `0x6D` must name the one that walks, and
+/// the field's description must have both in that order.
+#[test]
+fn a_shared_field_counts_its_creatures_as_the_client_does() {
+    use tfs_rust_common::ProtocolVersion;
+    for (version, older_stack) in [
+        (ProtocolVersion::V772, 2),
+        (ProtocolVersion::V800, 2),
+        (ProtocolVersion::V860, 1),
+    ] {
+        let mut world = support::minimal_world();
+        world.codec = tfs_rust_net::Codec::from_version(version).expect("version");
+        let viewer_pos = Position::new(100, 100, 7);
+        let origin = Position::new(100, 101, 7);
+        let dest = Position::new(101, 101, 7);
+        for pos in [viewer_pos, origin, dest] {
+            support::ensure_walkable_tile(&mut world.map, pos, ItemTypeId(2148));
+        }
+        let conn = ConnId(62);
+        let viewer = support::insert_spectator_player(
+            &mut world,
+            conn,
+            support::test_player("Viewer", viewer_pos),
+        );
+        let older = support::insert_monster(&mut world, "Rat", origin, 200);
+        let newer = support::insert_monster(&mut world, "Rat", origin, 200);
+        let wires =
+            [older, newer].map(|cid| creature_wire_id(cid, world.creatures.get(cid).unwrap()));
+
+        let ctx = crate::login_out::MapDescribeCtx::from_world(&world, viewer, viewer_pos)
+            .expect("viewer");
+        let mut known = tfs_rust_net::creature_known::KnownCreatureTable::default();
+        let map = crate::map_point::encode_fullscreen(&world, &ctx, &mut known, false);
+        let [older_at, newer_at] = wires.map(|wire| {
+            map.windows(4)
+                .position(|bytes| bytes == wire.to_le_bytes())
+                .expect("both are described")
+        });
+        assert_eq!(older_at < newer_at, older_stack == 1, "{version:?}: order");
+
+        for wire in wires {
+            world.note_creature_on_client(conn, wire);
+        }
+        let snap = super::capture_creature_stack_snapshot(&world, origin);
+        world.move_creature_on_map(older, origin, dest);
+        world.sessions.outgoing.clear();
+        world.broadcast_spectator_move(older, origin, dest, &snap);
+        let packets = world
+            .sessions
+            .outgoing
+            .get(&conn)
+            .cloned()
+            .unwrap_or_default();
+        let step = packets
+            .iter()
+            .find(|p| p.first() == Some(&0x6D))
+            .expect("a step");
+        assert_eq!(step[6], older_stack, "{version:?}: the one that walks");
+
+        // One that comes back is the newest now, so 8.60 is told to put it behind the other.
+        let back = support::insert_monster(&mut world, "Rat", origin, 200);
+        world.sessions.outgoing.clear();
+        assert!(world.send_creature_appear_to_conn(conn, viewer, back, origin));
+        if version == ProtocolVersion::V860 {
+            let packets = world
+                .sessions
+                .outgoing
+                .get(&conn)
+                .cloned()
+                .unwrap_or_default();
+            assert_eq!((packets[0][0], packets[0][6]), (0x6A, 2));
+        }
+    }
+}

@@ -12,7 +12,8 @@ use tfs_rust_net::NetworkMessage;
 use tfs_rust_net::creature_encode::AddCreatureWire;
 use tfs_rust_net::creature_known::KnownCreatureTable;
 use tfs_rust_net::map_description::{
-    ItemStack, MapTilePass, TileContent, send_map_description_packet_direct, send_update_tile,
+    ItemStack, MapTilePass, TileContent, creature_emission_index,
+    send_map_description_packet_direct, send_update_tile,
 };
 
 use crate::creature::CreatureKind;
@@ -193,7 +194,11 @@ fn gather_map_point(
     }
 
     if on_self && !buf.creatures.contains(&ctx.self_cid) {
-        buf.inject_self = true;
+        if world.codec.caps().creatures_oldest_first {
+            buf.creatures.push(ctx.self_cid); // the newest, so the last one
+        } else {
+            buf.inject_self = true;
+        }
     }
     !buf.is_blank()
 }
@@ -288,8 +293,9 @@ fn write_creatures(
         emit_wire(world, buf, msg, known, can_see);
         *count += 1;
     }
-    for i in (0..buf.creatures.len()).rev() {
-        let ocid = buf.creatures[i];
+    let oldest_first = world.codec.caps().creatures_oldest_first;
+    for i in 0..buf.creatures.len() {
+        let ocid = buf.creatures[creature_emission_index(i, buf.creatures.len(), oldest_first)];
         if caps && *count == 10 {
             return;
         }

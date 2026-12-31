@@ -106,6 +106,12 @@ pub struct ProtocolCaps {
     /// Standalone `0x6A` add-thing carries a `u8` stack position after the position.
     /// From 841 (OTClient). 8.60 client: 0xFF means on top.
     pub add_thing_stackpos: bool,
+    /// The client keeps the creatures of a field oldest first: one that steps on goes behind
+    /// those already there. From 854 (OTClient `Tile::addThing`); 8.60 client `0x4e2d60`
+    /// (it stops only before a thing that is no creature), where the 8.0 client `0x4ce0f0`
+    /// still puts the newest in front. The tile description, and every stack position, must
+    /// count the same way, or a move takes the wrong creature.
+    pub creatures_oldest_first: bool,
     /// `AddCreature` appends `u8 guildEmblem` (unknown creatures only) and `u8 unpassable`
     /// (always). From 854 (OTClient `GameCreatureEmblems`); checked on the 8.60 client.
     pub creature_emblem_and_unpassable: bool,
@@ -208,6 +214,7 @@ impl ProtocolCaps {
                 challenge_echo_inline: v >= 841,
                 max_outer_frame_len: if v >= 840 { Some(16392) } else { None },
                 add_thing_stackpos: v >= 841,
+                creatures_oldest_first: v >= 854,
                 creature_emblem_and_unpassable: v >= 854,
                 attack_sequence: v >= 860,
                 pz_icons: v >= 850,
@@ -259,6 +266,7 @@ impl ProtocolCaps {
                 challenge_echo_inline: false,
                 max_outer_frame_len: None,
                 add_thing_stackpos: true,
+                creatures_oldest_first: false, // the 10.98 path stays as it was
                 creature_emblem_and_unpassable: false,
                 attack_sequence: false,
                 pz_icons: false,
@@ -363,6 +371,7 @@ mod tests {
         assert!(!c.skills_u16 && !c.stats_u64_experience && !c.speed_halved);
         assert!(!c.item_mark_byte && !c.item_animation_byte && !c.creature_type_byte);
         assert!(c.add_thing_stackpos && c.creature_emblem_and_unpassable && c.attack_sequence);
+        assert!(c.creatures_oldest_first);
         assert_eq!(c.gm_actions_len, 20);
         assert_eq!(c.self_appear_opcode, 0x0A);
         assert!(c.npc_shop_classic && c.tutorial_and_map_marks && c.icon_strengthened);
@@ -378,6 +387,7 @@ mod tests {
             assert_eq!(c.first_packet_rsa_offsets, None);
             assert_eq!(c.max_outer_frame_len, None);
             assert!(!c.add_thing_stackpos && !c.creature_emblem_and_unpassable);
+            assert!(!c.creatures_oldest_first);
             assert!(!c.attack_sequence && !c.challenge_echo_inline);
             assert!(!c.npc_shop_classic && !c.tutorial_and_map_marks && !c.icon_strengthened);
         }
