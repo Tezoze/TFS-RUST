@@ -271,8 +271,7 @@ pub trait ProtocolCodec {
     ///
     /// - **772** (`enums.hh:672`): `TALK_STATUS_MESSAGE = 21` — distinct from
     ///   `TALK_FAILURE_MESSAGE = 23` (see [`failure_message_type`]).
-    /// - **1098** (`src/const.h:189`): `MESSAGE_STATUS_DEFAULT = 21` — same wire byte;
-    ///   `MESSAGE_STATUS_SMALL` (also 21) is used by `sendCancelMessage`.
+    /// - **1098**: the same core number; the frame writer renumbers it.
     fn status_message_type(&self) -> u8;
 
     /// Periodic keepalive ping packet — X1 (K1 inventory §X1).
@@ -450,8 +449,8 @@ impl ProtocolCodec for Codec1098 {
         Self::encode_cancel_walk(self, direction)
     }
 
-    fn encode_clear_target(&self, _sequence: u32) -> NetworkMessage {
-        Self::encode_clear_target(self)
+    fn encode_clear_target(&self, sequence: u32) -> NetworkMessage {
+        Self::encode_clear_target(self, sequence)
     }
 
     fn encode_container_open(&self, c: &ContainerOpenWire) -> NetworkMessage {
@@ -567,11 +566,11 @@ impl ProtocolCodec for Codec1098 {
     }
 
     fn failure_message_type(&self) -> u8 {
-        21 // MESSAGE_STATUS_SMALL — `src/const.h:190`
+        23 // 7.72 number; 21 on the wire (`talk_modes::message_to_1055`)
     }
 
     fn status_message_type(&self) -> u8 {
-        21 // MESSAGE_STATUS_DEFAULT — `src/const.h:189`
+        21 // 7.72 number; 30 on the wire (`talk_modes::message_to_1055`)
     }
 
     fn periodic_ping_packet(&self, _is_otclient: bool) -> NetworkMessage {

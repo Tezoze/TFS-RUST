@@ -39,6 +39,7 @@ fn world_for(version: ProtocolVersion) -> GameWorld {
         .load_npc_definitions(&root, &items)
         .expect("npc definitions");
     let mut world = minimal_world();
+    world.codec = tfs_rust_net::Codec::from_version(version).expect("codec");
     world.mechanics = crate::formulas::Mechanics::for_version(version);
     world.items_db = Arc::new(items);
     world.npcs_db = Arc::new(npcs);

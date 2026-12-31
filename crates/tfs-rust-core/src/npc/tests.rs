@@ -29,7 +29,7 @@ use crate::ids::CreatureId;
 use crate::item::Item;
 use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 use crate::test_support::{
-    ensure_walkable_tile, insert_player, minimal_creature_base, minimal_world, sim_hero_player,
+    ensure_walkable_tile, insert_player, minimal_creature_base, sim_hero_player,
 };
 
 mod audit_medium;
@@ -59,6 +59,14 @@ fn load_quentin_db() -> Option<Arc<NpcDatabase>> {
     let pending = lower_npc(file, None).ok()?;
     let db = validate_pending_definitions(vec![pending], None).ok()?;
     Some(Arc::new(db))
+}
+
+/// A 7.72 client: from 8.2 on an NPC talks to each player in the NPC channel.
+fn minimal_world() -> GameWorld {
+    let mut world = crate::test_support::minimal_world();
+    world.codec =
+        tfs_rust_net::Codec::from_version(tfs_rust_common::ProtocolVersion::V772).expect("codec");
+    world
 }
 
 fn place_tiles(world: &mut GameWorld, center: Position) {

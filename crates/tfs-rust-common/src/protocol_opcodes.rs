@@ -101,6 +101,11 @@ pub mod client {
     pub const MARKET_ACCEPT_OFFER: u8 = 0xF8;
     pub const MODAL_WINDOW_ANSWER: u8 = 0xF9;
 
+    /// What only the 10.98 client sends and this server has no use for: the client's frame
+    /// statistics, two channel-name strings, the store and its history (names from the
+    /// client; senders 0x41bf30, 0x420c20, 0x425970-0x4265d0). They are read and dropped.
+    pub const NOT_USED_V1098: &[u8] = &[0x1F, 0x9B, 0x9C, 0xE9, 0xEF, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE];
+
     /// 7.72-only incoming opcodes (`gameserver/src/protocolgame.cpp` `parsePacket` ~L504–506).
     /// 10.98 collapses the rule-violation flow into a single [`RULE_VIOLATION_REPORT`] (`0xF2`).
     pub mod v772 {
@@ -274,7 +279,7 @@ pub mod client {
                             | RULE_VIOLATION_REPORT
                     )
             }
-            1098 => is_supported_v1098(op),
+            1098 => is_supported_v1098(op) || NOT_USED_V1098.contains(&op),
             _ => false,
         }
     }

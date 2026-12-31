@@ -255,6 +255,7 @@ pub(crate) fn packet_counts_as_action(packet: &GamePacket) -> bool {
             | GamePacket::CancelAttackAndFollow
             | GamePacket::UpdateTile { .. }
             | GamePacket::UpdateContainer { .. }
+            | GamePacket::NotUsed { .. }
     )
 }
 

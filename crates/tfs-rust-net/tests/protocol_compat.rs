@@ -76,7 +76,7 @@ fn animated_text_1098_has_no_equivalent() {
 #[test]
 fn combat_damage_text_message_1098_layout() {
     let pos = Position::new(0x0102, 0x0304, 5);
-    let b = codec()
+    let mut b = codec()
         .encode_combat_damage_text_message(&CombatDamageNotifyWire {
             pos,
             damage: 5,
@@ -84,6 +84,9 @@ fn combat_damage_text_message_1098_layout() {
             text: "You lose 5 hitpoints.".to_string(),
         })
         .into_bytes();
+    // As the frame writer does.
+    let caps = tfs_rust_common::ProtocolVersion::V1098.caps();
+    tfs_rust_net::talk_modes::to_client_in_place(&mut b, &caps);
     assert_eq!(
         b,
         vec![

@@ -172,7 +172,8 @@ fn client_opcode_support_matrix() {
         );
     }
 
-    // 7.72-only rule-violation trio accepted on 772, rejected on 1098.
+    // 7.72's rule-violation trio. The 10.98 client uses 0x9B and 0x9C for something else,
+    // which is read and dropped.
     for op in [
         client::v772::PROCESS_RULE_VIOLATION_REPORT,
         client::v772::CLOSE_RULE_VIOLATION_REPORT,
@@ -186,9 +187,10 @@ fn client_opcode_support_matrix() {
             client::is_supported(op, ProtocolVersion::V800),
             "800 accepts {op:#x}"
         );
-        assert!(
-            !client::is_supported(op, ProtocolVersion::V1098),
-            "1098 rejects {op:#x}"
+        assert_eq!(
+            client::is_supported(op, ProtocolVersion::V1098),
+            op != client::v772::CANCEL_RULE_VIOLATION_REPORT,
+            "1098 {op:#x}"
         );
     }
 }

@@ -939,7 +939,16 @@ fn enqueue_initial_login_packets_1098(
     conn_id: ConnId,
     creature_id: CreatureId,
 ) {
-    let (pid, pos, vocation_id, premium_ends_at, equipment_slots, vip_list, with_desc_inv) = {
+    let (
+        pid,
+        pos,
+        vocation_id,
+        premium_ends_at,
+        equipment_slots,
+        vip_list,
+        with_desc_inv,
+        is_otclient,
+    ) = {
         let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
@@ -952,6 +961,7 @@ fn enqueue_initial_login_packets_1098(
             p.equipment_slots,
             p.vip_list.clone(),
             with_desc_inv,
+            p.is_otclient(),
         )
     };
     let voc_client = world.vocations.client_id_u8(vocation_id);
@@ -972,15 +982,18 @@ fn enqueue_initial_login_packets_1098(
     world.replace_client_bodies_with_viewport(conn_id, creature_id);
 
     // `ProtocolGame::login` — OTCv8 (`src/protocolgame.cpp` ~168–178): `sendFeatures` + extended opcode init.
-    world.enqueue_outgoing(
-        conn_id,
-        send_otcv8_features(&[
-            (OTC_FEATURE_EXTENDED_OPCODE, true),
-            (OTC_FEATURE_ITEM_TOOLTIP, true),
-        ])
-        .into_bytes(),
-    );
-    world.enqueue_outgoing(conn_id, send_extended_opcode(0, "").into_bytes());
+    // The real client ends the connection on `0x43` and `0x32`.
+    if is_otclient {
+        world.enqueue_outgoing(
+            conn_id,
+            send_otcv8_features(&[
+                (OTC_FEATURE_EXTENDED_OPCODE, true),
+                (OTC_FEATURE_ITEM_TOOLTIP, true),
+            ])
+            .into_bytes(),
+        );
+        world.enqueue_outgoing(conn_id, send_extended_opcode(0, "").into_bytes());
+    }
 
     world.enqueue_encoded(
         conn_id,
@@ -989,7 +1002,9 @@ fn enqueue_initial_login_packets_1098(
             .encode_self_appear_login(pid.get(), 0x32, false, false),
     );
     world.enqueue_outgoing(conn_id, send_pending_state_entered().into_bytes());
-    world.enqueue_outgoing(conn_id, send_otc_features_raw().into_bytes());
+    if is_otclient {
+        world.enqueue_outgoing(conn_id, send_otc_features_raw().into_bytes());
+    }
     world.enqueue_outgoing(conn_id, send_enter_world().into_bytes());
     world.enqueue_outgoing(conn_id, map_bytes);
 
@@ -1106,6 +1121,34 @@ mod map_creature_wire_tests {
     use crate::formulas::Mechanics;
     use crate::test_world::support::test_player;
     use tfs_rust_common::{Position, ProtocolVersion};
+
+    /// The 10.98 client ends the connection on an opcode it has no handler for; `0x43` and
+    /// `0x32` are OTClient's.
+    #[test]
+    fn login_1098_sends_only_what_the_real_client_knows() {
+        use crate::test_support::{ensure_walkable_tile, insert_spectator_player, minimal_world};
+        for otclient in [false, true] {
+            let mut world = minimal_world();
+            let pos = Position::new(50, 50, 7);
+            ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+            let mut player = test_player("Hero", pos);
+            player.operating_system = if otclient {
+                tfs_rust_common::CLIENTOS_OTCLIENT_LINUX
+            } else {
+                2
+            };
+            let conn = ConnId(1);
+            let cid = insert_spectator_player(&mut world, conn, player);
+            world.sessions.outgoing.clear();
+            enqueue_initial_login_packets(&mut world, conn, cid);
+            let sent = &world.sessions.outgoing[&conn];
+            assert_eq!(
+                sent.iter().any(|p| matches!(p.first(), Some(0x32 | 0x43))),
+                otclient
+            );
+            assert!(sent.iter().any(|p| p.first() == Some(&0x17)));
+        }
+    }
 
     #[test]
     fn self_map_wire_uses_creature_light_not_is_self_access() {

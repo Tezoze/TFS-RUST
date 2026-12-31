@@ -190,9 +190,9 @@ pub(crate) fn deny_login(
     }
 }
 
-/// Opcode 22 on 772 and 800. 1098 stays off this packet.
+/// Opcode 22, the same on every version (10.98 client 0x429820).
 pub(crate) fn waiting_list_packet(version: u16, slot: u32, retry_seconds: u8) -> Option<Vec<u8>> {
-    if (772..1098).contains(&version) {
+    if (772..=1098).contains(&version) {
         Some(encode_waiting_list(slot, retry_seconds))
     } else {
         None
@@ -310,9 +310,9 @@ mod tests {
     }
 
     #[test]
-    fn waiting_packet_is_sent_on_772_and_800() {
+    fn waiting_packet_is_sent_on_every_version() {
         assert!(waiting_list_packet(772, 1, 5).is_some());
         assert!(waiting_list_packet(800, 1, 5).is_some());
-        assert!(waiting_list_packet(1098, 1, 5).is_none());
+        assert!(waiting_list_packet(1098, 1, 5).is_some());
     }
 }

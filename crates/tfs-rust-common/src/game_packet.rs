@@ -162,6 +162,10 @@ pub enum GamePacket {
         creature_id: u32,
     },
     JoinAggression,
+    /// A packet of the 10.98 client that nothing here uses.
+    NotUsed {
+        opcode: u8,
+    },
     Say(SayPayload),
     RequestChannels,
     OpenChannel {

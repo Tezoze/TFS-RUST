@@ -134,6 +134,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### 10.98
 
+- 2026-12-31 — The packets of 10.98 are those of the original 10.98 client, read from its decompile. Talk modes and message classes use its numbers; damage, mana and experience numbers arrive as the messages it shows them from. Creatures on a field are in its order, attacks carry their sequence number, and it gets no packet it does not know (OTClient still gets its own). NPC channel, quest log, death window, party channel and shared-experience shields, protection-zone icon, waiting list, tutorial hints, map marks and reports now work on 10.98. What the client sends and the server has no use for (frame statistics, Store) is read and dropped. 10.98 has no rule violation requests.
 - 2026-12-31 — 10.98 has its own item list: `data/versions/1098/item_changes.ron` adds 9,738 items to those of 8.60, sends 32 reused ids as what they are now, and knows which items are animated. Client ids and flags are those of the 10.98 `Tibia.dat`; names and attributes come from Canary and TFS 10.98. Its scripts and creatures stay as they were.
 - 2026-12-08 — 10.98 uses the 7.72 values wherever the TFS number has no CipSoft source (details under 10.98 mechanics below).
 

@@ -665,8 +665,8 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
         .unwrap_or_default();
     assert!(
         on.iter()
-            .any(|p| p.first() == Some(&0x6C) && p.last() == Some(&2)),
-        "ghost on should 0x6C the ghost's stack, not the witness above them: {on:?}"
+            .any(|p| p.first() == Some(&0x6C) && p.last() == Some(&1)),
+        "ghost on should 0x6C the ghost's stack, not the witness behind them: {on:?}"
     );
     assert!(
         on.iter().all(|p| p.first() != Some(&0x8E)),

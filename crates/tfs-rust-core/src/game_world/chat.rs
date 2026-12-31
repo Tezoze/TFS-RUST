@@ -922,8 +922,9 @@ impl GameWorld {
         self.chat.add_user_to_channel(channel_id, cid);
         crate::lua::scope::fire_channel_on_join(self, channel_id, cid);
 
-        // 7.72 `CJoinChannel(REQUEST_QUEUE)`: `0xAE` and the waiting requests.
-        if channel_id == crate::chat::CHANNEL_RULE_REP {
+        // 7.72 `CJoinChannel(REQUEST_QUEUE)`: `0xAE` and the waiting requests. The 10.98
+        // client has neither the requests nor their packets.
+        if channel_id == crate::chat::CHANNEL_RULE_REP && self.codec.version().raw() < 1098 {
             self.send_request_queue_772(cid);
             return;
         }

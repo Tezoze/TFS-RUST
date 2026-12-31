@@ -37,6 +37,10 @@ pub fn parse_game_opcode(
             "client game opcode 0x{opcode:02x} not valid for protocol {version}"
         )));
     }
+    if version.raw() == 1098 && C::NOT_USED_V1098.contains(&opcode) {
+        msg.skip(msg.unread_bytes())?;
+        return Ok(GamePacket::NotUsed { opcode });
+    }
     match opcode {
         C::ENTER_GAME => Ok(GamePacket::EnterGame),
         C::LOGOUT => Ok(GamePacket::Logout),
@@ -57,9 +61,14 @@ pub fn parse_game_opcode(
         C::TURN_EAST => Ok(GamePacket::Turn(Direction::East)),
         C::TURN_SOUTH => Ok(GamePacket::Turn(Direction::South)),
         C::TURN_WEST => Ok(GamePacket::Turn(Direction::West)),
-        C::EQUIP_OBJECT => Ok(GamePacket::EquipObject {
-            sprite_id: msg.read_u16()?,
-        }),
+        // The 10.98 client adds the item's data byte (0x41cea0); OTClient may leave it out.
+        C::EQUIP_OBJECT => {
+            let sprite_id = msg.read_u16()?;
+            if msg.unread_bytes() > 0 {
+                msg.skip(1)?;
+            }
+            Ok(GamePacket::EquipObject { sprite_id })
+        }
         C::THROW => parse_throw(msg),
         C::LOOK_IN_SHOP => Ok(GamePacket::LookInShop {
             item_id: msg.read_u16()?,
@@ -133,7 +142,11 @@ pub fn parse_game_opcode(
         C::LOOK_IN_BATTLE_LIST => Ok(GamePacket::LookInBattleList {
             creature_id: msg.read_u32()?,
         }),
-        C::JOIN_AGGRESSION => Ok(GamePacket::JoinAggression),
+        // `u32` creature (0x41f360).
+        C::JOIN_AGGRESSION => {
+            msg.skip(msg.unread_bytes().min(4))?;
+            Ok(GamePacket::JoinAggression)
+        }
         C::SAY => parse_say(msg, version),
         C::REQUEST_CHANNELS => Ok(GamePacket::RequestChannels),
         C::OPEN_CHANNEL => Ok(GamePacket::OpenChannel {
@@ -167,7 +180,10 @@ pub fn parse_game_opcode(
         // The 8.60 client appends a u32 sequence to attack/follow (`CLIENT_860_SEND.md` 0xA1/0xA2).
         C::ATTACK => {
             let creature_id = msg.read_u32()?;
-            let sequence = if version.caps().attack_sequence {
+            // OTClient leaves the sequence out on 10.98 unless it has `GameAttackSeq`.
+            let sequence = if version.caps().attack_sequence
+                && (version.raw() == 860 || msg.unread_bytes() >= 4)
+            {
                 msg.read_u32()?
             } else {
                 0
@@ -179,7 +195,10 @@ pub fn parse_game_opcode(
         }
         C::FOLLOW => {
             let creature_id = msg.read_u32()?;
-            let sequence = if version.caps().attack_sequence {
+            // OTClient leaves the sequence out on 10.98 unless it has `GameAttackSeq`.
+            let sequence = if version.caps().attack_sequence
+                && (version.raw() == 860 || msg.unread_bytes() >= 4)
+            {
                 msg.read_u32()?
             } else {
                 0
@@ -202,9 +221,10 @@ pub fn parse_game_opcode(
             target_id: msg.read_u32()?,
         }),
         C::PARTY_LEAVE => Ok(GamePacket::PartyLeave),
-        // The 8.60 client sends `u32 active` (`CLIENT_860_SEND.md` 0xA8); earlier clients a u8.
+        // The 8.60 client sends `u32 active` (`CLIENT_860_SEND.md` 0xA8), the 10.98 client too
+        // (0x422510); earlier clients and OTClient a u8.
         C::PARTY_SHARE_EXPERIENCE => Ok(GamePacket::PartyShareExperience {
-            active: if version.raw() == 860 {
+            active: if version.raw() >= 860 && msg.unread_bytes() >= 4 {
                 msg.read_u32()? == 1
             } else {
                 msg.read_u8()? == 1
@@ -251,6 +271,8 @@ pub fn parse_game_opcode(
         C::BUG_REPORT => parse_bug_report(msg, version),
         C::THANK_YOU => {
             if version.raw() >= 1098 {
+                // `u32` statement (0x423c70).
+                msg.skip(msg.unread_bytes().min(4))?;
                 Ok(GamePacket::ThankYou)
             } else {
                 Ok(GamePacket::ClassicRuleViolation {
@@ -476,7 +498,7 @@ fn say_field(speak_class: u8, version: ProtocolVersion) -> SayField {
             _ => SayField::None,
         },
         1098 => match speak_class {
-            5 | 16 => SayField::Receiver, // PRIVATE_TO, PRIVATE_RED_TO
+            5 | 16 => SayField::Receiver, // PRIVATE_TO, PRIVATE_RED_TO (0x41f9e0)
             7 | 14 => SayField::Channel,  // CHANNEL_Y, CHANNEL_R1
             _ => SayField::None,
         },
@@ -534,14 +556,9 @@ fn parse_say(msg: &mut NetworkMessage, version: ProtocolVersion) -> Result<GameP
             "parseSay: text exceeds 255-byte limit".into(),
         ));
     }
-    // 772 speak classes are what `game_world_chat` switches on. The 8.00 client uses
-    // the same numbers; the 8.60 client's are renumbered and mapped back here.
-    // 1098 still needs a full wire→core translation (CH-8).
-    let speak_class = if version.caps().talk_modes_840 {
-        crate::talk_modes::from_840(wire_class)
-    } else {
-        wire_class
-    };
+    // 772 speak classes are what `game_world_chat` switches on. The 8.00 client uses the
+    // same numbers; those of the 8.60 and 10.98 clients are mapped back here.
+    let speak_class = crate::talk_modes::from_client(wire_class, &version.caps());
     Ok(GamePacket::Say(SayPayload {
         speak_class,
         channel_id,
