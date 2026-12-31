@@ -190,6 +190,7 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-12-31 — On 8.60, an NPC answers one second after the question. Before, a question right after another line, such as `balance` after the greeting, waited up to five seconds more, and everybody waited for what an NPC told others.
 - 2026-12-31 — On 8.60, the glowing switch in front of a depot locker lights up and tells how many items the depot holds.
 - 2026-12-31 — Every NPC stands on the square that the spawn file gives it. Before, the server looked for room around the middle of the spawn area, so NPCs could stand beside their places or be missing.
+- 2026-12-31 — On 8.0 and 8.60, NPCs can teach every spell. Before, a spell that 7.72 does not have cost its price and taught nothing, for example Heal Party for 4000 gold.
 
 ### 10.98 mechanics
 
