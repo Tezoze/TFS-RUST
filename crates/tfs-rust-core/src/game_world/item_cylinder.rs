@@ -7,7 +7,7 @@ use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::Position;
 
 use crate::creature::CreatureKind;
-use crate::cylinder::{Cylinder, CylinderFlags};
+use crate::cylinder::{Cylinder, CylinderFlags, INDEX_WHEREEVER};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
@@ -32,13 +32,21 @@ impl GameWorld {
         // Container (y & 0x40) — `game.cpp` `internalGetCylinder` container branch.
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot_index = i32::from(pos.z);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
+            let place = self
+                .container_registry
+                .place_of_window_slot(cid, client_cid, pos.z);
+            // A place of a later page must not read as one of the special destinations.
+            let index = if pos.z < 254 && place >= 254 {
+                INDEX_WHEREEVER
+            } else {
+                i32::try_from(place).unwrap_or(INDEX_WHEREEVER)
+            };
             return Some(Cylinder::Container {
                 item_id: container_id,
-                index: slot_index,
+                index,
             });
         }
         // Inventory slot
@@ -131,7 +139,9 @@ impl GameWorld {
         // (`info.c` `GetObject`).
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot = usize::from(stack_pos);
+            let slot = self
+                .container_registry
+                .place_of_window_slot(cid, client_cid, stack_pos);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
@@ -213,7 +223,9 @@ impl GameWorld {
         }
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot = pos.z as usize;
+            let slot = self
+                .container_registry
+                .place_of_window_slot(cid, client_cid, pos.z);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;

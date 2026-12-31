@@ -453,7 +453,13 @@ impl GameWorld {
             return Ok(ContainerDestResolution::Redirect(parent));
         }
 
-        if *index == INDEX_ADD_WHEREVER || *index >= cont.capacity as i32 {
+        // What has pages can hold more than one page of its size.
+        let places = if cont.pagination {
+            cont.size().max(cont.capacity as usize)
+        } else {
+            cont.capacity as usize
+        };
+        if *index == INDEX_ADD_WHEREVER || *index >= places as i32 {
             *index = INDEX_WHEREEVER;
         }
 

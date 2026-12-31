@@ -619,6 +619,18 @@ impl ContainerRegistry {
             .map(|oc| oc.first_index)
     }
 
+    /// The place in the container that a window's slot shows: the client counts its slots from
+    /// the start of the page (`Game::internalGetThing`, 10.98 `0x472150`). 254 and 255 are no
+    /// slots.
+    pub fn place_of_window_slot(&self, player: CreatureId, cid: u8, slot: u8) -> usize {
+        let first = if slot < 254 {
+            self.get_container_first_index(player, cid).unwrap_or(0)
+        } else {
+            0
+        };
+        usize::from(first) + usize::from(slot)
+    }
+
     /// All open container roots for a player (for iteration).
     pub fn open_container_roots(&self, player: CreatureId) -> impl Iterator<Item = ItemId> + '_ {
         self.player_open

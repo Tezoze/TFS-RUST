@@ -714,6 +714,14 @@ impl GameWorld {
                 // The parent's stored index can be stale or `INDEX_WHEREEVER` (255), as a
                 // 7.72 container inserts at the front; the slot is where it sits now.
                 let index = self.get_thing_index_in_container(container_id, item_id)?;
+                // A window's slots count from the start of its page.
+                let first = self
+                    .container_registry
+                    .get_container_first_index(cid, client_cid)
+                    .unwrap_or(0);
+                let index = usize::try_from(index)
+                    .ok()?
+                    .checked_sub(usize::from(first))?;
                 let index = u8::try_from(index).ok()?;
                 Position::new(0xFFFF, 0x40 | u16::from(client_cid), index)
             }

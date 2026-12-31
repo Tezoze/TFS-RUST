@@ -128,6 +128,9 @@ impl GameWorld {
         change: ContainerContentChange,
         container_item_id: ItemId,
     ) {
+        if self.resend_paged_container(conn_id, viewer, client_cid, container_item_id) {
+            return;
+        }
         let with_desc = self.item_with_description_flag(viewer);
         match change {
             ContainerContentChange::FullRefresh => {}
@@ -159,6 +162,35 @@ impl GameWorld {
                 );
             }
         }
+    }
+
+    /// A window with pages is sent whole on a change: an object can move onto the page or off
+    /// it. The page before is shown when the last object of the last one is gone.
+    fn resend_paged_container(
+        &mut self,
+        conn_id: ConnId,
+        viewer: CreatureId,
+        client_cid: u8,
+        container_item_id: ItemId,
+    ) -> bool {
+        let Some(c) = self.container_registry.get(container_item_id) else {
+            return false;
+        };
+        if !c.pagination {
+            return false;
+        }
+        let page = usize::try_from(c.capacity).unwrap_or(usize::MAX).max(1);
+        let last_page = c.items.len().saturating_sub(1) / page * page;
+        let first = self
+            .container_registry
+            .get_container_first_index(viewer, client_cid)
+            .unwrap_or(0)
+            .min(u16::try_from(last_page).unwrap_or(u16::MAX));
+        let _ = self
+            .container_registry
+            .set_container_index(viewer, client_cid, first);
+        self.send_container_open_to_player(conn_id, viewer, client_cid, container_item_id, first);
+        true
     }
 
     fn enqueue_container_add_or_update_slot(
@@ -622,7 +654,9 @@ impl GameWorld {
         }
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
-            let slot = pos.z as usize;
+            let slot = self
+                .container_registry
+                .place_of_window_slot(cid, client_cid, pos.z);
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
@@ -1805,6 +1839,16 @@ impl GameWorld {
         else {
             return;
         };
+        // Only the start of a page the container has.
+        let is_page = self.container_registry.get(root).is_some_and(|c| {
+            c.pagination
+                && c.capacity != 0
+                && u32::from(first_index).is_multiple_of(c.capacity)
+                && usize::from(first_index) < c.items.len().max(1)
+        });
+        if !is_page {
+            return;
+        }
         let _ = self
             .container_registry
             .set_container_index(cid, client_cid, first_index);
