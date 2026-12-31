@@ -241,12 +241,16 @@ impl GameWorld {
 /// in the shared decoder; the 772 "browse field" request) and `CL_CMD_REFRESH_CONTAINER`
 /// (0xCA → `UpdateContainer`).
 ///
-/// `Turn` (0x6F–0x72) and `PingBack` (0x1D, OTClient-only) are **not** in the C++ exemption list
-/// and therefore do count as actions — turning to dodge the idle kick is not 772-faithful.
+/// `Turn` (0x6F–0x72) is **not** in the C++ exemption list and therefore does count as an action —
+/// turning to dodge the idle kick is not 772-faithful.
+///
+/// `PingBack` (0x1D) is not a 772 opcode. Clients that measure their ping send it by themselves
+/// (OTClient, Patella-Plus), so it must not keep an idle player online.
 pub(crate) fn packet_counts_as_action(packet: &GamePacket) -> bool {
     !matches!(
         packet,
         GamePacket::Ping
+            | GamePacket::PingBack
             | GamePacket::StopAutoWalk
             | GamePacket::CancelAttackAndFollow
             | GamePacket::UpdateTile { .. }
