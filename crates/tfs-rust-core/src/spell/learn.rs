@@ -134,12 +134,29 @@ fn names_equiv(a: &str, b: &str) -> bool {
     })
 }
 
-/// The number of the spell called `name` (`TeachSpell(String)`).
+/// From here on count the spells that have no number of their own.
+const FIRST_UNNUMBERED: i32 = 100_000;
+
+/// The spells of later versions that have a number neither in their file nor in the 7.72 list,
+/// in the order of their names.
+fn unnumbered(registry: &SpellRegistry) -> Vec<&InstantSpellDef> {
+    let spells = registry.instant_by_name.values();
+    let mut spells: Vec<_> = spells.filter(|s| spell_nr(s).is_none()).collect();
+    spells.sort_by(|a, b| a.name.cmp(&b.name));
+    spells
+}
+
+/// The number of the spell called `name` (`TeachSpell(String)`). A spell without a number gets
+/// one that only holds for this talk: players keep the names of their spells.
 pub fn spell_nr_for_name(registry: &SpellRegistry, name: &str) -> Option<i32> {
-    match instant_named(registry, name) {
-        Some(spell) => spell_nr(spell),
-        None => listed_nr(name),
-    }
+    let Some(spell) = instant_named(registry, name) else {
+        return listed_nr(name);
+    };
+    spell_nr(spell).or_else(|| {
+        let spells = unnumbered(registry);
+        let at = spells.iter().position(|s| s.name == spell.name)?;
+        Some(FIRST_UNNUMBERED + i32::try_from(at).ok()?)
+    })
 }
 
 pub(crate) fn instant_named<'a>(
@@ -167,10 +184,13 @@ fn pack_alias_for_corpus(corpus: &str) -> Option<&'static str> {
 }
 
 /// The spell NPCs teach as `nr`: the one whose file says `spell:id(nr)`, else the one with the
-/// 7.72 name of that number.
+/// 7.72 name of that number, else one from [`spell_nr_for_name`].
 pub fn spell_for_nr(registry: &SpellRegistry, nr: i32) -> Option<&InstantSpellDef> {
     if let Some(spell) = registry.instant_by_id(nr) {
         return Some(spell);
+    }
+    if let Ok(at) = usize::try_from(nr.saturating_sub(FIRST_UNNUMBERED)) {
+        return unnumbered(registry).get(at).copied();
     }
     let corpus = spell_name_for_nr(nr)?;
     let by_name = &registry.instant_by_name;
@@ -426,6 +446,28 @@ mod tests {
                     .unwrap_or_else(|| panic!("{version:?}: number {nr} ({name}) has no spell"));
                 let key = teach_spell_persist_key_for_registry(nr, &registry);
                 assert!(persist_knows_spell(&[key], spell), "{version:?}: {name}");
+            }
+        }
+    }
+
+    /// Without this an NPC took 4000 gold for "Heal Party" and taught spell 0.
+    #[test]
+    fn every_spell_can_be_taught_by_its_name() {
+        use tfs_rust_common::ProtocolVersion;
+        for version in [
+            ProtocolVersion::V772,
+            ProtocolVersion::V800,
+            ProtocolVersion::V860,
+        ] {
+            let registry = shipped_spells(version);
+            for spell in registry.instant_by_name.values() {
+                let nr = spell_nr_for_name(&registry, &spell.name).expect("a number");
+                let found = spell_for_nr(&registry, nr).expect("a spell");
+                assert_eq!(found.name, spell.name, "{version:?}: {nr}");
+                let key = teach_spell_persist_key_for_registry(nr, &registry);
+                assert_eq!(key, spell.name);
+                assert!(persist_knows_spell_nr(&registry, &[key], nr));
+                assert!(!persist_knows_spell_nr(&registry, &[], nr));
             }
         }
     }
