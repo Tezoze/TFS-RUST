@@ -116,6 +116,28 @@ fn refresh_restores_dropped_item_away() {
     assert!(world.items.get(junk).is_none());
 }
 
+/// The 8.60 map has fields in opposite corners: 18 billion places in the box. Going through all
+/// of them took 21 minutes.
+#[test]
+fn refresh_map_of_a_wide_map_goes_only_to_the_changed_fields() {
+    let mut world = world();
+    let start = std::time::Instant::now();
+    let near = Position::new(80, 80, 7);
+    let far = Position::new(33_800, 33_800, 0);
+    let watched = Position::new(20_000, 300, 12);
+    for pos in [far, watched, near] {
+        lay_field(&mut world, pos, true);
+        drop_on(&mut world, pos, Item::new(GOLD, 5));
+    }
+    insert_player(&mut world, test_player("Watcher", watched));
+
+    assert_eq!(world.refresh_map(), 2);
+    assert_eq!(stack_types(&world, near), (vec![], vec![]));
+    assert_eq!(stack_types(&world, far), (vec![], vec![]));
+    assert_eq!(stack_types(&world, watched), (vec![GOLD], vec![]));
+    assert!(start.elapsed() < std::time::Duration::from_secs(10));
+}
+
 /// `LoadObjects` appends in file order: the stack comes back in its original order, two
 /// piles of coins stay two piles, and nothing is merged.
 #[test]
