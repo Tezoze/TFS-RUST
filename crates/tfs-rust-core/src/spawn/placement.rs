@@ -434,7 +434,13 @@ impl GameWorld {
                 let Some(slot) = self.spawns.slot(slot_index) else {
                     return false;
                 };
-                let home = self.spawns.zone_center(slot.zone_index).unwrap_or(center);
+                // A monster belongs to its home's area, an NPC to its own square
+                // (`TCreature::SetOnMap`, `cract.c:245`).
+                let home = if self.creatures.npc(cid).is_some() {
+                    center
+                } else {
+                    self.spawns.zone_center(slot.zone_index).unwrap_or(center)
+                };
                 let act = slot
                     .home_index
                     .map_or(0, |hi| self.spawns.count_occupied_in_home(hi));

@@ -55,7 +55,7 @@ impl GameWorld {
     /// `0x96` `TALK_TO_NPC`: a line typed into the NPC channel. Only the NPCs in hearing
     /// range get it; it is not shown to other players and does not count for muting.
     pub(crate) fn player_talk_to_npcs(&mut self, cid: CreatureId, text: &str) {
-        super::deliver_npc_say_stimuli(self, cid, text);
+        super::deliver_npc_channel_line(self, cid, text);
     }
 
     /// `0x9E`: the player closed the NPC channel. Every NPC talking to the player, or

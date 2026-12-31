@@ -36,7 +36,7 @@ mod tests;
 pub use actions::NpcActionHost;
 #[allow(unused_imports)]
 pub use events::{DialogueEvent, DialogueSituationKind, DialogueTrace, MutateOp};
-pub(crate) use focus::deliver_npc_say_stimuli;
+pub(crate) use focus::{deliver_npc_channel_line, deliver_npc_say_stimuli};
 #[allow(unused_imports)]
 pub use match_rule::{
     CustomPredicateHost, MatchCaptures, NullCustomPredicateHost, RuleMatch, match_dialogue_rule,
