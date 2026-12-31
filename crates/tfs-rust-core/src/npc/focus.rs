@@ -73,8 +73,12 @@ impl GameWorld {
             }
         }
 
-        // NPC-7: optional Lua onSay, after the native dialogue has reacted (Lua runs
-        // after native code and never replaces its result).
+        self.npc_fire_say(npc_id, speaker, text);
+    }
+
+    /// NPC-7: optional Lua onSay, after the native dialogue has reacted (Lua runs
+    /// after native code and never replaces its result).
+    fn npc_fire_say(&mut self, npc_id: CreatureId, speaker: CreatureId, text: &str) {
         if let Some(n) = self.creatures.npc(npc_id)
             && let Some(cb) = self.npcs_db.get(n.definition).and_then(|d| d.on_say)
         {
@@ -1163,6 +1167,11 @@ impl GameWorld {
                 }
                 kept.push(action);
             }
+            // The pause after the last line belongs to that conversation; the new answer
+            // does not wait for it.
+            while matches!(kept.last(), Some(CreatureAction::Wait { .. })) {
+                kept.pop();
+            }
             let _ = self.creature_todo_clear(npc_id);
             if let Some(k) = self.creatures.get_mut(npc_id) {
                 k.base_mut().todo.queue.extend(kept);
@@ -1188,6 +1197,12 @@ impl GameWorld {
         if plan.deferred_idle {
             let _ =
                 self.creature_todo_add(npc_id, CreatureAction::ChangeNpcState { to_idle: true });
+        }
+
+        if self.npc_policy(npc_id) == DialoguePolicy::PerPlayer
+            && let Some(k) = self.creatures.get_mut(npc_id)
+        {
+            in_order_of_time(&mut k.base_mut().todo.queue);
         }
 
         if plan.start_todo {
@@ -1302,6 +1317,21 @@ fn vocation_kind_from_name(name: &str) -> PlayerVocationKind {
     }
 }
 
+/// The answers of an NPC that talks to many players at once, each at its own time: a long story for
+/// one does not hold up the others. A `Wait` and what follows it stay together.
+fn in_order_of_time(queue: &mut std::collections::VecDeque<CreatureAction>) {
+    let mut parts: Vec<(u64, Vec<CreatureAction>)> = Vec::new();
+    for action in queue.drain(..) {
+        match (&action, parts.last_mut()) {
+            (CreatureAction::Wait { deadline_ms }, _) => parts.push((*deadline_ms, vec![action])),
+            (_, Some((_, part))) => part.push(action),
+            (_, None) => parts.push((0, vec![action])),
+        }
+    }
+    parts.sort_by_key(|(time, _)| *time);
+    queue.extend(parts.into_iter().flat_map(|(_, part)| part));
+}
+
 fn vocation_kind_tfs_ids(vocation_id: i32) -> PlayerVocationKind {
     match vocation_id {
         1 | 5 => PlayerVocationKind::Sorcerer,
@@ -1312,8 +1342,19 @@ fn vocation_kind_tfs_ids(vocation_id: i32) -> PlayerVocationKind {
     }
 }
 
-/// Deliver normal-say talk stimuli to nearby NPCs after player SAY broadcast.
+/// Deliver a line said aloud to the NPCs near. With an NPC channel only a greeting counts there:
+/// an NPC in a conversation with the player goes on in the channel ([`deliver_npc_channel_line`]).
 pub(crate) fn deliver_npc_say_stimuli(world: &mut GameWorld, speaker: CreatureId, text: &str) {
+    let greeting_only = world.codec.version().caps().npc_channel;
+    deliver_to_npcs(world, speaker, text, greeting_only);
+}
+
+/// Deliver a line typed into the NPC channel to the NPCs near.
+pub(crate) fn deliver_npc_channel_line(world: &mut GameWorld, speaker: CreatureId, text: &str) {
+    deliver_to_npcs(world, speaker, text, false);
+}
+
+fn deliver_to_npcs(world: &mut GameWorld, speaker: CreatureId, text: &str, greeting_only: bool) {
     let pos = match world.creatures.get(speaker) {
         Some(CreatureKind::Player(p)) => p.base.position,
         _ => return,
@@ -1321,7 +1362,11 @@ pub(crate) fn deliver_npc_say_stimuli(world: &mut GameWorld, speaker: CreatureId
     let candidates = super::stimulus::collect_npc_speech_candidates(world, speaker, pos);
     let mut sink = DialogueTrace::default();
     for npc_id in candidates {
-        world.npc_talk_stimulus(npc_id, speaker, text, &mut sink);
+        if greeting_only && world.npc_talks_to(npc_id, speaker) {
+            world.npc_fire_say(npc_id, speaker, text);
+        } else {
+            world.npc_talk_stimulus(npc_id, speaker, text, &mut sink);
+        }
     }
 }
 

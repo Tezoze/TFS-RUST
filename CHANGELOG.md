@@ -186,6 +186,10 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-12-31 — The trade window always knows how much money the player carries. Before, coins that joined or left a stack while the window was open were not reported, so the client could refuse to buy. Applies to 8.60 and 10.98.
 - 2026-12-31 — The trade window closes when the player walks away from the NPC, is teleported, says goodbye or closes the NPC tab, and nothing can be bought or sold from out of range. Before, it stayed open and worked from anywhere. The range is that of 7.72: 4 squares to the sides, 3 up and down.
 - 2026-12-31 — On 8.60, a character with infinite capacity (gamemasters and gods) is shown 65535 oz. Before, the client showed 0 and greyed out every ware in the trade window.
+- 2026-12-31 — On 8.60, an NPC hears only the greeting in the Default chat. The rest of the conversation belongs in the NPCs tab. Before, every line said aloud was answered.
+- 2026-12-31 — On 8.60, an NPC answers one second after the question. Before, a question right after another line, such as `balance` after the greeting, waited up to five seconds more, and everybody waited for what an NPC told others.
+- 2026-12-31 — On 8.60, the glowing switch in front of a depot locker lights up and tells how many items the depot holds.
+- 2026-12-31 — Every NPC stands on the square that the spawn file gives it. Before, the server looked for room around the middle of the spawn area, so NPCs could stand beside their places or be missing.
 
 ### 10.98 mechanics
 

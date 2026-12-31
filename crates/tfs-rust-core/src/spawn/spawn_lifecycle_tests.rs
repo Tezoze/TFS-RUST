@@ -966,6 +966,29 @@ fn spawn_npc_applies_definition_appearance() {
     );
 }
 
+/// An NPC stands on its own square, not in the middle of the spawn area (`cract.c:245`).
+#[test]
+fn classic772_npc_stands_on_its_own_square() {
+    use tfs_rust_content::spawns::{SpawnEntry, SpawnZone};
+
+    let mut world = world_with_npc_db(vec![quentin_pending()]);
+    world.mechanics = crate::formulas::Mechanics::for_version(ProtocolVersion::V772);
+    let own = Position::new(101, 101, 7);
+    world.spawns = SpawnManager::from_zones(vec![SpawnZone {
+        center: Position::new(100, 100, 7),
+        radius: 3,
+        entries: vec![SpawnEntry::Npc {
+            name: "Quentin".into(),
+            position: own,
+            spawntime_ms: 60_000,
+            direction: Some(2),
+        }],
+    }]);
+    world.startup_spawns();
+    let places: Vec<_> = world.creatures.iter().map(|(_, c)| c.position()).collect();
+    assert_eq!(places, vec![own]);
+}
+
 #[test]
 fn spawn_npc_lookup_case_insensitive() {
     use crate::creature::CreatureKind;

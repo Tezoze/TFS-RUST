@@ -3960,3 +3960,75 @@ fn npc_channel_860_serves_many_players_at_once() {
     assert!(world.npc_talks_to(npc, hero));
     assert!(!world.npc_talks_to(npc, bob));
 }
+
+/// 8.60: aloud an NPC hears only the greeting, the rest belongs in the NPC channel. 8.0 has no
+/// channel and hears all of it.
+#[test]
+fn after_the_greeting_the_npc_listens_in_its_channel() {
+    use tfs_rust_common::ProtocolVersion;
+    let heard = |world: &mut GameWorld| {
+        world.clock.server_ms += 20_000;
+        crate::test_support::drain_todos_until_idle(world);
+        std::mem::take(&mut world.sessions.outgoing)
+            .remove(&tfs_rust_common::ConnId(1))
+            .into_iter()
+            .flatten()
+            .any(|p| String::from_utf8_lossy(p.as_ref()).contains("I am a test."))
+    };
+    for (version, aloud) in [
+        (ProtocolVersion::V860, false),
+        (ProtocolVersion::V800, true),
+    ] {
+        let (mut world, npc, hero, _) = npc_channel_world(version);
+        let world = &mut world;
+        super::deliver_npc_say_stimuli(world, hero, "job");
+        assert!(!heard(world), "{version:?}: not greeted");
+        super::deliver_npc_say_stimuli(world, hero, "hi");
+        assert!(world.npc_talks_to(npc, hero), "{version:?}: greeted aloud");
+        assert!(!heard(world));
+        super::deliver_npc_say_stimuli(world, hero, "job");
+        assert_eq!(heard(world), aloud, "{version:?}: aloud");
+        if version == ProtocolVersion::V860 {
+            world.player_talk_to_npcs(hero, "job");
+            assert!(heard(world), "in the channel");
+        }
+    }
+}
+
+/// An answer comes one second after the question (`crnonpl.c:742`), also right after another line:
+/// the pause after the greeting is not for it. And nobody waits for what others are told.
+#[test]
+fn an_npc_of_860_answers_after_a_second() {
+    let (mut world, npc, hero, bob) = npc_channel_world(tfs_rust_common::ProtocolVersion::V860);
+    let world = &mut world;
+    let said = |world: &mut GameWorld, conn: u32, ms: u64| {
+        world.move_creatures(ms);
+        let lines = eva_speech(world, conn);
+        world.sessions.outgoing.clear();
+        lines.len()
+    };
+    super::deliver_npc_say_stimuli(world, hero, "hi");
+    assert_eq!(said(world, 1, 1_100), 1, "the greeting");
+    world.player_talk_to_npcs(hero, "job");
+    assert_eq!(said(world, 1, 900), 0);
+    assert_eq!(said(world, 1, 200), 1, "the answer");
+    // Bob is still owed three lines of a story when Hero asks again.
+    super::deliver_npc_say_stimuli(world, bob, "hi");
+    assert_eq!(said(world, 2, 1_100), 1);
+    let now = world.server_ms();
+    let story = (1..=3).flat_map(|i| {
+        let deadline_ms = now + i * 4_000;
+        [
+            crate::creature::todo::CreatureAction::Wait { deadline_ms },
+            crate::creature::todo::CreatureAction::npc_reply(format!("Part {i}."), bob),
+        ]
+    });
+    let _ = world.creature_todo_clear(npc);
+    let todo = &mut world.creatures.get_mut(npc).expect("npc").base_mut().todo;
+    todo.queue.extend(story);
+    world.todo_start(npc);
+    world.player_talk_to_npcs(hero, "job");
+    assert_eq!(said(world, 1, 1_100), 1, "during the story");
+    let parts: Vec<_> = (0..3).map(|_| said(world, 2, 4_000)).collect();
+    assert_eq!(parts, [1, 1, 1], "and the story goes on");
+}

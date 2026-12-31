@@ -318,6 +318,9 @@ mod tests {
         assert_eq!(maps.step_in.get(&431), Some(&430));
         assert_eq!(maps.step_out.get(&420), Some(&419));
         assert_eq!(maps.step_out.get(&430), Some(&431));
+        // 8.60's glowing switch.
+        assert_eq!(maps.step_in.get(&10145), Some(&10146));
+        assert_eq!(maps.step_out.get(&10146), Some(&10145));
     }
 
     fn floor(world: &GameWorld, pos: Position) -> Vec<TileMoveEventItem> {
