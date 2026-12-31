@@ -3,7 +3,7 @@
 
 `data/items/items.ron` is the 7.72 base. `data/versions/<version>/item_changes.ron` holds
 what another version changed (`changed`) and the types it added (`added`); 8.60 is applied
-on top of 8.0. `ItemDatabase::load_version` (crates/tfs-rust-content) merges the same way.
+on top of 8.0, and 10.98 on top of 8.60. `ItemDatabase::load_version` (crates/tfs-rust-content) merges the same way.
 
 The generators in tools/ import `resolve` to get a version's whole catalog as row texts and
 `write_changes` to store one. As a script:
@@ -18,7 +18,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-CHAIN = {740: [740], 772: [], 800: [800], 860: [800, 860], 1098: []}
+CHAIN = {740: [740], 772: [], 800: [800], 860: [800, 860], 1098: [800, 860, 1098]}
+LABEL = {740: '7.4', 800: '8.0', 860: '8.60', 1098: '10.98'}
 HEADER = """\
 // What {version} changed in the item catalog. The layer below is {below}.
 // `changed`: only the fields that differ (`add_flags` / `remove_flags` for single flags,
@@ -160,8 +161,9 @@ def changes_text(version, below, rows):
         if change:
             changed.append(render('Change', i, change))
     chain = CHAIN[version]
-    under = '8.0' if chain.index(version) else 'the 7.72 base, data/items/items.ron'
-    label = {740: '7.4', 800: '8.0', 860: '8.60'}[version]
+    at = chain.index(version)
+    under = LABEL[chain[at - 1]] if at else 'the 7.72 base, data/items/items.ron'
+    label = LABEL[version]
 
     def block(rows):
         return ''.join('\n        ' + r for r in rows)
@@ -181,7 +183,7 @@ def write_changes(version, rows, repo=REPO):
 
 def check(repo=REPO):
     ok, base = True, resolve_fields(772, repo)
-    for chain in (CHAIN[740], CHAIN[860]):
+    for chain in (CHAIN[740], CHAIN[1098]):
         below = base
         for v in chain:
             path = changes_path(v, repo)

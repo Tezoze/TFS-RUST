@@ -134,6 +134,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### 10.98
 
+- 2026-12-31 — 10.98 has its own item list: `data/versions/1098/item_changes.ron` adds 9,738 items to those of 8.60, sends 32 reused ids as what they are now, and knows which items are animated. Client ids and flags are those of the 10.98 `Tibia.dat`; names and attributes come from Canary and TFS 10.98. Its scripts and creatures stay as they were.
 - 2026-12-08 — 10.98 uses the 7.72 values wherever the TFS number has no CipSoft source (details under 10.98 mechanics below).
 
 ### Code and tooling

@@ -12,8 +12,9 @@
 //! starts a comment, a line ending in `/` names a whole folder). A removal applies to the
 //! layers below the overlay that lists it.
 //!
-//! The chains are explicit (`overlay_chain`): 8.60 inherits 8.0, 7.4 has its own
-//! folder, while 7.72 and 10.98 use the base alone.
+//! The chains are explicit (`overlay_chain`): 8.60 inherits 8.0, 7.4 and 10.98 have
+//! their own folder, while 7.72 uses the base alone. The items of 10.98 build on those of
+//! 8.60 (`item_chain`); its scripts and creatures do not.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -35,6 +36,8 @@ pub struct DataPaths {
     version: MechanicsVersion,
     /// Least specific first (the order they are applied in).
     overlays: Vec<PathBuf>,
+    /// The same for the items.
+    item_overlays: Vec<PathBuf>,
 }
 
 /// One line of a `removed.txt`.
@@ -94,7 +97,17 @@ impl DataPaths {
             740 => &[740],
             800 => &[800],
             860 => &[860, 800],
+            1098 => &[1098],
             _ => &[],
+        }
+    }
+
+    /// Overlay versions whose items `version` has, most specific first.
+    pub fn item_chain(version: impl Into<MechanicsVersion>) -> &'static [u16] {
+        let version = version.into();
+        match version.raw() {
+            1098 => &[1098, 860, 800],
+            _ => Self::overlay_chain(version),
         }
     }
 
@@ -104,6 +117,7 @@ impl DataPaths {
             root: root.into(),
             version: version.into(),
             overlays: Vec::new(),
+            item_overlays: Vec::new(),
         }
     }
 
@@ -111,16 +125,19 @@ impl DataPaths {
     pub fn for_version(root: impl Into<PathBuf>, version: impl Into<MechanicsVersion>) -> Self {
         let root = root.into();
         let version = version.into();
-        let overlays = Self::overlay_chain(version)
-            .iter()
-            .rev()
-            .map(|v| root.join(VERSIONS_DIR).join(v.to_string()))
-            .filter(|d| d.is_dir())
-            .collect();
+        let folders = |chain: &[u16]| {
+            chain
+                .iter()
+                .rev()
+                .map(|v| root.join(VERSIONS_DIR).join(v.to_string()))
+                .filter(|d| d.is_dir())
+                .collect()
+        };
         Self {
+            overlays: folders(Self::overlay_chain(version)),
+            item_overlays: folders(Self::item_chain(version)),
             root,
             version,
-            overlays,
         }
     }
 
@@ -135,6 +152,11 @@ impl DataPaths {
     /// Overlay folders in use, least specific first.
     pub fn overlays(&self) -> &[PathBuf] {
         &self.overlays
+    }
+
+    /// Overlay folders whose items are in use, least specific first.
+    pub fn item_overlays(&self) -> &[PathBuf] {
+        &self.item_overlays
     }
 
     /// Files under `rel_dir` (relative to `data/`), merged over the overlays and sorted by
@@ -383,13 +405,27 @@ mod tests {
     }
 
     #[test]
-    fn base_versions_see_only_the_base() {
+    fn the_base_version_sees_only_the_base() {
         let dir = tree();
-        for v in [ProtocolVersion::V772, ProtocolVersion::V1098] {
-            let dp = DataPaths::for_version(dir.path(), v);
-            assert!(dp.overlays().is_empty());
-            assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "base"]);
-        }
+        let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V772);
+        assert!(dp.overlays().is_empty());
+        assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "base"]);
+    }
+
+    #[test]
+    fn version_1098_has_only_the_items_of_860() {
+        let dir = tree();
+        let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V1098);
+        assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "base"]);
+        assert_eq!(dp.item_overlays().len(), 2);
+        write(
+            dir.path(),
+            "versions/1098/scripts/weapons/wands.lua",
+            "1098",
+        );
+        let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V1098);
+        assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "1098"]);
+        assert_eq!(dp.item_overlays().len(), 3);
     }
 
     #[test]
@@ -535,7 +571,12 @@ mod tests {
     #[test]
     fn the_shipped_data_folder_has_no_mistakes() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let newest = [ProtocolVersion::V772, ProtocolVersion::V860].map(MechanicsVersion::from);
+        let newest = [
+            ProtocolVersion::V772,
+            ProtocolVersion::V860,
+            ProtocolVersion::V1098,
+        ]
+        .map(MechanicsVersion::from);
         for v in [MechanicsVersion::V740].into_iter().chain(newest) {
             let paths = DataPaths::for_version(&data, v);
             assert_eq!(paths.problems(), Vec::<String>::new());

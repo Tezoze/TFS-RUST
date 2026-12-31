@@ -922,7 +922,8 @@ impl Codec {
         let (items, looks, effects, missiles) = match self {
             Self::V800(_) => (7475, 266, 35, 28),
             Self::V860(_) => (11703, 367, 70, 42),
-            Self::V772(_) | Self::V1098(_) => return None,
+            Self::V1098(_) => (23725, 903, 175, 54),
+            Self::V772(_) => return None,
         };
         Some(ClientLimits {
             items: 100..=items,

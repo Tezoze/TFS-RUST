@@ -440,6 +440,15 @@ enum ShootTypeName {
     Eartharrow,
     Explosion,
     Cake,
+    // 8.61-10.98 missiles (the 10.98 client has 54).
+    Tarsalarrow,
+    Vortexbolt,
+    Prismaticbolt,
+    Crystallinearrow,
+    Drillbolt,
+    Envenomedarrow,
+    Gloothspear,
+    Simplearrow,
 }
 
 #[derive(Debug, Deserialize)]
@@ -483,11 +492,11 @@ impl ItemDatabase {
         Self::load_paths(&DataPaths::for_version(data_dir, version))
     }
 
-    /// The catalog of `paths`: the base plus the `item_changes.ron` of every overlay.
+    /// The catalog of `paths`: the base plus the `item_changes.ron` of every item overlay.
     pub fn load_paths(paths: &DataPaths) -> Result<Self> {
         let base = Self::base_path(paths.root());
         let mut items = catalog_rows(&read(&base)?, &base)?;
-        for overlay in paths.overlays() {
+        for overlay in paths.item_overlays() {
             let path = overlay.join(ITEM_CHANGES_FILE);
             if path.is_file() {
                 apply_changes(&mut items, &read(&path)?, &path)?;
@@ -977,6 +986,14 @@ fn shoot_token(shoot: ShootTypeName) -> &'static str {
         ShootTypeName::Eartharrow => "eartharrow",
         ShootTypeName::Explosion => "explosion",
         ShootTypeName::Cake => "cake",
+        ShootTypeName::Tarsalarrow => "tarsalarrow",
+        ShootTypeName::Vortexbolt => "vortexbolt",
+        ShootTypeName::Prismaticbolt => "prismaticbolt",
+        ShootTypeName::Crystallinearrow => "crystallinearrow",
+        ShootTypeName::Drillbolt => "drillbolt",
+        ShootTypeName::Envenomedarrow => "envenomedarrow",
+        ShootTypeName::Gloothspear => "gloothspear",
+        ShootTypeName::Simplearrow => "simplearrow",
     }
 }
 
@@ -1074,8 +1091,7 @@ mod tests {
         }
     }
 
-    /// The 7.72 stairs, fires and corpses of the map (`objects.srv`) reach every version, and
-    /// 10.98 has no changes of its own.
+    /// The 7.72 stairs, fires and corpses of the map (`objects.srv`) reach every version.
     #[test]
     fn base_rows_reach_every_version() {
         let base = catalog(ProtocolVersion::V772);
@@ -1110,10 +1126,30 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            catalog(ProtocolVersion::V1098).items.len(),
-            base.items.len()
-        );
+    }
+
+    /// The 10.98 catalog is the 8.60 one, with nearly all of its ids, plus the types of
+    /// 8.61-10.98 (`tools/items-1098`).
+    #[test]
+    fn catalog_1098_adds_to_8_60() {
+        let old = catalog(ProtocolVersion::V860);
+        let db = catalog(ProtocolVersion::V1098);
+        let moved = (old.items.keys())
+            .filter(|id| db.wire_id_for_server(**id) != old.wire_id_for_server(**id))
+            .count();
+        assert!((1..100).contains(&moved), "{moved} moved");
+        // The water wheel's 8.60 id is another thing now, and has its own row.
+        assert_eq!(db.wire_id_for_server(ItemTypeId(1941)), 7775);
+        assert_ne!(db.server_for_wire(1941), ItemTypeId(1941));
+        assert!(db.items.len() > old.items.len() + 9000);
+        // Tibia.dat: 23725 items.
+        for t in db.items.values() {
+            assert!(t.client_id <= 23725, "{} sent as {}", t.id, t.client_id);
+        }
+        // The operator's ids stay free.
+        assert!(!db.items.keys().any(|id| (50000..60000).contains(&id.get())));
+        // 7.72 sand 130 is a market item in the client.
+        assert_ne!(db.wire_id_for_server(ItemTypeId(130)), 130);
     }
 
     /// 7.4 throwing weapons and wands, rope spots that items block and shores that can be

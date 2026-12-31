@@ -24,7 +24,7 @@ unique and storage ids 50000-59999 are the operator's; do not use them in shippe
 | 772 | none |
 | 800 | `800` |
 | 860 | `860`, `800` |
-| 1098 | none |
+| 1098 | `1098`; for the items also `860`, `800` (`DataPaths::item_chain`) |
 
 The version is `mechanicsVersion` from `config.lua`, which defaults to `clientVersion`. 740
 is the only one that differs from its client (772); any other mix is refused at start.
@@ -51,8 +51,9 @@ A folder that does not exist is skipped, so a chain costs nothing until it has f
 
 `data/items/items.ron` is the one full item catalog (7.72). An overlay's `item_changes.ron`
 holds only what that version changed, and `ItemDatabase::load_version` applies the chain in
-order: base, 8.0, 8.60 (7.4 is the base plus its own file). A fix to a base row reaches every version, except the fields a
-version changes itself. 7.72 and 10.98 load the base alone.
+order: base, 8.0, 8.60, 10.98 (7.4 is the base plus its own file). A fix to a base row reaches every version, except the fields a
+version changes itself. 7.72 loads the base alone.
+The file of 10.98 is written by `tools/items-1098/build_items_1098.py`.
 
 ```ron
 ItemChanges(
