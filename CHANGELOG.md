@@ -182,6 +182,7 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-12-24 — Thirty stairs, ramps, trapdoors, holes and cave entrances that came between 7.8 and 8.0, such as those of Svargrond's ice huts, take you to the other floor. Applies to 8.0 and 8.60.
 - 2026-12-24 — The doors that came between 7.8 and 8.60 open, close and lock on 8.60 (`data/versions/860/defs/doors.lua`).
 - 2026-12-24 — 222 monsters that came between 7.8 and 8.60, such as frost dragons, wisps and lizard legionnaires, live on 8.60, with hit points, experience, elements and loot from TibiaWiki as of 2010 and looks and spells from a TFS data pack. Monsters can now drown, freeze and curse.
+- 2026-12-31 — The trade window always knows how much money the player carries. Before, coins that joined or left a stack while the window was open were not reported, so the client could refuse to buy. Applies to 8.60 and 10.98.
 
 ### 10.98 mechanics
 

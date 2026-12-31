@@ -14,7 +14,7 @@ use tfs_rust_net::outgoing_extra::{
 };
 
 use crate::container::ContainerIterator;
-use crate::creature::CreatureKind;
+use crate::creature::{CreatureKind, Player};
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::item::Item;
@@ -292,14 +292,39 @@ impl GameWorld {
         if p.shop_owner.is_none() {
             return;
         }
-        let shop_items = p.shop_items.clone();
-        let coins = self.player_shop_money_total(player);
-        let sale_counts = self.build_sale_counts(player, &shop_items);
+        let (coins, sale_counts) = self.shop_window_state(player, p);
         let Some(conn) = self.conn_for_creature(player) else {
             return;
         };
         let pkt = send_sale_item_list(coins, &sale_counts, self.codec.version());
         self.enqueue_outgoing(conn, pkt.into_bytes());
+        if let Some(p) = self.creatures.player_mut(player) {
+            p.shop_told = Some((coins, sale_counts));
+        }
+    }
+
+    fn shop_window_state(&self, player: CreatureId, p: &Player) -> (u64, Vec<(u16, u8)>) {
+        (
+            self.player_shop_money_total(player),
+            self.build_sale_counts(player, &p.shop_items),
+        )
+    }
+
+    /// Before the packets go out: every open trade window shows what its player really has.
+    /// The client refuses to buy for more than it was told. The hooks on single moves
+    /// ([`Self::try_update_sale_shop_list`]) miss coins that join or leave a stack.
+    pub(crate) fn refresh_open_shops(&mut self) {
+        let outdated: Vec<_> = (self.sessions.conn_to_creature.values().copied())
+            .filter(|&cid| {
+                self.creatures.player(cid).is_some_and(|p| {
+                    p.shop_owner.is_some()
+                        && p.shop_told.as_ref() != Some(&self.shop_window_state(cid, p))
+                })
+            })
+            .collect();
+        for cid in outdated {
+            self.player_update_sale_shop_list(cid);
+        }
     }
 
     /// Resolve `Player::shopOwner` wire id to live NPC `CreatureId`.
@@ -1062,6 +1087,34 @@ pub(crate) mod tests {
             Some(2)
         );
         world.player_update_sale_shop_list(player);
+    }
+
+    /// The client refuses to buy for more than the last `0x7B` said.
+    #[test]
+    fn coins_that_join_a_stack_reach_the_open_window() {
+        let (mut world, player, npc) = shop_fixture();
+        world.player_create_money(player, 5).expect("first coins");
+        world.player_open_shop(player, npc, vec![bag_shop_item()]);
+        let told = |world: &mut GameWorld| {
+            let sent = world.flush_output_buffers();
+            let lists = sent.into_values().flatten();
+            let lists = lists.filter(|p| p.as_ref().first() == Some(&0x7B)).count();
+            let shown = world
+                .creatures
+                .player(player)
+                .expect("player")
+                .shop_told
+                .clone();
+            (lists > 0, shown.expect("open window").0)
+        };
+        assert_eq!(told(&mut world), (true, 5));
+        world.player_create_money(player, 7).expect("more coins");
+        assert_eq!(told(&mut world), (true, 12));
+        world
+            .player_delete_money(player, 2)
+            .expect("a part of the stack");
+        assert_eq!(told(&mut world), (true, 10));
+        assert_eq!(told(&mut world), (false, 10), "nothing changed");
     }
 
     #[test]

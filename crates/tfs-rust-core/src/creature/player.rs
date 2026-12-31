@@ -289,6 +289,8 @@ pub struct Player {
     pub shop_bag_item_id: u16,
     /// Gold per backpack when the bag is not a priced catalog line.
     pub shop_bag_price: u32,
+    /// The money and the goods to sell that the open trade window shows (0x7B).
+    pub shop_told: Option<(u64, Vec<(u16, u8)>)>,
     /// This character's own buddy list (`player_viplist`, `TPlayerData::Buddy[]`).
     pub vip_list: Vec<VipEntry>,
     /// Owned/unlocked outfit entries — TFS `Player::outfits` (`player.h`).
