@@ -204,6 +204,9 @@ impl GameWorld {
         let Some(npc) = self.player_shop_npc(player) else {
             return;
         };
+        if !self.npc_player_in_focus_range(npc, player) {
+            return;
+        }
         let Some((server_id, sub_type)) = self.resolve_shop_client_item(player, client_id, count)
         else {
             return;
@@ -253,6 +256,9 @@ impl GameWorld {
         let Some(npc) = self.player_shop_npc(player) else {
             return;
         };
+        if !self.npc_player_in_focus_range(npc, player) {
+            return;
+        }
         let Some((server_id, sub_type)) = self.resolve_shop_client_item(player, client_id, count)
         else {
             return;
@@ -310,10 +316,37 @@ impl GameWorld {
         )
     }
 
+    /// Closes every trade window whose NPC is gone or no longer in talking range of its player,
+    /// however the two got apart (a step, a teleport, a step of the NPC).
+    fn close_left_shops(&mut self) {
+        let left: Vec<_> = (self.sessions.conn_to_creature.values().copied())
+            .filter(|&cid| {
+                (self.creatures.player(cid)).is_some_and(|p| p.shop_owner.is_some())
+                    && !self.player_shop_in_range(cid)
+            })
+            .collect();
+        for cid in left {
+            self.player_close_shop(cid, true);
+        }
+    }
+
+    fn player_shop_in_range(&self, player: CreatureId) -> bool {
+        self.player_shop_npc(player)
+            .is_some_and(|npc| self.npc_player_in_focus_range(npc, player))
+    }
+
+    /// The conversation of `player` with `npc` is over: its trade window goes too.
+    pub(crate) fn npc_close_shop_of(&mut self, npc: CreatureId, player: CreatureId) {
+        if self.player_shop_npc(player) == Some(npc) {
+            self.player_close_shop(player, true);
+        }
+    }
+
     /// Before the packets go out: every open trade window shows what its player really has.
     /// The client refuses to buy for more than it was told. The hooks on single moves
     /// ([`Self::try_update_sale_shop_list`]) miss coins that join or leave a stack.
     pub(crate) fn refresh_open_shops(&mut self) {
+        self.close_left_shops();
         let outdated: Vec<_> = (self.sessions.conn_to_creature.values().copied())
             .filter(|&cid| {
                 self.creatures.player(cid).is_some_and(|p| {
@@ -1087,6 +1120,37 @@ pub(crate) mod tests {
             Some(2)
         );
         world.player_update_sale_shop_list(player);
+    }
+
+    /// 4 squares to the sides and 3 up and down is the range of a conversation (`crnonpl.c:1332`).
+    #[test]
+    fn the_window_closes_once_when_the_player_is_out_of_range() {
+        for (dx, dy, dz, stays) in [
+            (4, 3, 0, true),
+            (5, 0, 0, false),
+            (0, 4, 0, false),
+            (0, 0, 1, false),
+        ] {
+            let (mut world, player, npc) = shop_fixture();
+            world.player_open_shop(player, npc, vec![bag_shop_item()]);
+            let mut pos = world.creatures.get(npc).expect("npc").position();
+            pos.x += dx;
+            pos.y += dy;
+            pos.z += dz;
+            world
+                .creatures
+                .player_mut(player)
+                .expect("player")
+                .base
+                .position = pos;
+            let closes = |world: &mut GameWorld| {
+                let sent = world.flush_output_buffers().into_values().flatten();
+                sent.filter(|p| p.as_ref().first() == Some(&0x7C)).count()
+            };
+            assert_eq!(closes(&mut world), usize::from(!stays), "{dx} {dy} {dz}");
+            assert_eq!(world.player_shop_npc(player).is_some(), stays);
+            assert_eq!(closes(&mut world), 0, "once is enough");
+        }
     }
 
     /// The client refuses to buy for more than the last `0x7B` said.

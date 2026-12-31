@@ -183,6 +183,8 @@ Protocol 800 uses the same 772 mechanics corpus, with its own wire codec and `da
 - 2026-12-24 — The doors that came between 7.8 and 8.60 open, close and lock on 8.60 (`data/versions/860/defs/doors.lua`).
 - 2026-12-24 — 222 monsters that came between 7.8 and 8.60, such as frost dragons, wisps and lizard legionnaires, live on 8.60, with hit points, experience, elements and loot from TibiaWiki as of 2010 and looks and spells from a TFS data pack. Monsters can now drown, freeze and curse.
 - 2026-12-31 — The trade window always knows how much money the player carries. Before, coins that joined or left a stack while the window was open were not reported, so the client could refuse to buy. Applies to 8.60 and 10.98.
+- 2026-12-31 — The trade window closes when the player walks away from the NPC, is teleported, says goodbye or closes the NPC tab, and nothing can be bought or sold from out of range. Before, it stayed open and worked from anywhere. The range is that of 7.72: 4 squares to the sides, 3 up and down.
+- 2026-12-31 — On 8.60, a character with infinite capacity (gamemasters and gods) is shown 65535 oz. Before, the client showed 0 and greyed out every ware in the trade window.
 
 ### 10.98 mechanics
 

@@ -47,6 +47,7 @@ impl GameWorld {
             n.runtime.activity = NpcActivity::Idle;
             n.runtime.topic = 0;
         }
+        self.npc_close_shop_of(npc, player);
         Ok(())
     }
 }
