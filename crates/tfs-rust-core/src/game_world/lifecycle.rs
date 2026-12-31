@@ -122,6 +122,13 @@ impl GameWorld {
             crate::lua::scope::fire_npc_disappear(self, id, cb);
         }
 
+        // `~TCreature` → `DelOnMap` → `Delete` runs `SeparationEvent` while the body is still on
+        // the field, after a death corpse is laid, and only then announces that it is gone
+        // (`operate.c:1157`): the clients count the body for what the closing door moves.
+        if let Some(at) = self.creatures.get(id).map(|k| k.position()) {
+            crate::doors::close_doors_on_removal(self, id, at);
+        }
+
         let now_ms = self.now_ms();
         self.on_creature_removed_for_spawn(id, now_ms);
 
@@ -144,9 +151,6 @@ impl GameWorld {
         });
 
         if let Some(p) = pos {
-            // `~TCreature` → `DelOnMap` → `Delete` runs `SeparationEvent` while the body is
-            // still on the field, after a death corpse is laid (`operate.c:1157`).
-            crate::doors::close_doors_on_removal(self, id, p);
             // 772 `TNPC::CreatureMoveStimulus` with OBJECT_DELETED — prune queue / VANISH focus.
             self.npc_dispatch_creature_move(id, p, p, true);
             tracing::debug!(?id, at = ?p, "unregistering creature from map");
