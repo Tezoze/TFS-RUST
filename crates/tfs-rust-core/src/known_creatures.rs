@@ -200,15 +200,16 @@ impl GameWorld {
             return -1;
         };
         let body = tile.body();
+        let oldest_first = self.codec.caps().creatures_oldest_first;
         if self.uses_cip_map_order(viewer) {
             let bottoms = body
                 .down_items()
                 .iter()
                 .filter(|id| self.item_is_cip_priority_bottom(**id))
                 .count();
-            client_creature_stack_pos_cip(body, cid, bottoms)
+            client_creature_stack_pos_cip(body, cid, bottoms, oldest_first)
         } else {
-            client_creature_stack_pos(body, cid)
+            client_creature_stack_pos(body, cid, oldest_first)
         }
     }
 

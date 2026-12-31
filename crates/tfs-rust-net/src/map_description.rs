@@ -45,7 +45,8 @@ pub struct TileContent {
     /// most recently placed one heads the group — same rule the client uses for `0x6A`.
     /// Empty on TVP / OTClient / 1098 (those fold lows into [`Self::bottom_items`]).
     pub low_items: Vec<ItemStack>,
-    /// Bottom-to-top creature order as stored; emitted in **reverse** (C++ `reverse(creatures)`).
+    /// Bottom-to-top creature order as stored; emitted in **reverse** (C++ `reverse(creatures)`),
+    /// from 8.54 as stored (`ProtocolCaps::creatures_oldest_first`).
     pub creatures: Vec<AddCreatureWire>,
     /// Name buffers kept across [`Self::clear`] so the next tile reuses `String` capacity.
     #[doc(hidden)]
@@ -131,6 +132,12 @@ fn item_stack_wire_len(codec: &Codec, it: &ItemStack) -> usize {
     })
 }
 
+/// Which of `len` stored creatures (oldest first) is sent as the `i`-th: newest first, and from
+/// 8.54 oldest first (`ProtocolCaps::creatures_oldest_first`).
+pub fn creature_emission_index(i: usize, len: usize, oldest_first: bool) -> usize {
+    if oldest_first { i } else { len - 1 - i }
+}
+
 fn emit_creatures_capped<F: FnMut(u32) -> bool>(
     codec: &Codec,
     msg: &mut NetworkMessage,
@@ -139,7 +146,10 @@ fn emit_creatures_capped<F: FnMut(u32) -> bool>(
     can_see_creature: &mut F,
     count: &mut i32,
 ) {
-    for c in creatures.iter_mut().rev() {
+    let oldest_first = codec.caps().creatures_oldest_first;
+    for i in 0..creatures.len() {
+        let at = creature_emission_index(i, creatures.len(), oldest_first);
+        let c = &mut creatures[at];
         // 7.72 returns early once count hits 10 inside the creature loop; 10.98 does not.
         if codec.tile_description_caps_creatures() && *count == 10 {
             return;
@@ -159,7 +169,10 @@ fn count_creatures_capped<F: FnMut(u32) -> bool>(
     count: &mut i32,
     n: &mut usize,
 ) {
-    for c in creatures.iter_mut().rev() {
+    let oldest_first = codec.caps().creatures_oldest_first;
+    for i in 0..creatures.len() {
+        let at = creature_emission_index(i, creatures.len(), oldest_first);
+        let c = &mut creatures[at];
         if codec.tile_description_caps_creatures() && *count == 10 {
             return;
         }

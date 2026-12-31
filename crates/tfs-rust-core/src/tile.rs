@@ -8,6 +8,7 @@ use crate::ids::{CreatureId, ItemId};
 use crate::thing::LookTarget;
 use tfs_rust_common::ItemTypeId;
 use tfs_rust_common::enums::ZoneType;
+use tfs_rust_net::map_description::creature_emission_index;
 
 pub use crate::tile_stacks::TileStacks;
 
@@ -637,7 +638,8 @@ impl CreatureStackIndex {
 
 /// Creature chain index matching the bytes written into the tile.
 ///
-/// Walks `creatures` newest-first (`iter().rev()`, `add_creature` pushes). A
+/// Walks `creatures` newest-first (`add_creature` pushes), or as stored with `oldest_first`
+/// (`ProtocolCaps::creatures_oldest_first`, the clients from 8.54). A
 /// creature with `occupies_shared_slot == false` is remembered when it sits
 /// above the target and does not increment `shared`.
 ///
@@ -650,12 +652,14 @@ pub fn creature_stack_pos_for_viewer(
     items_before_creatures: usize,
     creatures: &[CreatureId],
     creature: CreatureId,
+    oldest_first: bool,
     occupies_shared_slot: impl Fn(CreatureId) -> bool,
 ) -> CreatureStackIndex {
     let mut n: i32 = if ground_present { 1 } else { 0 };
     n += items_before_creatures as i32;
     let mut own_client_only = Vec::new();
-    for &c in creatures.iter().rev() {
+    for i in 0..creatures.len() {
+        let c = creatures[creature_emission_index(i, creatures.len(), oldest_first)];
         if c == creature {
             return CreatureStackIndex {
                 shared: n,
@@ -679,12 +683,13 @@ pub fn creature_stack_pos_for_viewer(
 /// Used by appear (`0x6A`) — 772 ignores stackpos on add. Does **not** count
 /// `down_items` (emitted after creatures on the wire).
 // C++ reference: `src/tile.cpp` `Tile::getClientIndexOfCreature`.
-pub fn client_creature_stack_pos(body: &TileBody, creature: CreatureId) -> i32 {
+pub fn client_creature_stack_pos(body: &TileBody, creature: CreatureId, oldest_first: bool) -> i32 {
     creature_stack_pos_for_viewer(
         body.ground.is_some(),
         body.top_items().len(),
         body.creatures(),
         creature,
+        oldest_first,
         |_| true,
     )
     .shared
@@ -699,12 +704,14 @@ pub fn client_creature_stack_pos_cip(
     body: &TileBody,
     creature: CreatureId,
     bottom_down_count: usize,
+    oldest_first: bool,
 ) -> i32 {
     creature_stack_pos_for_viewer(
         body.ground.is_some(),
         bottom_down_count + body.top_items().len(),
         body.creatures(),
         creature,
+        oldest_first,
         |_| true,
     )
     .shared
@@ -819,13 +826,13 @@ mod look_tests {
             Tile::Normal(body.clone()).get_item_stack_pos_cip(field, true, |_| true),
             Some(1)
         );
-        assert_eq!(client_creature_stack_pos(&body, mob), 1);
-        assert_eq!(client_creature_stack_pos_cip(&body, mob, 1), 2);
+        assert_eq!(client_creature_stack_pos(&body, mob, false), 1);
+        assert_eq!(client_creature_stack_pos_cip(&body, mob, 1, false), 2);
 
         // Cip PRIORITY_LOW down item does NOT bump creature stackpos.
         let low = items.insert(());
         let body_low = tile_body(Some(106), vec![low], vec![], vec![mob]);
-        assert_eq!(client_creature_stack_pos_cip(&body_low, mob, 0), 1);
+        assert_eq!(client_creature_stack_pos_cip(&body_low, mob, 0, false), 1);
         assert_eq!(
             Tile::Normal(body_low).get_item_stack_pos_cip(low, true, |_| false),
             Some(2) // ground + creature + low
@@ -843,15 +850,22 @@ mod look_tests {
         // `hidden` above the mover.
         let body = tile_body(Some(106), vec![], vec![], vec![mover, hidden]);
         let omitted =
-            creature_stack_pos_for_viewer(true, 0, body.creatures(), mover, |c| c != hidden);
+            creature_stack_pos_for_viewer(true, 0, body.creatures(), mover, false, |c| c != hidden);
         assert_eq!(omitted.shared, 1);
         assert_eq!(omitted.own_client_only, vec![hidden]);
         assert_eq!(omitted.for_viewer(hidden), 2);
         assert_eq!(omitted.for_viewer(mover), 1);
 
-        let all_visible = creature_stack_pos_for_viewer(true, 0, body.creatures(), mover, |_| true);
+        let all_visible =
+            creature_stack_pos_for_viewer(true, 0, body.creatures(), mover, false, |_| true);
         assert_eq!(all_visible.shared, 2);
         assert!(all_visible.own_client_only.is_empty());
+
+        // From 8.54 the older creature is in front: nothing is before the mover.
+        let first = creature_stack_pos_for_viewer(true, 0, body.creatures(), mover, true, |_| true);
+        assert_eq!(first.shared, 1);
+        let last = creature_stack_pos_for_viewer(true, 0, body.creatures(), hidden, true, |_| true);
+        assert_eq!(last.shared, 2);
     }
 
     /// `PlaceObject` (`map.cc:2040`) does not append LOW objects, so the most recently

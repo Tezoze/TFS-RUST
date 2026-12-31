@@ -123,11 +123,13 @@ pub(crate) fn stack_indexes_for_snapshot(
     snap: &CreatureStackSnapshot,
     target: CreatureId,
 ) -> (CreatureStackIndex, CreatureStackIndex) {
+    let oldest_first = world.codec.caps().creatures_oldest_first;
     let stack_772 = creature_stack_pos_for_viewer(
         snap.ground_present,
         snap.bottom_down_count + snap.top_item_count,
         &snap.creatures,
         target,
+        oldest_first,
         |c| occupies_shared_map_slot(world, c),
     );
     let stack_otc = creature_stack_pos_for_viewer(
@@ -135,6 +137,7 @@ pub(crate) fn stack_indexes_for_snapshot(
         snap.top_item_count,
         &snap.creatures,
         target,
+        oldest_first,
         |c| occupies_shared_map_slot(world, c),
     );
     (stack_772, stack_otc)

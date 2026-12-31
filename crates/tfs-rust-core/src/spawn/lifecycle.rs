@@ -1549,10 +1549,18 @@ impl GameWorld {
             Some(k) => creature_wire_id(cid, k),
             None => return false,
         };
-        let stack_raw = self
-            .map
-            .get_tile(pos)
-            .map_or(-1, |t| client_creature_stack_pos(t.body(), cid));
+        // The 8.60 client puts the creature exactly there, so pools before the creatures and hidden
+        // bodies count as they do for a later `0x6D`. The older clients place it themselves.
+        let stack_raw = if self.codec.caps().add_thing_stackpos && self.uses_cip_map_order(viewer) {
+            let snap = crate::walk::capture_creature_stack_snapshot(self, pos);
+            let (stack_772, stack_otc) = crate::walk::stack_indexes_for_snapshot(self, &snap, cid);
+            crate::walk::stack_for_viewer(self, &stack_772, &stack_otc, viewer)
+        } else {
+            let oldest_first = self.codec.caps().creatures_oldest_first;
+            self.map.get_tile(pos).map_or(-1, |t| {
+                client_creature_stack_pos(t.body(), cid, oldest_first)
+            })
+        };
         if !(0..10).contains(&stack_raw) {
             tracing::warn!(
                 ?cid,

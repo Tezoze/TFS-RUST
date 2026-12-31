@@ -153,6 +153,8 @@ impl GameWorld {
 
     /// 772 `Tile::getBottomVisibleCreature` (`tile.cpp:295-314`) — first visible creature
     /// on `pos`, iterating top-first (reverse), skipping invisible + ghost-mode players.
+    /// The 8.60 client keeps the newest creature last and drags the last one (`0x4e0100`), so this
+    /// is the one it means too.
     /// No sprite matching — matches TVP 772 `internalGetThing` STACKPOS_MOVE behavior.
     pub(crate) fn find_tile_bottom_visible_creature(
         &self,
