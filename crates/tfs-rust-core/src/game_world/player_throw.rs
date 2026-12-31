@@ -171,6 +171,9 @@ impl GameWorld {
         if self.loot_protection_denies(cid, item_id) {
             return Err(ReturnValue::YouAreNotTheOwner);
         }
+        if self.browsed_field(cid, (place.y & 0x0F) as u8).is_some() {
+            return Ok(());
+        }
         let Some(from @ Cylinder::Container { item_id: bag, .. }) =
             self.internal_get_cylinder(cid, place)
         else {

@@ -1254,6 +1254,10 @@ fn dispatch_command(
             world.apply_bank_target_lookup_finished(request, found);
             ControlFlow::Continue(())
         }
+        GameCommand::Store { guid, reply } => {
+            world.apply_store_reply(guid, reply);
+            ControlFlow::Continue(())
+        }
         GameCommand::BankCreditFinished { guid, ok } => {
             world.apply_bank_credit_finished(guid, ok);
             if let Some(reload) = world.take_deferred_login_if_mail_ready(guid) {

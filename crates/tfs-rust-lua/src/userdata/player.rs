@@ -282,6 +282,42 @@ fn add_money_stamina_outfit_methods<M: UserDataMethods<CreatureRef>>(methods: &m
         },
     );
 
+    // `player:addMount` / `removeMount` / `hasMount` (TFS `luaPlayerAddMount`): the mount's
+    // number or its name in `XML/mounts.xml`. `false` when there is no such mount.
+    methods.add_method("addMount", |_, this, mount: mlua::Value| {
+        let Some(id) = mount_id(&mount)? else {
+            return Ok(false);
+        };
+        crate::lua_mutation::call_lua_set_mount(this.0, id, true).map_err(mlua::Error::runtime)
+    });
+    methods.add_method("removeMount", |_, this, mount: mlua::Value| {
+        let Some(id) = mount_id(&mount)? else {
+            return Ok(false);
+        };
+        crate::lua_mutation::call_lua_set_mount(this.0, id, false).map_err(mlua::Error::runtime)
+    });
+    methods.add_method("hasMount", |_, this, mount: mlua::Value| {
+        let Some(id) = mount_id(&mount)? else {
+            return Ok(false);
+        };
+        with_ctx(|ctx| Ok(ctx.player_has_mount(this.0, id).unwrap_or(false)))
+    });
+
+    // `player:addTibiaCoins(amount[, transferable[, reason]])`: for the Store of 10.98. The
+    // reason stands in the player's history. `false` where there is no Store.
+    methods.add_method(
+        "addTibiaCoins",
+        |_, this, (amount, transferable, why): (u64, Option<bool>, Option<String>)| {
+            crate::lua_mutation::call_lua_add_tibia_coins(
+                this.0,
+                amount,
+                transferable.unwrap_or(false),
+                why.unwrap_or_else(|| "Tibia Coins".to_string()),
+            )
+            .map_err(mlua::Error::runtime)
+        },
+    );
+
     // Coins by item id since the client-id cutover (gold was 2148, platinum 2152, crystal
     // 2160): the ids the engine creates and counts (`player/inventory/money.rs`).
     const GOLD_COIN: u16 = 3031;
@@ -1885,6 +1921,20 @@ pub fn return_value_message(code: i32) -> String {
         69 => "This item cannot be moved there.".to_string(),
         // `RETURNVALUE_NOERROR` (0), `NOTPOSSIBLE` (1), `CREATUREBLOCK` (8), …
         _ => "Sorry, not possible.".to_string(),
+    }
+}
+
+/// A mount given by its number or its name.
+fn mount_id(mount: &mlua::Value) -> mlua::Result<Option<u8>> {
+    match mount {
+        mlua::Value::String(name) => {
+            let name = name.to_string_lossy();
+            with_ctx(|ctx| Ok(ctx.mount_id_by_name(&name)))
+        }
+        other => Ok(other
+            .as_i64()
+            .or_else(|| other.as_f64().map(|n| n as i64))
+            .and_then(|n| u8::try_from(n).ok())),
     }
 }
 

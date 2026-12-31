@@ -93,7 +93,9 @@ pub mod map;
 mod map_containers;
 mod map_live;
 mod map_point;
+mod market;
 pub mod matrix_area;
+mod modal_windows;
 mod monster;
 #[cfg(test)]
 mod monsters_860_tests;
@@ -160,6 +162,7 @@ mod stack_move_772;
 mod stack_order_tests;
 mod stamina;
 mod stepping_tiles;
+mod store;
 mod subsystem_counters;
 pub mod talkactions;
 #[cfg(test)]

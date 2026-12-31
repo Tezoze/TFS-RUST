@@ -1329,6 +1329,41 @@ mod tests {
         }
     }
 
+    /// The Market and the Store of 10.98 deal in things one can carry, and the Store's stand in
+    /// its texts by their names.
+    #[test]
+    fn catalog_1098_has_what_the_market_and_the_store_trade() {
+        let db = catalog(ProtocolVersion::V1098);
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/versions/1098");
+        let wares = crate::market::MarketWares::load(&folder.join("market.ron")).expect("wares");
+        let mut wrong: Vec<u16> = wares
+            .all()
+            .filter(|&ware| {
+                let id = db.server_for_wire(ware);
+                let it = db.items.get(&id);
+                !it.is_some_and(|it| it.client_id == ware && it.pickupable())
+            })
+            .collect();
+        wrong.sort_unstable();
+        // The catalog has something else under these four, so the Market does without them.
+        assert_eq!(wrong, [102, 133, 3101, 7936]);
+        assert_eq!(db.server_for_wire(266), ItemTypeId(20266));
+
+        let store = crate::store::StoreCatalogue::load(&folder.join("store.ron")).expect("store");
+        for offer in &store.offers {
+            if let crate::store::StoreGoods::Item { id, .. } = offer.gives {
+                let it = db.items.get(&ItemTypeId(id)).expect("item");
+                let name = offer.name.to_lowercase();
+                assert!(
+                    name.ends_with(&it.name.to_lowercase()),
+                    "{name}: {}",
+                    it.name
+                );
+            }
+        }
+    }
+
     #[test]
     fn catalog_860_has_the_8_60_only_items() {
         use tfs_rust_common::enums::{CombatType, ShootEffect};

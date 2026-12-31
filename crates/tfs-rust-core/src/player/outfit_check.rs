@@ -46,6 +46,7 @@ mod tests {
             look_feet: 4,
             look_addons: 0,
             look_type_ex: 0,
+            look_mount: 0,
         }
     }
 

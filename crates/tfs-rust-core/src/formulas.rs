@@ -1307,7 +1307,8 @@ impl MechanicsProfile {
                 container_autostack_any_slot: true,
                 weapon_element_damage: true,
                 weapon_extra_defense: true,
-                spell_groups: false,
+                // Groups and the spell's own cooldown (`spell_cooldowns.ron`).
+                spell_groups: true,
                 healing_runes_prefer_caster: true,
                 walk_keeps_push: false,
                 only_top_item_moves: true,
@@ -1350,10 +1351,12 @@ impl MechanicsProfile {
                 item_regen_hp: 1,
                 item_regen_mana: 4,
                 raid_wave_max_count: 64,
-                stamina_max_minutes: 56 * 60,
+                // 8.41 cut the pool to 42 h; the 10.98 client knows the happy hours of 8.55 too
+                // ("receive 50% more experience (premium only)").
+                stamina_max_minutes: 42 * 60,
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
-                stamina_rules: StaminaRules::CLASSIC,
+                stamina_rules: StaminaRules::for_version(version.raw()),
                 house_items_need_invite: false,
                 shared_exp: SharedExpRules::OFF,
                 bank: BankRules::CLASSIC,

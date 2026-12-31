@@ -32,6 +32,9 @@ impl GameWorld {
         // Container (y & 0x40) — `game.cpp` `internalGetCylinder` container branch.
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
+            if let Some(pos) = self.browsed_field(cid, client_cid) {
+                return Some(Cylinder::Tile { pos });
+            }
             let container_id = self
                 .container_registry
                 .get_container_by_cid(cid, client_cid)?;
@@ -139,6 +142,11 @@ impl GameWorld {
         // (`info.c` `GetObject`).
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
+            if let Some(iid) = self.browsed_item(cid, client_cid, stack_pos) {
+                return self
+                    .validate_item_sprite(iid, sprite_id)
+                    .then_some(Thing::Item(iid));
+            }
             let slot = self
                 .container_registry
                 .place_of_window_slot(cid, client_cid, stack_pos);
@@ -223,6 +231,9 @@ impl GameWorld {
         }
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
+            if let Some(iid) = self.browsed_item(cid, client_cid, pos.z) {
+                return Some(LookTarget::Item(iid));
+            }
             let slot = self
                 .container_registry
                 .place_of_window_slot(cid, client_cid, pos.z);

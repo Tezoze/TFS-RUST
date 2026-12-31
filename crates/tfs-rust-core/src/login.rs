@@ -101,6 +101,7 @@ pub fn player_from_loaded(
         look_feet: p.lookfeet,
         look_addons: p.lookaddons,
         look_type_ex: 0,
+        look_mount: 0,
     };
     let base = CreatureBase {
         name: p.name.clone(),
@@ -242,6 +243,7 @@ pub fn player_from_loaded(
         // C++ `iologindata.cpp` ~345: `offlineTrainingTime = result->getNumber("offlinetraining_time") * 1000;`
         // DB column is in seconds; TFS internal representation is milliseconds.
         offline_training_ms: u32::from(p.offlinetraining_time) * 1000,
+        riding: Default::default(),
         spell_cooldown_end: HashMap::new(),
         spell_group_cooldown_end: HashMap::new(),
         operating_system: 0,
@@ -294,6 +296,7 @@ pub fn player_from_loaded(
         depot_chests: HashMap::new(),
         depot_lockers: HashMap::new(),
         inbox_root: None,
+        store_inbox_root: None,
         last_depot_id: -1,
         persist: Some(persist),
         // Race-data fist fallback — `human.mon` Defend=5 / Attack=7 (`crcombat.cc:183`).

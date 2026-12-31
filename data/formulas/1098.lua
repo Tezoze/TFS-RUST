@@ -115,10 +115,25 @@ formulas = {
   -- Experience and stamina
   ----------------------------------------------------------------------------------------------
   experience = {
-    -- hours is the size of the stamina pool (0 turns stamina off). regenSeconds is how many
-    -- seconds of rest give one minute back. 800.lua lists the other stamina keys.
-    stamina = { hours = 56, regenSeconds = 180 },
+    -- The 8.41 stamina pool with the 8.55 happy hours.
+    stamina = {
+      hours = 42, -- size of the pool
+      regenSeconds = 180, -- seconds of rest that give one minute back
+      offlineDelaySeconds = 600, -- time logged off before it starts coming back
+      noLootMinutes = 840, -- 8.55: with this much left or less, kills drop no loot
+      killMinutes = 2, -- least stamina a kill that gives experience costs
+      -- 8.55: the top of the pool. While stamina is in the last `minutes`, premium players
+      -- get expPercent more experience, and that part comes back more slowly.
+      happyHour = { minutes = 120, regenSeconds = 600, expPercent = 50 },
+    },
   },
+}
+
+-- Rule numbers that are not formulas. 772.lua explains them.
+rules = {
+  -- Spell groups; with data/versions/1098/spell_cooldowns.ron every spell has its own cooldown
+  -- too, and the client shows both.
+  game = { spellGroups = true },
 }
 
 -- To replace a whole formula, define a global function with one of these names. The server

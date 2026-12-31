@@ -3,6 +3,7 @@
 //! 772 outcomes: `map.hh` `TObject` / `Container`, `cr.hh:916` `OpenContainer[16]`,
 //!              `map.cc:2017` `PlaceObject`, `info.cc:499` `IsHeldByContainer`.
 
+pub(crate) mod browse_field;
 pub(crate) mod close_772;
 pub(crate) mod ops;
 pub(crate) mod ui;
@@ -48,8 +49,6 @@ pub enum ContainerType {
     Inbox,
     /// Store inbox for purchased items
     StoreInbox,
-    /// Browse-field (viewing a tile as a container)
-    BrowseField,
 }
 
 /// Recursive item iterator — matches TFS `ContainerIterator` (`container.h`, `container.cpp` ~762–795).
@@ -207,14 +206,6 @@ impl Container {
     pub fn new_store_inbox(item_id: ItemId, capacity: u32) -> Self {
         let mut container = Self::new(item_id, capacity);
         container.container_type = ContainerType::StoreInbox;
-        container
-    }
-
-    /// Create a browse-field container for viewing a tile
-    pub fn new_browse_field(item_id: ItemId, _tile_pos: (u16, u16, u8)) -> Self {
-        let mut container = Self::new(item_id, 64); // Browse fields have larger capacity
-        container.container_type = ContainerType::BrowseField;
-        container.pagination = true; // Browse fields always have pagination
         container
     }
 

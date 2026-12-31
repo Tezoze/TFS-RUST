@@ -30,6 +30,7 @@ impl GameWorld {
                 .chain(p.depot_lockers.values().copied())
                 .chain(p.depot_chests.values().copied())
                 .chain(p.inbox_root)
+                .chain(p.store_inbox_root)
                 .collect(),
             _ => return 0,
         };

@@ -174,6 +174,11 @@ pub(crate) fn handle_game_packet(
                 world.player_seek_in_container(conn_id, creature_id, client_cid, index);
             }
         }
+        GamePacket::BrowseField { pos } => {
+            if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_browse_field(conn_id, creature_id, pos);
+            }
+        }
         GamePacket::EquipObject { sprite_id } => {
             if let Some(creature_id) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_quick_equip(conn_id, creature_id, sprite_id);
@@ -229,6 +234,82 @@ pub(crate) fn handle_game_packet(
         GamePacket::SetOutfit(payload) => {
             if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
                 world.player_change_outfit(conn_id, cid, payload);
+            }
+        }
+        GamePacket::ToggleMount { mount } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_toggle_mount(cid, mount);
+            }
+        }
+        GamePacket::ModalWindowAnswer {
+            window_id,
+            button,
+            choice,
+        } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_answer_modal_window(cid, window_id, button, choice);
+            }
+        }
+        GamePacket::StoreOpen { category } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_open_store(cid, category);
+            }
+        }
+        GamePacket::StoreBrowse { category } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_browse_store(cid, &category);
+            }
+        }
+        GamePacket::StoreBuy { offer, new_name } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_buy_in_store(cid, offer, new_name);
+            }
+        }
+        GamePacket::StoreHistory { page, per_page } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_read_coin_history(cid, page, per_page);
+            }
+        }
+        GamePacket::GiftCoins { name, amount } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_gift_coins(cid, name, amount);
+            }
+        }
+        GamePacket::MarketLeave => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_leave_market(cid);
+            }
+        }
+        GamePacket::MarketBrowse { browse_id } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_browse_market(cid, browse_id);
+            }
+        }
+        GamePacket::MarketCreateOffer {
+            offer_type,
+            sprite_id,
+            amount,
+            price,
+            anonymous,
+        } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_create_market_offer(
+                    cid, offer_type, sprite_id, amount, price, anonymous,
+                );
+            }
+        }
+        GamePacket::MarketCancelOffer { timestamp, counter } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_cancel_market_offer(cid, timestamp, counter);
+            }
+        }
+        GamePacket::MarketAcceptOffer {
+            timestamp,
+            counter,
+            amount,
+        } => {
+            if let Some(cid) = world.sessions.conn_to_creature.get(&conn_id).copied() {
+                world.player_accept_market_offer(cid, timestamp, counter, amount);
             }
         }
         GamePacket::OpenChannel { channel_id } => {

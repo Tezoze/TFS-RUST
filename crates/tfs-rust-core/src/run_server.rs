@@ -225,6 +225,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     let spawns = SpawnManager::from_zones(spawn_zones);
     let vocations = std::sync::Arc::new(content.vocations);
     let outfits_db = std::sync::Arc::new(content.outfits);
+    let mounts_db = std::sync::Arc::new(content.mounts);
+    let spell_cooldowns = std::sync::Arc::new(content.spell_cooldowns);
 
     // Dual-lane game command bus (GL-2): bounded game packets + control lane.
     let (cmd_tx, game_rx, ctrl_rx) = open_game_command_channels();
@@ -279,6 +281,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     world.analytics = analytics;
     world.outfits_db = outfits_db;
     world.quests = content.quests;
+    world.mounts_db = mounts_db;
+    world.spell_cooldowns = spell_cooldowns;
     world.scheduler = Some(scheduler.clone());
     (world.stepping_tiles, world.door_ids, world.tool_ids) = load_tables(&data_paths);
     {
@@ -340,6 +344,8 @@ async fn run_on_game_thread(io_handle: tokio::runtime::Handle) -> anyhow::Result
     };
     load_houses_from_db(&mut world, &db, data_paths.root(), &map_rel, &this_world).await?;
     warn_about_unknown_character_items(&world, &db).await;
+    world.load_market(content.market_wares, &db).await?;
+    world.store.catalogue = Arc::new(content.store_catalogue);
 
     // Seed chat channels from Lua scripts (CH-4)
     for channel_def in chat_channels {

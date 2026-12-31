@@ -53,15 +53,6 @@ pub(crate) enum ContainerContentChange {
     Remove { slot: u16 },
 }
 
-#[derive(Clone)]
-struct ChildItemWire {
-    client_id: u16,
-    count: u8,
-    stackable: bool,
-    splash_nf: bool,
-    anim: bool,
-}
-
 impl GameWorld {
     /// Enqueue full `sendContainer` (0x6E) for one connection.
     // C++ ref: `protocolgame.cpp` `ProtocolGame::sendContainer`
@@ -73,6 +64,7 @@ impl GameWorld {
         container_item_id: ItemId,
         first_index: u16,
     ) {
+        self.forget_browse_window(viewer, client_cid);
         let Some(bytes) =
             self.build_container_open_packet(viewer, client_cid, container_item_id, first_index)
         else {
@@ -109,7 +101,7 @@ impl GameWorld {
         }
     }
 
-    fn item_with_description_flag(&self, viewer: CreatureId) -> bool {
+    pub(crate) fn item_with_description_flag(&self, viewer: CreatureId) -> bool {
         self.creatures
             .get(viewer)
             .and_then(|k| match k {
@@ -354,6 +346,30 @@ impl GameWorld {
         }
     }
 
+    /// An object as a container window lists it; `None` when the client has no such object.
+    pub(crate) fn container_child_args(
+        &self,
+        item_id: ItemId,
+        with_description: bool,
+    ) -> Option<ItemTemplateArgs> {
+        let item = self.items.get(item_id)?;
+        let kind = item.item_type;
+        self.items_db.items.get(&kind)?;
+        let client_id = self.items_db.wire_id_for_server(kind);
+        if client_id == 0 {
+            return None;
+        }
+        let stackable = self.item_wire_has_count(kind);
+        Some(ItemTemplateArgs {
+            client_id,
+            count: self.item_wire_count(item),
+            stackable,
+            is_splash_or_fluid: !stackable && self.items_db.is_splash_or_fluid_for_server(kind),
+            is_animation: self.items_db.is_animation_for_server(kind),
+            with_description,
+        })
+    }
+
     fn build_container_open_packet(
         &self,
         viewer: CreatureId,
@@ -392,7 +408,12 @@ impl GameWorld {
         // `!Obj.getContainer().isMapContainer() && !Obj.getContainer().isBodyContainer()`.
         // So a bag on the ground or in a hand has no up arrow; only a bag inside a bag has one.
         let parent_cyl = self.resolve_item_parent_cylinder(container_item_id);
-        let has_parent = parent_cyl.is_some_and(|c| matches!(c, Cylinder::Container { .. }));
+        // 10.98 goes up from a container on a field to the field (`browse_field.rs`).
+        let has_parent = parent_cyl.is_some_and(|c| match c {
+            Cylinder::Container { .. } => true,
+            Cylinder::Tile { .. } => self.codec.caps().browse_field,
+            Cylinder::Inventory { .. } => false,
+        });
         let unlocked = cont.unlocked;
         let total_items = cont.items.len() as u16;
         let pagination = cont.pagination;
@@ -408,31 +429,10 @@ impl GameWorld {
             .copied()
             .collect();
 
-        let mut children: Vec<ChildItemWire> = Vec::with_capacity(child_items.len());
-        for iid in &child_items {
-            let Some(ch) = self.items.get(*iid) else {
-                continue;
-            };
-            let ch_sid = ch.item_type;
-            if !self.items_db.items.contains_key(&ch_sid) {
-                continue;
-            }
-            let ccid = self.items_db.wire_id_for_server(ch_sid);
-            if ccid == 0 {
-                continue;
-            }
-            let ccnt = self.item_wire_count(ch);
-            let cstack = self.item_wire_has_count(ch_sid);
-            let csplash = self.items_db.is_splash_or_fluid_for_server(ch_sid);
-            let canim = self.items_db.is_animation_for_server(ch_sid);
-            children.push(ChildItemWire {
-                client_id: ccid,
-                count: ccnt,
-                stackable: cstack,
-                splash_nf: csplash && !cstack,
-                anim: canim,
-            });
-        }
+        let items: Vec<ItemTemplateArgs> = child_items
+            .iter()
+            .filter_map(|&iid| self.container_child_args(iid, with_desc))
+            .collect();
 
         let wire = ContainerOpenWire {
             cid: client_cid,
@@ -451,17 +451,7 @@ impl GameWorld {
             pagination,
             total_size: total_items,
             first_index: first,
-            items: children
-                .into_iter()
-                .map(|ch| ItemTemplateArgs {
-                    client_id: ch.client_id,
-                    count: ch.count,
-                    stackable: ch.stackable,
-                    is_splash_or_fluid: ch.splash_nf,
-                    is_animation: ch.anim,
-                    with_description: with_desc,
-                })
-                .collect(),
+            items,
         };
         Some(self.codec.encode_container_open(&wire).into_bytes())
     }
@@ -654,6 +644,9 @@ impl GameWorld {
         }
         if pos.y & 0x40 != 0 {
             let client_cid = (pos.y & 0x0F) as u8;
+            if let Some(item) = self.browsed_item(cid, client_cid, pos.z) {
+                return Some(item);
+            }
             let slot = self
                 .container_registry
                 .place_of_window_slot(cid, client_cid, pos.z);
@@ -1032,6 +1025,13 @@ impl GameWorld {
             .items
             .get(item_id)
             .map_or(ItemTypeId(0), |i| i.item_type);
+        if item_type.get() == crate::item::constants::ITEM_MARKET
+            && self.codec.caps().market
+            && self.is_market_of(cid, item_id)
+        {
+            self.player_enter_market(cid);
+            return Ok(());
+        }
         if self
             .items_db
             .items
@@ -1371,7 +1371,9 @@ impl GameWorld {
         }
         if !no_exhaustion {
             let server_ms = self.clock.server_ms;
-            let spell_ready = if self.mechanics.profile.spell_groups {
+            let spell_ready = if let Some(cooldown) = self.spell_cooldowns.of_rune(rune.rune_id) {
+                self.spell_cooldown_over(cid, cooldown)
+            } else if self.mechanics.profile.spell_groups {
                 let group =
                     crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
                 self.spell_group_ready(cid, group, server_ms)
@@ -1606,7 +1608,9 @@ impl GameWorld {
         rune: &tfs_rust_content::spells::RuneSpellDef,
     ) {
         self.player_apply_multiuse_exhaust(cid);
-        if self.mechanics.profile.spell_groups {
+        if let Some(cooldown) = self.spell_cooldowns.of_rune(rune.rune_id).cloned() {
+            self.start_spell_cooldown(cid, &cooldown);
+        } else if self.mechanics.profile.spell_groups {
             // 8.1: a rune exhausts its group like a spell of the same kind.
             let group =
                 crate::game_world::chat::spell_exhaust_group(rune.group, rune.is_aggressive);
@@ -1768,6 +1772,7 @@ impl GameWorld {
         if client_cid > 15 {
             return;
         }
+        self.forget_browse_window(cid, client_cid);
         let _ = self
             .container_registry
             .close_container_for_player(cid, client_cid);
@@ -1785,6 +1790,12 @@ impl GameWorld {
         // 772 `CUpContainer` (`receiving.cc:609`) walks up one cylinder. If the resolved parent is a
         // map tile or inventory slot (the root), the window is closed instead of opened.
         let parent_cyl = self.resolve_item_parent_cylinder(current_id);
+        if self.codec.caps().browse_field
+            && let Some(Cylinder::Tile { pos }) = parent_cyl
+        {
+            self.open_browse_window(cid, client_cid, pos);
+            return;
+        }
         let Some(Cylinder::Container {
             item_id: parent_id, ..
         }) = parent_cyl
@@ -1812,6 +1823,9 @@ impl GameWorld {
 
     /// `Game::playerUpdateContainer` — full refresh (`game.cpp`).
     pub fn player_update_container(&mut self, conn_id: ConnId, cid: CreatureId, client_cid: u8) {
+        if self.seek_browse_window(cid, client_cid, None) {
+            return;
+        }
         let Some(root) = self
             .container_registry
             .get_container_by_cid(cid, client_cid)
@@ -1833,6 +1847,9 @@ impl GameWorld {
         client_cid: u8,
         first_index: u16,
     ) {
+        if self.seek_browse_window(cid, client_cid, Some(first_index)) {
+            return;
+        }
         let Some(root) = self
             .container_registry
             .get_container_by_cid(cid, client_cid)

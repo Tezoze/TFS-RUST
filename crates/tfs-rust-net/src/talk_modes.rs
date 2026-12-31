@@ -108,11 +108,12 @@ pub fn message_to_1055(class: u8) -> u8 {
     match class {
         0..=15 | 22 => 22,  // info: green
         16 | 17 | 20 => 17, // login: white, below the game window and in the console
-        18 => 18,           // admin: red
+        18 | 25 => 18,      // admin, and the scripts' console red: red
         19 => 19,           // event: white, in the game window
-        21 => 30,           // status: below the game window and in the console
-        23 => 21,           // failure: below the game window
-        _ => class & !CLASS_1055,
+        21 | 24 => 30, // status, and the scripts' console blue: below the game window and in the console
+        23 => 21,      // failure: below the game window
+        CLASS_1055.. => class & !CLASS_1055,
+        _ => 22, // a script's own number
     }
 }
 
@@ -197,8 +198,7 @@ mod tests {
     #[test]
     fn the_1098_client_knows_every_number() {
         for m in (1..=23u8).chain([TALK_FROM_NPC]) {
-            // Talk from an NPC is no message class.
-            let message = message_to_1055(if m == TALK_FROM_NPC { 1 } else { m });
+            let message = message_to_1055(m);
             for w in [talk_to_1055(m), message] {
                 assert!(w <= 43 && ![5, 12, 16, 40].contains(&w), "7.72 {m} → {w}");
             }
@@ -224,6 +224,9 @@ mod tests {
         ] {
             assert_eq!(from_1055(wire), core);
         }
+        // `MESSAGE_STATUS_CONSOLE_BLUE` and `_RED` of the scripts are past 7.72's last class.
+        // Unchanged they would be damage and healing, whose numbers the packet does not have.
+        assert_eq!([24, 25, 26].map(message_to_1055), [30, 18, 22]);
         // 10.98's own classes come out as they are, 23 too.
         for class in [23, 24, 26, 27, 29, 43] {
             assert_eq!(message_to_1055(class | CLASS_1055), class);

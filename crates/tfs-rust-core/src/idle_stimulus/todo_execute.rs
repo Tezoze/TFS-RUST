@@ -518,6 +518,10 @@ impl GameWorld {
                 crate::walk::creature_rotate_announce(self, cid, dir);
                 TodoExecuteKind::Wait
             }
+            CreatureAction::BrowseField { pos } => {
+                self.browse_field_reached(cid, pos);
+                TodoExecuteKind::Wait
+            }
             CreatureAction::Trade { obj, partner_wire } => {
                 trace_creature_todo(self, cid, "execute_trade");
                 let result = self.player_execute_trade(cid, obj, partner_wire);

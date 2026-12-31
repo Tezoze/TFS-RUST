@@ -74,6 +74,7 @@ impl GameWorld {
         }
         // 5/3/1 warnings and the reboot compare only inside this arm (`main.c:132-154`).
         self.tick_server_save(unix);
+        self.tick_market();
         self.clock.next_minute_round = self.get_round_for_next_minute();
     }
 

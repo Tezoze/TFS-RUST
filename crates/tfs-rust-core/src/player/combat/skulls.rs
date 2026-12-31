@@ -9,7 +9,9 @@ use tfs_rust_common::Position;
 use tfs_rust_common::WorldType;
 use tfs_rust_common::enums::SkullType;
 use tfs_rust_net::outgoing::send_text_message;
-use tfs_rust_net::outgoing_extra::{send_creature_shield, send_creature_skull};
+use tfs_rust_net::outgoing_extra::{
+    UnjustifiedPoints, send_creature_shield, send_creature_skull, send_unjustified_points,
+};
 
 use crate::creature::CreatureKind;
 use crate::creature::Player;
@@ -153,6 +155,26 @@ impl Player {
             PlayerkillingVerdict::RedSkull
         } else {
             PlayerkillingVerdict::None
+        }
+    }
+
+    /// `spans`: for day, week and month its seconds and the kills that make a red skull.
+    fn unjustified_points(&self, now: i64, spans: [(u32, u32); 3]) -> UnjustifiedPoints {
+        let small = |n: u32| u8::try_from(n).unwrap_or(u8::MAX);
+        let kills = |secs: u32| {
+            let recent = |&&ts: &&i64| ts != 0 && now.saturating_sub(ts) < i64::from(secs);
+            self.murder_timestamps.iter().filter(recent).count() as u32
+        };
+        let skull_secs = u64::try_from(self.playerkiller_end.saturating_sub(now)).unwrap_or(0);
+        UnjustifiedPoints {
+            spans: spans.map(|(secs, red)| {
+                let kills = kills(secs).min(red);
+                (
+                    small((kills * 100).checked_div(red).unwrap_or(0)),
+                    small(red - kills),
+                )
+            }),
+            skull_days: u8::try_from(skull_secs.div_ceil(86_400)).unwrap_or(u8::MAX),
         }
     }
 
@@ -308,12 +330,43 @@ impl GameWorld {
         }
     }
 
-    /// 772 `TPlayer::RecordMurder` — `crplayer.cc:1492–1535`.
+    /// [`Self::settle_murder`], and what it leaves of the points of 10.98.
     pub(crate) fn player_record_murder(
         &mut self,
         attacker: CreatureId,
         victim: CreatureId,
     ) -> bool {
+        let banished = self.settle_murder(attacker, victim);
+        self.send_unjustified_points(attacker);
+        banished
+    }
+
+    /// 0xB7: how many unjustified kills are left until a red skull.
+    pub(crate) fn send_unjustified_points(&mut self, cid: CreatureId) {
+        if !self.codec.caps().unjustified_points {
+            return;
+        }
+        let (Some(conn), Some(p)) = (self.conn_for_creature(cid), self.creatures.player(cid))
+        else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let cfg = self.settings.pvp;
+        let points = p.unjustified_points(
+            now,
+            [
+                (cfg.unjust_day_secs, cfg.kills_day_red),
+                (cfg.unjust_week_secs, cfg.kills_week_red),
+                (cfg.unjust_month_secs, cfg.kills_month_red),
+            ],
+        );
+        self.enqueue_outgoing(conn, send_unjustified_points(points).into_bytes());
+    }
+
+    /// 772 `TPlayer::RecordMurder` — `crplayer.cc:1492–1535`.
+    fn settle_murder(&mut self, attacker: CreatureId, victim: CreatureId) -> bool {
         if self.settings.pvp.world_type != WorldType::Pvp || attacker == victim {
             return false;
         }

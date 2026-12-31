@@ -501,3 +501,42 @@ fn an_extended_opcode_reaches_its_script() {
     world.run_creature_hook(CreatureHook::ExtendedOpcode, cid, &args);
     assert_eq!(world.player_get_storage(cid, RAN), 77);
 }
+
+/// A `ModalWindow` goes to the client once, and only an answer it offers comes back.
+#[test]
+fn a_modal_window_is_answered_once() {
+    let script = format!(
+        "local e = CreatureEvent(\"Dialog\")\n\
+         function e.onModalWindow(p, id, button, choice)\n\
+         p:setStorageValue({RAN}, id * 10000 + button * 1000 + choice)\nend\ne:register()\n\
+         local l = CreatureEvent(\"DialogLogin\")\n\
+         function l.onLogin(p)\n\
+         p:registerEvent(\"Dialog\")\n\
+         local w = ModalWindow(5, \"Title\", \"Text\")\n\
+         w:addButton(1, \"Ok\") w:addChoice(3, \"This\")\n\
+         p:setStorageValue({RAN} + 1, w:sendToPlayer(p) and not w:sendToPlayer(p) and 1 or 0)\n\
+         return true\nend\nl:register()"
+    );
+    let pack = EditedPack::new(&[("scripts/creaturescripts/dialog.lua", &script)]);
+    let (mut world, cid) = world_of(&pack, ProtocolVersion::V1098);
+    world.codec = tfs_rust_net::Codec::from_version(ProtocolVersion::V1098).expect("codec");
+    let conn = tfs_rust_common::ConnId(9);
+    world.register_conn_mapping(conn, cid);
+    let runtime = tfs_rust_lua::LuaRuntime::new().expect("lua");
+    tfs_rust_lua::load_data_lib(&runtime, pack.root()).expect("lib");
+    runtime.register_data_lib_native().expect("native lib");
+    tfs_rust_lua::load_scripts_interface(&runtime, pack.root()).expect("event scripts");
+    world.events = std::rc::Rc::new(crate::lua::event_dispatcher::LuaEventDispatcher::new(
+        runtime,
+        tfs_rust_lua::MoveEventsRegistry::default(),
+    ));
+    assert!(crate::lua::scope::fire_on_login(&mut world, cid));
+    assert_eq!(world.player_get_storage(cid, RAN + 1), 1);
+    world.player_answer_modal_window(cid, 6, 1, 3);
+    assert_eq!(world.player_get_storage(cid, RAN), -1, "another window");
+    world.player_answer_modal_window(cid, 5, 1, 3);
+    assert_eq!(world.player_get_storage(cid, RAN), 51_003);
+    world.player_set_storage(cid, RAN, 0).expect("storage");
+    world.player_answer_modal_window(cid, 5, 1, 3);
+    assert_eq!(world.player_get_storage(cid, RAN), 0, "answered already");
+}

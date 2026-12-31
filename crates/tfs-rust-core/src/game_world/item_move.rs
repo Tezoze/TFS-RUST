@@ -255,6 +255,8 @@ impl GameWorld {
             && let Cylinder::Tile { pos } = from_cylinder
             && acting_player.is_some_and(|a| self.creatures.player(a).is_some())
             && self.top_move_object_772(pos, ignore) != Some(crate::thing::Thing::Item(item_id))
+            // A browse window names the object itself, whatever lies on it.
+            && !acting_player.is_some_and(|a| self.browses_item(a, pos, item_id))
         {
             return Err(ReturnValue::NotPossible);
         }

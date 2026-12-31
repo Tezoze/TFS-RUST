@@ -5,8 +5,10 @@
 pub const ITEM_LOCKER1: tfs_rust_common::ItemTypeId = tfs_rust_common::ItemTypeId(3497);
 /// Depot chest item inside universal depot container — `ITEM_DEPOT`.
 pub const ITEM_DEPOT: tfs_rust_common::ItemTypeId = tfs_rust_common::ItemTypeId(3502);
-/// Player inbox — `ITEM_INBOX`. Not a row in this catalog.
-pub const ITEM_INBOX: u16 = 14404;
+/// Player inbox — `ITEM_INBOX`, a row of the 10.98 catalog only.
+pub const ITEM_INBOX: u16 = 12902;
+/// "your store inbox", in slot 11 of the 10.98 client.
+pub const ITEM_STORE_INBOX: u16 = 23396;
 /// Unstamped parcel — TFS `ITEM_PARCEL` (`const.h`); 772 `PARCEL_NEW`.
 pub const ITEM_PARCEL: tfs_rust_common::ItemTypeId = tfs_rust_common::ItemTypeId(3503);
 /// Stamped parcel — TFS `ITEM_PARCEL_STAMPED` (`const.h`); 772 `PARCEL_STAMPED`.
@@ -19,5 +21,5 @@ pub const ITEM_LETTER_STAMPED: tfs_rust_common::ItemTypeId = tfs_rust_common::It
 pub const ITEM_LABEL: tfs_rust_common::ItemTypeId = tfs_rust_common::ItemTypeId(3507);
 /// House transfer document. Catalog id 2834 (`const.h` lists parchment 2819).
 pub const ITEM_DOCUMENT_RO: tfs_rust_common::ItemTypeId = tfs_rust_common::ItemTypeId(2834);
-/// Market slot inside virtual depot locker — `ITEM_MARKET`. Not a row in this catalog.
-pub const ITEM_MARKET: u16 = 14405;
+/// Market slot inside virtual depot locker — `ITEM_MARKET`, a row of the 10.98 catalog only.
+pub const ITEM_MARKET: u16 = 12903;

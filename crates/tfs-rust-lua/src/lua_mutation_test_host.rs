@@ -355,6 +355,12 @@ pub enum LuaMutation {
         look_type: u16,
         addons: u8,
     },
+    /// `player:addMount(mount)` / `removeMount(mount)`.
+    PlayerSetMount {
+        creature_id: u64,
+        mount_id: u8,
+        owned: bool,
+    },
     /// `player:removeOutfit(lookType)`.
     PlayerRemoveOutfit {
         creature_id: u64,
@@ -1196,6 +1202,19 @@ impl crate::script_host::ScriptHost for () {
             look_type,
             addons,
         })
+    }
+    fn player_set_mount(
+        &mut self,
+        creature_id: u64,
+        mount_id: u8,
+        owned: bool,
+    ) -> ScriptResult<Option<bool>> {
+        apply_test_mutation(LuaMutation::PlayerSetMount {
+            creature_id,
+            mount_id,
+            owned,
+        })?;
+        Ok(take_mutation_bool_result())
     }
     fn player_remove_outfit(
         &mut self,

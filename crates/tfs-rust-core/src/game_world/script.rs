@@ -1988,6 +1988,17 @@ impl tfs_rust_common::ScriptContext for GameWorld {
         }
     }
 
+    fn mount_id_by_name(&self, name: &str) -> Option<u8> {
+        self.mounts_db.by_name(name).map(|m| m.id)
+    }
+
+    fn player_has_mount(&self, creature_id: ScriptCreatureId, mount_id: u8) -> Option<bool> {
+        let cid = self.resolve_creature_u64(creature_id)?;
+        self.creatures.player(cid)?;
+        let mount = self.mounts_db.by_id(mount_id)?;
+        Some(Self::player_has_mount(self, cid, mount))
+    }
+
     fn player_has_outfit(
         &self,
         creature_id: ScriptCreatureId,

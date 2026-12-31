@@ -324,6 +324,43 @@ pub fn parse_game_opcode(
             counter: msg.read_u16()?,
             amount: msg.read_u16()?,
         }),
+        C::STORE_OPEN => {
+            // Which button it was: the Store's own or one that leads to a category.
+            let _from = msg.read_u8()?;
+            Ok(GamePacket::StoreOpen {
+                category: msg.read_string()?,
+            })
+        }
+        C::STORE_BROWSE => {
+            let _always_zero = msg.read_u8()?;
+            Ok(GamePacket::StoreBrowse {
+                category: msg.read_string()?,
+            })
+        }
+        C::STORE_BUY => {
+            let offer = msg.read_u32()?;
+            let named = msg.read_u8()? == 1;
+            Ok(GamePacket::StoreBuy {
+                offer: offer.into(),
+                new_name: if named {
+                    Some(msg.read_string()?)
+                } else {
+                    None
+                },
+            })
+        }
+        C::STORE_HISTORY => Ok(GamePacket::StoreHistory {
+            page: 0,
+            per_page: msg.read_u8()?,
+        }),
+        C::STORE_HISTORY_PAGE => Ok(GamePacket::StoreHistory {
+            page: msg.read_u32()?.into(),
+            per_page: msg.read_u8()?,
+        }),
+        C::GIFT_COINS => Ok(GamePacket::GiftCoins {
+            name: msg.read_string()?,
+            amount: msg.read_u32()?.into(),
+        }),
         C::MODAL_WINDOW_ANSWER => Ok(GamePacket::ModalWindowAnswer {
             window_id: msg.read_u32()?,
             button: msg.read_u8()?,

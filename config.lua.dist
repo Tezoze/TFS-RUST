@@ -109,6 +109,9 @@ yellMinimumLevel = 2
 yellAlwaysAllowPremium = false
 depotFreeLimit = 2000
 depotPremiumLimit = 10000
+marketOfferDuration = 30 * 24 * 60 * 60 -- 10.98: seconds an offer stays in the Market
+premiumToCreateMarketOffer = true
+maxMarketOffersAtATimePerPlayer = 100
 defaultWorldLight = true -- false lets Lua setWorldLight win
 
 -- How many floors a monster may leave the floor of its spawn. 0 = no limit.

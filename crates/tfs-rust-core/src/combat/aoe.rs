@@ -879,6 +879,7 @@ mod tests {
         use tfs_rust_lua::CombatExecuteRequest;
 
         let mut world = minimal_world();
+        world.mechanics.profile.spell_groups = false;
         world.clock.server_ms = 5_000;
         world.settings.pvp.world_type = WorldType::Pvp;
         let pos = Position::new(100, 100, 7);

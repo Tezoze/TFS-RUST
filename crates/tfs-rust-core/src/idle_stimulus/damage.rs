@@ -760,7 +760,7 @@ impl GameWorld {
                     look_legs: outfit.look_legs.clamp(0, 255) as u8,
                     look_feet: outfit.look_feet.clamp(0, 255) as u8,
                     look_addons: outfit.look_addons.clamp(0, 255) as u8,
-                    look_mount: 0,
+                    look_mount: crate::login_out::wire_look_mount(&outfit),
                     look_type_ex: 0,
                 };
                 (pos, wire_id, wire)

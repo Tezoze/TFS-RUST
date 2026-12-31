@@ -111,6 +111,7 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### Saves and stability
 
+- 2026-12-31 — A far teleport onto a depot switch no longer stops the client. The player hears of the move before the switch lights, as in 7.72. Applies to every version.
 - 2026-12-29 — A map refresh keeps what startup scripts did: the numbers they give to levers, doors and chests, and the things they take away. It undid them until the next restart. With `persistMapItems` on it still does.
 - 2026-12-07 — All player saves go through one ordered queue, so an older snapshot can never overwrite a newer one. A completed trade saves both players in one transaction. Shutdown, reboot and Ctrl+C save everyone again, and a crash saves everyone before exiting without committing a half-finished step.
 - 2026-12-07 — Players are saved on logout and at server save, as in 7.72. The periodic online save is kept behind a config flag, off by default. House items and their owners are saved together, closing a crash dupe.
@@ -134,6 +135,10 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### 10.98
 
+- 2026-12-31 — 10.98 has the Market. Depot lockers hold it; offers, buying, history and prices are in the database, and gold comes from the bank. `data/versions/1098/market.ron` holds what may be traded.
+- 2026-12-31 — 10.98 has the Store and Tibia Coins: products and prices in `data/versions/1098/store.ron`, coins per account, gifts, a history and the Store inbox. `/coins name, amount` and `player:addTibiaCoins` give coins. A migration adds the tables.
+- 2026-12-31 — 10.98 has mounts, Browse Field, spell cooldowns, 42 hours of stamina, dialogs that scripts open and the window of unjustified kills. Its scripts and data are in `data/versions/1098/`.
+- 2026-12-31 — On 10.98, a script's blue or red console text no longer stops the client. It went out with the number of a damage message.
 - 2026-12-31 — The packets of 10.98 are those of the original 10.98 client, read from its decompile. Talk modes and message classes use its numbers; damage, mana and experience numbers arrive as the messages it shows them from. Creatures on a field are in its order, attacks carry their sequence number, and it gets no packet it does not know (OTClient still gets its own). NPC channel, quest log, death window, party channel and shared-experience shields, protection-zone icon, waiting list, tutorial hints, map marks and reports now work on 10.98. What the client sends and the server has no use for (frame statistics, Store) is read and dropped. 10.98 has no rule violation requests.
 - 2026-12-31 — 10.98 has its own item list: `data/versions/1098/item_changes.ron` adds 9,738 items to those of 8.60, sends 32 reused ids as what they are now, and knows which items are animated. Client ids and flags are those of the 10.98 `Tibia.dat`; names and attributes come from Canary and TFS 10.98. Its scripts and creatures stay as they were.
 - 2026-12-08 — 10.98 uses the 7.72 values wherever the TFS number has no CipSoft source (details under 10.98 mechanics below).

@@ -217,7 +217,7 @@ fn profile_gates_for_860() {
     let p860 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V860);
     let p772 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V772);
     let p1098 = crate::formulas::MechanicsProfile::for_version(ProtocolVersion::V1098);
-    assert!(p860.spell_groups && !p772.spell_groups && !p1098.spell_groups);
+    assert!(p860.spell_groups && !p772.spell_groups && p1098.spell_groups);
 }
 
 #[test]
@@ -251,4 +251,69 @@ fn heal_friend_uses_the_8_1_formula() {
     let health = world.creatures.player(fid).unwrap().base.health;
     // level 50: 10 + 20 * 10 .. 10 + 20 * 14 on top of 100.
     assert!((310..=390).contains(&health), "got {health}");
+}
+
+/// The spells of 10.98 wait for themselves and for their groups, and the client is told.
+#[test]
+fn spells_of_1098_have_their_own_cooldown_too() {
+    use tfs_rust_content::spell_cooldowns::SpellCooldowns;
+    let words = ["ex,evo, vis, hur", "ex,ori, vis", "ex,ura"];
+    let spells = words.map(|w| instant(w, w != "ex,ura")).to_vec();
+    let (mut world, cid, _) = world_with(ProtocolVersion::V1098, spells);
+    let conn = tfs_rust_common::ConnId(1);
+    world.register_conn_mapping(conn, cid);
+    let list = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/versions/1098/spell_cooldowns.ron"
+    );
+    let list = SpellCooldowns::load(std::path::Path::new(list)).expect("cooldowns");
+    world.spell_cooldowns = std::sync::Arc::new(list);
+    let cooldowns = |world: &mut GameWorld| {
+        let packets = world.sessions.outgoing.remove(&conn).unwrap_or_default();
+        let told = packets.iter().filter(|p| matches!(p[0], 0xA4 | 0xA5));
+        told.map(|p| (p[0], p[1], u32::from_le_bytes([p[2], p[3], p[4], p[5]])))
+            .collect::<Vec<_>>()
+    };
+
+    assert!(world.player_say_spell(cid, 1, "exevo vis hur"));
+    assert_eq!(cooldowns(&mut world), [(0xA4, 13, 8000), (0xA5, 1, 2000)]);
+    assert!(world.player_say_spell(cid, 1, "exura"));
+    assert_eq!(cooldowns(&mut world), [(0xA4, 1, 1000), (0xA5, 2, 1000)]);
+    assert_eq!(mana(&world, cid), 980);
+    // The group first, then the wave alone, still waits.
+    assert!(world.player_say_spell(cid, 1, "exori vis"));
+    assert_eq!(mana(&world, cid), 980);
+    world.clock.server_ms += 2000;
+    assert!(world.player_say_spell(cid, 1, "exevo vis hur"));
+    assert_eq!((mana(&world, cid), cooldowns(&mut world).len()), (980, 0));
+    assert!(world.player_say_spell(cid, 1, "exori vis"));
+    assert_eq!(mana(&world, cid), 970);
+    world.clock.server_ms += 6000;
+    assert!(world.player_say_spell(cid, 1, "exevo vis hur"));
+    assert_eq!(mana(&world, cid), 960);
+}
+
+/// A rune starts the cooldown of its kind, and waits for the group of the spells.
+#[test]
+fn runes_of_1098_share_the_groups() {
+    use tfs_rust_content::spell_cooldowns::SpellCooldowns;
+    let (mut world, cid, _) = world_with(ProtocolVersion::V1098, Vec::new());
+    let list = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/versions/1098/spell_cooldowns.ron"
+    );
+    let list = SpellCooldowns::load(std::path::Path::new(list)).expect("cooldowns");
+    let strike = list.of_words("exori vis").expect("strike").clone();
+    let heal = list.of_words("exura").expect("heal").clone();
+    world.spell_cooldowns = std::sync::Arc::new(list);
+    let rune = tfs_rust_content::spells::RuneSpellDef {
+        rune_id: 3155,
+        is_aggressive: true,
+        ..Default::default()
+    };
+    world.player_apply_rune_exhaust(cid, &rune);
+    assert!(!world.spell_cooldown_over(cid, &strike));
+    assert!(world.spell_cooldown_over(cid, &heal));
+    world.clock.server_ms += 2000;
+    assert!(world.spell_cooldown_over(cid, &strike));
 }

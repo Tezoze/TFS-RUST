@@ -362,3 +362,17 @@ fn player_top_damager_gets_second_murder_record() {
     world.player_on_pvp_death_marks(victim);
     assert!(has_murder_record(&world, assist));
 }
+
+#[test]
+fn unjustified_points_count_down_to_the_red_skull() {
+    let mut p = crate::test_support::test_player("Killer", tfs_rust_common::Position::new(1, 1, 7));
+    let now = 100 * 86_400;
+    p.push_murder_timestamp(now - 2 * 86_400);
+    p.push_murder_timestamp(now - 60);
+    let spans = [(86_400, 3), (7 * 86_400, 5), (30 * 86_400, 10)];
+    let points = p.unjustified_points(now, spans);
+    assert_eq!(points.spans, [(33, 2), (40, 3), (20, 8)]);
+    assert_eq!(points.skull_days, 0);
+    p.playerkiller_end = now + 86_401;
+    assert_eq!(p.unjustified_points(now, spans).skull_days, 2);
+}

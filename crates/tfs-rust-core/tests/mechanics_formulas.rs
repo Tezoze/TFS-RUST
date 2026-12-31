@@ -317,3 +317,16 @@ fn mechanics_740_differs_from_772_only_where_listed() {
     };
     assert_eq!(items(MechanicsVersion::V740), items(v772));
 }
+
+/// 10.98: 42 hours, with the happy hours and the half experience its client tells of.
+#[test]
+fn shipped_1098_stamina_is_that_of_8_60() {
+    let of = |version| load_mechanics(&data_dir(), version).profile;
+    let (p, p860) = (of(ProtocolVersion::V1098), of(ProtocolVersion::V860));
+    assert_eq!(p.stamina_max_minutes, 42 * 60);
+    assert_eq!(p.stamina_rules, p860.stamina_rules);
+    assert_eq!(p.stamina_regen_seconds, p860.stamina_regen_seconds);
+    let built_in = MechanicsProfile::for_version(ProtocolVersion::V1098);
+    assert_eq!(p.stamina_rules, built_in.stamina_rules);
+    assert!(p.spell_groups);
+}

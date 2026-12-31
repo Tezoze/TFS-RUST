@@ -100,11 +100,17 @@ pub mod client {
     pub const MARKET_CANCEL_OFFER: u8 = 0xF7;
     pub const MARKET_ACCEPT_OFFER: u8 = 0xF8;
     pub const MODAL_WINDOW_ANSWER: u8 = 0xF9;
+    pub const GIFT_COINS: u8 = 0xEF;
+    pub const STORE_OPEN: u8 = 0xFA;
+    pub const STORE_BROWSE: u8 = 0xFB;
+    pub const STORE_BUY: u8 = 0xFC;
+    pub const STORE_HISTORY: u8 = 0xFD;
+    pub const STORE_HISTORY_PAGE: u8 = 0xFE;
 
     /// What only the 10.98 client sends and this server has no use for: the client's frame
-    /// statistics, two channel-name strings, the store and its history (names from the
-    /// client; senders 0x41bf30, 0x420c20, 0x425970-0x4265d0). They are read and dropped.
-    pub const NOT_USED_V1098: &[u8] = &[0x1F, 0x9B, 0x9C, 0xE9, 0xEF, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE];
+    /// statistics, two channel-name strings, and which offer of the Store is looked at (names
+    /// from the client; senders 0x41bf30, 0x420c20, 0x4265d0). They are read and dropped.
+    pub const NOT_USED_V1098: &[u8] = &[0x1F, 0x9B, 0x9C, 0xE9];
 
     /// 7.72-only incoming opcodes (`gameserver/src/protocolgame.cpp` `parsePacket` ~L504–506).
     /// 10.98 collapses the rule-violation flow into a single [`RULE_VIOLATION_REPORT`] (`0xF2`).
@@ -203,6 +209,12 @@ pub mod client {
         MARKET_CANCEL_OFFER,
         MARKET_ACCEPT_OFFER,
         MODAL_WINDOW_ANSWER,
+        GIFT_COINS,
+        STORE_OPEN,
+        STORE_BROWSE,
+        STORE_BUY,
+        STORE_HISTORY,
+        STORE_HISTORY_PAGE,
     ];
 
     /// 10.98 opcodes with **no** 7.72 equivalent (`docs/PROTOCOL_VERSIONING.md` §2.7): modern shop,
@@ -232,6 +244,12 @@ pub mod client {
         MARKET_CANCEL_OFFER,
         MARKET_ACCEPT_OFFER,
         MODAL_WINDOW_ANSWER,
+        GIFT_COINS,
+        STORE_OPEN,
+        STORE_BROWSE,
+        STORE_BUY,
+        STORE_HISTORY,
+        STORE_HISTORY_PAGE,
     ];
 
     /// Incoming opcodes unique to 7.72 (the [`v772`] rule-violation trio).

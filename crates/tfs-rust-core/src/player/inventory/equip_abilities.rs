@@ -490,7 +490,7 @@ impl GameWorld {
                 look_legs: o.look_legs.clamp(0, 255) as u8,
                 look_feet: o.look_feet.clamp(0, 255) as u8,
                 look_addons: o.look_addons.clamp(0, 255) as u8,
-                look_mount: 0,
+                look_mount: crate::login_out::wire_look_mount(o),
                 look_type_ex: 0,
             }
         } else {

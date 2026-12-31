@@ -280,6 +280,7 @@ mod tests {
     #[test]
     fn life_fluid_clears_paralyze_and_sets_spell_exhaust() {
         let mut world = minimal_world();
+        world.mechanics.profile.spell_groups = false;
         world.seed_parity_rng(3);
         let expected = 50 + {
             let probe = minimal_world();
@@ -310,6 +311,7 @@ mod tests {
     #[test]
     fn mana_fluid_uses_glibc_roll() {
         let mut world = minimal_world();
+        world.mechanics.profile.spell_groups = false;
         world.seed_parity_rng(9);
         let mut probe = minimal_world();
         probe.seed_parity_rng(9);

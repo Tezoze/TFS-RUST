@@ -1394,6 +1394,18 @@ pub trait ScriptContext {
         None
     }
 
+    /// The number of the mount called `name` (`XML/mounts.xml`).
+    fn mount_id_by_name(&self, name: &str) -> Option<u8> {
+        let _ = name;
+        None
+    }
+
+    /// `player:hasMount(mount)` — `Player::hasMount`. `None`: no such player or mount.
+    fn player_has_mount(&self, creature_id: ScriptCreatureId, mount_id: u8) -> Option<bool> {
+        let _ = (creature_id, mount_id);
+        None
+    }
+
     /// `player:hasOutfit(lookType, addon)` — `Player::canWear` (`800src/player.cpp`).
     fn player_has_outfit(
         &self,

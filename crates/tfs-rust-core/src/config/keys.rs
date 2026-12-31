@@ -107,6 +107,9 @@ const KNOWN: &[(&str, Kind)] = &[
     ("yellAlwaysAllowPremium", Kind::Flag),
     ("depotFreeLimit", COUNT),
     ("depotPremiumLimit", COUNT),
+    ("marketOfferDuration", FROM_ONE),
+    ("premiumToCreateMarketOffer", Kind::Flag),
+    ("maxMarketOffersAtATimePerPlayer", Kind::Whole(1, 100)),
     ("defaultWorldLight", Kind::Flag),
     ("deSpawnRange", Kind::Whole(0, 15)),
     // Lua. `LuaRuntime` keeps its own limits when these are left out.

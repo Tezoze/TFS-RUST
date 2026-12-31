@@ -33,12 +33,17 @@ impl GameWorld {
         if to != dest {
             self.apply_notify_go_after_relocate(cid, from, to, dir, false);
         }
-        self.flush_pending_creature_step_events();
-        let to = self.creatures.get(cid).map_or(dest, |k| k.position());
+        // The move is announced before its collisions run (`operate.c` `Move`, as in
+        // `push_moves_announced_one_by_one`): a tile that changes under the creature lies
+        // outside the map its own client still has, and the original stops there
+        // (`Map.cpp` 155).
         self.emit_player_relocate_self_packets(cid, from, to, left.own);
         self.broadcast_spectator_move(cid, from, to, &left.snap);
         // `NotifyGo` player tail at the landing tile, after spectators saw the move
         // (`cract.cc:1528-1572`).
         self.check_player_reach_after_move(cid);
+        for (moved, npc_from, npc_to) in self.flush_step_events_after_announce(Some(cid)) {
+            self.npc_dispatch_creature_move(moved, npc_from, npc_to, false);
+        }
     }
 }

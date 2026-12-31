@@ -161,7 +161,12 @@ impl GameWorld {
         let Some(p) = self.creatures.player(player) else {
             return false;
         };
-        for slot_item in p.equipment_slots.iter().flatten() {
+        for slot_item in p
+            .equipment_slots
+            .iter()
+            .chain([&p.store_inbox_root])
+            .flatten()
+        {
             if *slot_item == container_root {
                 return true;
             }
@@ -219,7 +224,11 @@ impl GameWorld {
         {
             return Err(ReturnValue::ContainerNotEnoughRoom);
         }
-        if cont.container_type == ContainerType::Inbox && !flags.contains(CylinderFlags::NO_LIMIT) {
+        if matches!(
+            cont.container_type,
+            ContainerType::Inbox | ContainerType::StoreInbox
+        ) && !flags.contains(CylinderFlags::NO_LIMIT)
+        {
             return Err(ReturnValue::ContainerNotEnoughRoom);
         }
         if !cont.unlocked {

@@ -494,7 +494,13 @@ impl GameWorld {
         let server_ms = self.clock.server_ms;
         let spell_groups = self.mechanics.profile.spell_groups;
         let exhaust_group = spell_exhaust_group(spell.group, spell.is_aggressive);
-        if !no_exhaustion && spell_groups {
+        let cooldown = self.spell_cooldowns.of_words(&spell.words).cloned();
+        if let Some(cooldown) = &cooldown {
+            if !no_exhaustion && !self.spell_cooldown_over(cid, cooldown) {
+                self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
+                return true;
+            }
+        } else if !no_exhaustion && spell_groups {
             // 8.1: only the spell's own group clock blocks it.
             if !self.spell_group_ready(cid, exhaust_group, server_ms) {
                 self.send_spell_fail(cid, ReturnValue::YouAreExhausted);
@@ -623,7 +629,9 @@ impl GameWorld {
         } else {
             self.spell_exhaust_delay_ms(spell.cooldown)
         };
-        if spell_groups {
+        if cooldown.is_some() {
+            // Starts once the spell has worked (below).
+        } else if spell_groups {
             if !no_exhaustion {
                 self.player_apply_spell_group_exhaust(cid, exhaust_group, cooldown_ms);
                 self.attack_spell_delays_swing(cid, exhaust_group, cooldown_ms);
@@ -674,6 +682,9 @@ impl GameWorld {
             ),
         };
         self.script_env.combat_only_target = None;
+        if let Some(cooldown) = cooldown.filter(|_| callback_success) {
+            self.start_spell_cooldown(cid, &cooldown);
+        }
         // Aggressive spoken spells — 772 `CastSpell` end `BlockLogout(60, false)`
         // (`magic.cc:3636-3638`), after the spell's own effects, so its `CheckState`
         // icons follow them. Logout / swords yes; PZ-entry lock only when damage hits a
@@ -1660,6 +1671,7 @@ impl GameWorld {
                 }
             }
             ConditionType::Outfit => {
+                self.set_mount_look(cid, 0);
                 self.announce_condition_outfit(cid, /*started=*/ true);
             }
             ConditionType::Attributes
@@ -1789,7 +1801,7 @@ impl GameWorld {
                 look_legs: o.look_legs.clamp(0, 255) as u8,
                 look_feet: o.look_feet.clamp(0, 255) as u8,
                 look_addons: o.look_addons.clamp(0, 255) as u8,
-                look_mount: 0,
+                look_mount: crate::login_out::wire_look_mount(o),
                 look_type_ex: 0,
             }
         };

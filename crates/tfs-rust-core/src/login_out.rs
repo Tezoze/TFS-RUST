@@ -24,8 +24,7 @@ use tfs_rust_net::map_description::{ItemStack, TileContent, send_map_description
 use tfs_rust_net::outgoing::{send_extended_opcode, send_magic_effect, send_otcv8_features};
 use tfs_rust_net::outgoing_extra::{
     send_enter_world, send_fight_modes, send_icons, send_icons_classic, send_inventory_slot_empty,
-    send_otc_features_raw, send_pending_state_entered, send_unjustified_stats_stub,
-    send_world_light,
+    send_otc_features_raw, send_pending_state_entered, send_world_light,
 };
 
 /// `GameFeature` (`src/const.h`) — `ProtocolGame::sendFeatures` (OTCv8), not `sendOTCFeatures`.
@@ -44,6 +43,10 @@ fn skull_byte(s: SkullType) -> u8 {
     }
 }
 
+pub(crate) fn wire_look_mount(o: &Outfit) -> u16 {
+    o.look_mount.clamp(0, i32::from(u16::MAX)) as u16
+}
+
 fn outfit_to_wire(o: &Outfit) -> OutfitWire {
     OutfitWire {
         look_type: o.look_type.max(0) as u16,
@@ -52,7 +55,7 @@ fn outfit_to_wire(o: &Outfit) -> OutfitWire {
         look_legs: o.look_legs.clamp(0, 255) as u8,
         look_feet: o.look_feet.clamp(0, 255) as u8,
         look_addons: o.look_addons.clamp(0, 255) as u8,
-        look_mount: 0,
+        look_mount: wire_look_mount(o),
         look_type_ex: o.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
     }
 }
@@ -69,6 +72,7 @@ fn outfit_wire_visible(base: &crate::creature::CreatureBase) -> OutfitWire {
         if let Some((look_type, look_type_ex, colors)) = base.changed_look() {
             wire.look_type = look_type.max(0) as u16;
             wire.look_type_ex = look_type_ex;
+            wire.look_mount = 0;
             if let Some([head, body, legs, feet]) = colors {
                 wire.look_head = head;
                 wire.look_body = body;
@@ -939,16 +943,7 @@ fn enqueue_initial_login_packets_1098(
     conn_id: ConnId,
     creature_id: CreatureId,
 ) {
-    let (
-        pid,
-        pos,
-        vocation_id,
-        premium_ends_at,
-        equipment_slots,
-        vip_list,
-        with_desc_inv,
-        is_otclient,
-    ) = {
+    let (pid, pos, vocation_id, premium_ends_at, vip_list, with_desc_inv, is_otclient) = {
         let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
@@ -958,7 +953,6 @@ fn enqueue_initial_login_packets_1098(
             p.base.position,
             p.vocation_id,
             p.premium_ends_at,
-            p.equipment_slots,
             p.vip_list.clone(),
             with_desc_inv,
             p.is_otclient(),
@@ -1012,8 +1006,7 @@ fn enqueue_initial_login_packets_1098(
     world.enqueue_outgoing(conn_id, send_magic_effect(pos, 11).into_bytes());
 
     for slot in 1u8..=11 {
-        let idx = (slot - 1) as usize;
-        if let Some(item_id) = equipment_slots[idx] {
+        if let Some(item_id) = world.get_player_inventory_item(creature_id, slot) {
             let Some(item) = world.items.get(item_id) else {
                 world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
                 continue;
@@ -1054,7 +1047,7 @@ fn enqueue_initial_login_packets_1098(
     // Use the centralized helper which correctly computes level_percent, capacity (1/100 oz),
     // offline training time (ms→minutes), etc. — matching C++ `Player::sendStats` (`player.cpp` ~882).
     world.send_player_stats(creature_id);
-    world.enqueue_outgoing(conn_id, send_unjustified_stats_stub().into_bytes());
+    world.send_unjustified_points(creature_id);
     world.enqueue_encoded(
         conn_id,
         world

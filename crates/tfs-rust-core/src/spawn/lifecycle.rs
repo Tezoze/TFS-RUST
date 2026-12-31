@@ -53,6 +53,7 @@ fn monster_outfit_to_base(o: &MonsterOutfit) -> Outfit {
         look_feet: o.look_feet,
         look_addons: o.look_addons,
         look_type_ex: o.look_type_ex,
+        look_mount: 0,
     }
 }
 
@@ -103,6 +104,7 @@ pub(crate) fn npc_appearance_to_outfit(a: &NpcAppearance) -> Outfit {
         look_feet: i32::from(a.look_feet),
         look_addons: i32::from(a.look_addons),
         look_type_ex: i32::from(a.look_type_ex),
+        look_mount: 0,
     }
 }
 

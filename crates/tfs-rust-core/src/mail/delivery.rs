@@ -37,6 +37,8 @@ pub(crate) enum MailPersistState {
 #[derive(Debug, Clone)]
 pub struct PendingMail {
     pub town_id: u32,
+    /// For the inbox (Market goods), not for the depot of `town_id`.
+    pub to_inbox: bool,
     pub records: Vec<ItemRecord>,
     pub item_ids: Vec<ItemId>,
     pub delivered_live: bool,
@@ -95,11 +97,38 @@ impl GameWorld {
             .pending
             .push(PendingMail {
                 town_id,
+                to_inbox: false,
                 records,
                 item_ids: vec![item_id],
                 delivered_live: false,
                 persist: MailPersistState::Queued,
                 senders,
+            });
+        self.spawn_mail_append(guid);
+    }
+
+    /// The same for new things that go into the inbox. They have no other place yet.
+    pub(crate) fn queue_offline_inbox(&mut self, guid: PlayerGuid, items: Vec<ItemId>) {
+        let roots: Vec<(i32, ItemId)> = items.iter().map(|&item| (0, item)).collect();
+        let mut records: Vec<ItemRecord> = Vec::new();
+        if let Err(e) = append_save_item_tree(self, &roots, &mut records) {
+            tracing::error!(%guid, ?e, "things for the inbox of a character cannot be written");
+            self.items_pending_release.extend(items);
+            return;
+        }
+        self.mail
+            .outbox
+            .entry(guid)
+            .or_default()
+            .pending
+            .push(PendingMail {
+                town_id: 0,
+                to_inbox: true,
+                records,
+                item_ids: items,
+                delivered_live: false,
+                persist: MailPersistState::Queued,
+                senders: Vec::new(),
             });
         self.spawn_mail_append(guid);
     }
@@ -130,10 +159,12 @@ impl GameWorld {
         let mut senders = Vec::new();
         for pending in outbox.pending.iter().filter(|p| !p.delivered_live) {
             senders.extend(pending.senders.iter().copied());
-            crate::depot_append::prepend_offset_records(
-                &mut loaded.items.depot,
-                pending.records.clone(),
-            );
+            let table = if pending.to_inbox {
+                &mut loaded.items.inbox
+            } else {
+                &mut loaded.items.depot
+            };
+            crate::depot_append::prepend_offset_records(table, pending.records.clone());
         }
         self.note_mail_delivery_for_save(&senders, guid);
         self.consume_mail_outbox(guid);
@@ -163,19 +194,22 @@ impl GameWorld {
         let Some(outbox) = self.mail.outbox.get_mut(&guid) else {
             return;
         };
-        let jobs: Vec<(u32, Vec<ItemId>)> = outbox
+        let jobs: Vec<(Option<u32>, Vec<ItemId>)> = outbox
             .pending
             .iter_mut()
             .filter(|p| !p.delivered_live)
             .map(|p| {
                 p.delivered_live = true;
-                (p.town_id, p.item_ids.clone())
+                ((!p.to_inbox).then_some(p.town_id), p.item_ids.clone())
             })
             .collect();
         let inflight = outbox.has_inflight();
         for (town_id, ids) in jobs {
             for item_id in ids {
-                self.place_mail_in_depot(cid, town_id, item_id);
+                match town_id {
+                    Some(town_id) => self.place_mail_in_depot(cid, town_id, item_id),
+                    None => self.place_in_inbox(cid, item_id),
+                }
             }
         }
         if !inflight {
@@ -268,21 +302,35 @@ impl GameWorld {
         if outbox.fail_count >= MAX_APPEND_FAILS {
             return;
         }
-        let write = self.mail.last_write + 1;
-        let mut batch = Vec::new();
-        let mut senders = Vec::new();
-        for p in &mut outbox.pending {
-            if p.persist == MailPersistState::Queued && !p.delivered_live {
-                crate::depot_append::prepend_offset_records(&mut batch, p.records.clone());
-                senders.extend(p.senders.iter().copied());
-                p.persist = MailPersistState::InFlight(write);
+        let mut started = Vec::new();
+        // One table at a time: its write works or fails as a whole.
+        for to_inbox in [false, true] {
+            let write = self.mail.last_write + 1;
+            let mut batch = Vec::new();
+            let mut senders = Vec::new();
+            for p in &mut outbox.pending {
+                if p.persist == MailPersistState::Queued
+                    && !p.delivered_live
+                    && p.to_inbox == to_inbox
+                {
+                    crate::depot_append::prepend_offset_records(&mut batch, p.records.clone());
+                    senders.extend(p.senders.iter().copied());
+                    p.persist = MailPersistState::InFlight(write);
+                }
             }
+            if batch.is_empty() {
+                continue;
+            }
+            self.mail.last_write = write;
+            let table = if to_inbox {
+                ItemTable::Inbox
+            } else {
+                ItemTable::Depot
+            };
+            started.push((senders, MailWrite::new(guid, write, table, batch)));
         }
-        if batch.is_empty() {
-            return;
+        for (senders, mail) in started {
+            self.queue_mail_save(&senders, mail);
         }
-        self.mail.last_write = write;
-        let mail = MailWrite::new(guid, write, ItemTable::Depot, batch);
-        self.queue_mail_save(&senders, mail);
     }
 }

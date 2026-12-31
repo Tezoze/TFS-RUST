@@ -113,6 +113,11 @@ pub enum GameCommand {
     },
     /// Offline bank credit written (`tfs-rust-core` `bank.rs`).
     BankCreditFinished { guid: crate::PlayerGuid, ok: bool },
+    /// The database answered a request to the Store (`tfs-rust-core` `store`).
+    Store {
+        guid: crate::PlayerGuid,
+        reply: crate::store::StoreReply,
+    },
     /// A queued player save finished on the I/O pool (`persistence/player_save_queue.rs`).
     PlayerSaveFinished { job: u64, ok: bool },
     /// House policy eviction candidates from async SQL (`EvictFreeAccounts` /

@@ -222,8 +222,7 @@ impl GameWorld {
         append_save_item_tree(self, &roots, &mut inventory)?;
 
         let mut store_roots: Vec<(i32, ItemId)> = Vec::new();
-        if let Some(idx) = slot_to_array_index(11)
-            && let Some(root_iid) = player.equipment_slots[idx]
+        if let Some(root_iid) = player.store_inbox_root
             && let Some(cont) = self.container_registry.get(root_iid)
         {
             for &child in &cont.items {

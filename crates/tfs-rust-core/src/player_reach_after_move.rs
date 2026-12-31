@@ -1,5 +1,5 @@
-//! What a player loses when they move: windows on containers out of reach and a trade
-//! they can no longer hold. Runs after every relocation (walk, push, teleport, server move).
+//! What a player loses when they move: windows on containers out of reach, a trade they can
+//! no longer hold and, in a protection zone, their mount. Runs after every relocation (walk, push, teleport, server move).
 //!
 //! Corpus: `cract.cc:1528-1572` `TCreature::NotifyGo` (open containers, then the trade).
 
@@ -15,6 +15,7 @@ impl GameWorld {
         }
         self.auto_close_containers_for_player(cid);
         self.player_check_trade_walk(cid);
+        self.mount_after_move(cid);
     }
 }
 

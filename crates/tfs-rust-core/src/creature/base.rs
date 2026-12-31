@@ -37,6 +37,8 @@ pub struct Outfit {
     /// 772 `TOutfit::ObjectType`: the object shown when `look_type` is 0
     /// (`Outfit = (0,TypeID)` in `.npc` / `.mon`, `sending.cc` AddOutfit).
     pub look_type_ex: i32,
+    /// Look of the mount the player rides (10.98); 0: on foot.
+    pub look_mount: i32,
 }
 
 impl Default for Outfit {
@@ -49,6 +51,7 @@ impl Default for Outfit {
             look_feet: 0,
             look_addons: 0,
             look_type_ex: 0,
+            look_mount: 0,
         }
     }
 }

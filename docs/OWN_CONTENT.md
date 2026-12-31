@@ -131,6 +131,7 @@ monster's file. `onLogin`, `onLogout` and `onAdvance` run for every player witho
 | `onDeath(creature, corpse, killer, mostDamageKiller, lastHitUnjustified, mostDamageUnjustified)` | It died | |
 | `onTextEdit(player, item, text)` | A player writes on an item | `false` refuses |
 | `onExtendedOpcode(player, opcode, buffer)` | A message of a modified OTClient; answer with `player:sendExtendedOpcode(opcode, buffer)` | |
+| `onModalWindow(player, id, buttonId, choiceId)` | 10.98: the answer to `ModalWindow(id, title, text)` that `:sendToPlayer(player)` showed; the choice is 255 when there was none | |
 
 `onHealthChange` does not run for regeneration, food or `addHealth`. `origin` is 1 for poison, fire, energy
 and fields, 2 for spells and runes, 3 for melee and 4 for distance weapons and wands.

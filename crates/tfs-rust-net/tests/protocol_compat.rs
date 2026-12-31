@@ -19,7 +19,7 @@ use tfs_rust_net::outgoing::{
     send_creature_health, send_extended_opcode, send_magic_effect, send_otcv8_features, send_ping,
     send_ping_back, send_text_message,
 };
-use tfs_rust_net::outgoing_extra::send_unjustified_stats_stub;
+use tfs_rust_net::outgoing_extra::{UnjustifiedPoints, send_unjustified_points};
 use tfs_rust_net::{NetworkMessage, item_encode::write_item_template};
 
 /// `GameFeature::GameExtendedOpcode` / `GameItemTooltip` (`src/const.h`) — same pair as `ProtocolGame::sendFeatures`.
@@ -263,12 +263,12 @@ fn map_description_stub_encoding() {
 
 /// `docs/OTCLIENT_INFO.md` §1 — `parseUnjustifiedStats`: opcode + 7× u8.
 #[test]
-fn unjustified_stats_stub_is_seven_payload_bytes() {
-    let m = send_unjustified_stats_stub();
-    let b = m.as_bytes();
-    assert_eq!(b.len(), 1 + 7);
-    assert_eq!(b[0], 0xB7);
-    assert!(b[1..].iter().all(|&x| x == 0));
+fn unjustified_points_are_seven_payload_bytes() {
+    let m = send_unjustified_points(UnjustifiedPoints {
+        spans: [(33, 2), (20, 4), (10, 9)],
+        skull_days: 7,
+    });
+    assert_eq!(m.as_bytes(), [0xB7, 33, 2, 20, 4, 10, 9, 7]);
 }
 
 /// `docs/OTCLIENT_INFO.md` §2 — 13 skills with `GameAdditionalSkills`: 35 + 24 bytes after opcode.

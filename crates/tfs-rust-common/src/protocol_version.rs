@@ -60,6 +60,16 @@ pub struct ProtocolCaps {
     pub creature_type_byte: bool,
     pub outfit_addons: bool,
     pub outfit_mount: bool,
+    /// "Browse Field" (0xCB), and the arrow up from a container on a field to it.
+    pub browse_field: bool,
+    /// Market (0xF4-0xF8 sent, 0xF6-0xF9 received). From 9.4.
+    pub market: bool,
+    /// Dialogs of the server with buttons and choices (0xFA, answer 0xF9). From 9.6.
+    pub modal_windows: bool,
+    /// "Unjustified Points" (0xB7). From 10.5.
+    pub unjustified_points: bool,
+    /// The Store with Tibia Coins (0xFA-0xFE and 0xEF sent), and the Store inbox. From 10.5.
+    pub store: bool,
     pub speed_halved: bool,
     pub stats_u64_experience: bool,
     pub stats_capacity_u32: bool,
@@ -201,6 +211,11 @@ impl ProtocolCaps {
                 creature_type_byte: false,
                 outfit_addons: v >= 780,
                 outfit_mount: false,
+                browse_field: false,
+                market: false,
+                modal_windows: false,
+                unjustified_points: false,
+                store: false,
                 speed_halved: false,
                 stats_u64_experience: false,
                 stats_capacity_u32: v >= 840,
@@ -255,6 +270,11 @@ impl ProtocolCaps {
                 creature_type_byte: true,
                 outfit_addons: true,
                 outfit_mount: true,
+                browse_field: true,
+                market: true,
+                modal_windows: true,
+                unjustified_points: true,
+                store: true,
                 speed_halved: true,
                 stats_u64_experience: true,
                 stats_capacity_u32: true,
