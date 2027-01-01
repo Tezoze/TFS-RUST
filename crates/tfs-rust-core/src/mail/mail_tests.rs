@@ -1,5 +1,6 @@
 use super::*;
 use crate::container::Container;
+use crate::ids::CreatureId;
 use crate::item::Item;
 use crate::test_support::{
     beat_driven_test_world, ensure_walkable_tile, insert_player, test_player,
@@ -180,6 +181,163 @@ fn letter_to_online_player_stamps_and_lands_in_town_locker() {
         last, 1,
         "mail must mark last_depot_id so logout saves the locker"
     );
+}
+
+fn online_player(world: &mut crate::game_world::GameWorld, name: &str, guid: u32) -> CreatureId {
+    let start = Position::new(81, 80, 7);
+    ensure_walkable_tile(&mut world.map, start, ItemTypeId(100));
+    let mut p = test_player(name, start);
+    p.guid = PlayerGuid::new(guid);
+    if let Some(b) = p.persist.as_mut() {
+        b.player_row.id = guid as i32;
+    }
+    let cid = insert_player(world, p);
+    world.player_by_name.insert(name.into(), cid);
+    world.player_by_guid.insert(PlayerGuid::new(guid), cid);
+    cid
+}
+
+/// `sender` drops a letter to `to` from the hand onto the mailbox.
+fn mail_letter(
+    world: &mut crate::game_world::GameWorld,
+    sender: CreatureId,
+    pos: Position,
+    to: &str,
+) {
+    let mut letter = Item::new_single(ITEM_LETTER);
+    letter.set_text(format!("{to}\nThais\nHi"));
+    let letter_id = world.items.insert(letter);
+    world.note_item_move_for_house_save(
+        Some(sender),
+        &Cylinder::Inventory {
+            player_id: sender,
+            slot: 10,
+        },
+        &Cylinder::Tile { pos },
+    );
+    world
+        .internal_add_item_to_tile(pos, letter_id, crate::cylinder::CylinderFlags::NONE)
+        .expect("drop letter");
+}
+
+fn with_scheduler(world: &mut crate::game_world::GameWorld) {
+    let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
+    world.scheduler = Some(std::rc::Rc::new(crate::scheduler::Scheduler::new(
+        tx,
+        tokio::runtime::Handle::current(),
+    )));
+}
+
+/// The recipient's save carries the sender, or a crash gives the sender the letter back.
+#[test]
+fn mail_to_an_online_player_is_saved_with_the_sender() {
+    let (mut world, pos) = setup_mailbox_world();
+    let sender = online_player(&mut world, "Sender", 41);
+    let hero = online_player(&mut world, "Hero", 42);
+    mail_letter(&mut world, sender, pos, "Hero");
+
+    let mut datas = vec![world.build_player_save_data(hero).expect("snapshot")];
+    world.take_linked_house_saves(&mut datas);
+    let guids: Vec<i32> = datas.iter().map(|d| d.player.id).collect();
+    assert_eq!(guids, vec![42, 41]);
+}
+
+/// The write into an offline character's depot saves the sender in the same job.
+#[test]
+fn mail_to_an_offline_player_is_one_job_with_the_sender() {
+    let _rt = crate::test_support::test_runtime().enter();
+    let (mut world, pos) = setup_mailbox_world();
+    with_scheduler(&mut world);
+    world.houses.name_to_guid.insert("Offline".into(), 99);
+    let sender = online_player(&mut world, "Sender", 41);
+    world.player_saves.begin_step();
+    mail_letter(&mut world, sender, pos, "Offline");
+
+    let (_, jobs) = world.player_saves.take_for_flush();
+    assert_eq!(jobs.len(), 1);
+    let saved: Vec<i32> = jobs[0].players.iter().map(|d| d.player.id).collect();
+    assert_eq!(saved, vec![41]);
+    let mail = jobs[0].mail.as_ref().expect("the mail rides in the job");
+    assert_eq!(mail.guid, PlayerGuid::new(99));
+}
+
+/// `TFS_TEST_DATABASE_URL=mysql://… cargo test -p tfs-rust-core offline_mail_commits -- --ignored`
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs an empty scratch MariaDB"]
+async fn offline_mail_commits_with_the_sender_and_only_once() {
+    use crate::mail::append_gate::MailWrite;
+    use tfs_rust_db::items::{ItemRecord, ItemStore, ItemTable};
+    let url = std::env::var("TFS_TEST_DATABASE_URL").expect("TFS_TEST_DATABASE_URL");
+    let db = tfs_rust_db::pool::DbPool::connect(&url, &Default::default())
+        .await
+        .expect("connect");
+    let dir = tfs_rust_db::resolve_migrations_dir().expect("migrations dir");
+    tfs_rust_db::run_migrations(&db, &dir)
+        .await
+        .expect("migrations");
+    for sql in [
+        "DELETE FROM accounts WHERE id = 9411",
+        "INSERT INTO accounts (id, name, password) VALUES (9411, 'mailtest', 'x')",
+        "INSERT INTO players (id, name, account_id, conditions) VALUES \
+         (9441, 'Mail Sender', 9411, ''), (9499, 'Mail Target', 9411, '')",
+    ] {
+        db.lua_execute(sql).await.expect(sql);
+    }
+    let store = ItemStore::new(&db);
+    let letter = |sid| ItemRecord {
+        pid: 10,
+        sid,
+        itemtype: ITEM_LETTER.get(),
+        count: 1,
+        attributes: Vec::new(),
+    };
+    let count = async |id, table| store.load_items(id, table).await.expect("rows").len();
+
+    let (mut world, pos) = setup_mailbox_world();
+    with_scheduler(&mut world);
+    world.save_db = db.clone();
+    world.houses.name_to_guid.insert("Mail Target".into(), 9499);
+    let sender = online_player(&mut world, "Mail Sender", 9441);
+
+    // The sender's last save still holds the letter. A write that fails moves nothing.
+    store
+        .save_items(9441, ItemTable::Inventory, &[letter(101)])
+        .await
+        .expect("last save");
+    let player = world.build_player_save_data(sender).expect("snapshot");
+    let players = PlayerStore::new(&db);
+    let write = async |target: u32, batch| {
+        let mail = MailWrite::new(PlayerGuid::new(target), 1, ItemTable::Depot, batch);
+        // Twice, as a retry after a commit whose answer was lost.
+        for _ in 0..2 {
+            let rows = mail.rows(&db).await?;
+            players
+                .save_players_and_world(&[&player], &Default::default(), None, Some(rows))
+                .await?;
+        }
+        Ok::<_, tfs_rust_db::DbError>(())
+    };
+    write(9499, vec![letter(101), letter(101)])
+        .await
+        .expect_err("two rows with one sid are refused");
+    assert_eq!(count(9441, ItemTable::Inventory).await, 1);
+    assert_eq!(count(9499, ItemTable::Depot).await, 0);
+
+    // The real path: off the sender and into the depot in one go.
+    mail_letter(&mut world, sender, pos, "Mail Target");
+    crate::persistence::player_save_queue::drain_player_save_queue(&mut world).await;
+    assert_eq!(count(9441, ItemTable::Inventory).await, 0);
+    assert_eq!(count(9499, ItemTable::Depot).await, 1);
+
+    write(9499, vec![letter(101)]).await.expect("mail");
+    assert_eq!(
+        count(9499, ItemTable::Depot).await,
+        2,
+        "a retry adds nothing"
+    );
+    write(9498, vec![letter(101)])
+        .await
+        .expect("a deleted recipient does not hold up the sender's save");
 }
 
 #[test]
@@ -540,7 +698,7 @@ fn start_mail_write(
     for p in &mut world.mail.outbox.get_mut(&guid).expect("outbox").pending {
         if p.persist == MailPersistState::Queued {
             crate::depot_append::prepend_offset_records(&mut batch, p.records.clone());
-            p.persist = MailPersistState::InFlight;
+            p.persist = MailPersistState::InFlight(1);
         }
     }
     batch
@@ -555,7 +713,7 @@ fn finish_mail_write(
 ) {
     *db = crate::mail::append_gate::rows_with_mail(Ok::<_, ()>(std::mem::take(db)), batch)
         .expect("rows");
-    world.apply_mail_delivery_finished(guid, true);
+    world.apply_mail_delivery_finished(guid, 1, true);
 }
 
 fn queue_offline_parcel(world: &mut crate::game_world::GameWorld, pos: Position) -> ItemId {
@@ -665,7 +823,7 @@ fn failed_append_keeps_outbox() {
     let (mut world, pos) = setup_mailbox_world();
     let letter_id = queue_offline_letter(&mut world, pos);
     start_mail_write(&mut world, PlayerGuid::new(99));
-    world.apply_mail_delivery_finished(PlayerGuid::new(99), false);
+    world.apply_mail_delivery_finished(PlayerGuid::new(99), 1, false);
     let pending = &world
         .mail
         .outbox

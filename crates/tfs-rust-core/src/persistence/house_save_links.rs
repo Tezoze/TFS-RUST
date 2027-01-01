@@ -1,4 +1,4 @@
-//! Saves a house together with the players who moved items into or out of it.
+//! Saves houses and players who exchanged items together, in one transaction.
 //!
 //! 772 reference: house items are map objects and reach disk only through `SaveMap`
 //! (`map.cc:1279`), at the daily reboot (`main.cc:419-431`) or a clean exit. A logout
@@ -15,8 +15,12 @@
 //! transaction, and their links are dropped. A house and the players who exchanged items
 //! with it therefore always roll back to the same moment.
 //!
-//! Not covered, as in 772: an item thrown from a house onto open ground and picked up from
-//! there (ground is never saved), and items that change without a move (decay, use).
+//! Open ground is never saved, but it passes items on: A drops one, B picks it up and logs
+//! out, the server crashes, and A's last save still holds it. So each open field remembers
+//! who put items on it and was not saved since, and whoever picks something up there is
+//! linked to them.
+//!
+//! Not covered: items that change without a move (decay, use).
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use tfs_rust_db::{HouseTilesSave, PlayerSaveData};
@@ -25,68 +29,87 @@ use crate::creature::CreatureKind;
 use crate::cylinder::Cylinder;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
-use tfs_rust_common::PlayerGuid;
+use tfs_rust_common::{PlayerGuid, Position};
+
+/// Something whose items a save writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum SaveNode {
+    House(u32),
+    Player(PlayerGuid),
+}
 
 /// Unsaved item exchanges between houses and players since their last save.
 #[derive(Debug, Default)]
 pub struct HouseSaveLinks {
-    house_players: FxHashMap<u32, FxHashSet<PlayerGuid>>,
-    player_houses: FxHashMap<PlayerGuid, FxHashSet<u32>>,
-    house_houses: FxHashMap<u32, FxHashSet<u32>>,
+    links: FxHashMap<SaveNode, FxHashSet<SaveNode>>,
+    /// Who put items on an open field and was not saved since. Kept per field, not per
+    /// item: stacks merge and split and bags are filled on the ground, so this may name
+    /// too many droppers but never misses one.
+    dropped_at: FxHashMap<Position, FxHashSet<SaveNode>>,
+    /// The fields of `dropped_at` that name this node.
+    drops_of: FxHashMap<SaveNode, FxHashSet<Position>>,
 }
 
 impl HouseSaveLinks {
-    fn link_house_player(&mut self, house: u32, guid: PlayerGuid) {
-        self.house_players.entry(house).or_default().insert(guid);
-        self.player_houses.entry(guid).or_default().insert(house);
+    fn link(&mut self, a: SaveNode, b: SaveNode) {
+        if a != b {
+            self.links.entry(a).or_default().insert(b);
+            self.links.entry(b).or_default().insert(a);
+        }
     }
 
-    fn link_houses(&mut self, a: u32, b: u32) {
-        self.house_houses.entry(a).or_default().insert(b);
-        self.house_houses.entry(b).or_default().insert(a);
+    fn note_dropped(&mut self, pos: Position, by: SaveNode) {
+        self.dropped_at.entry(pos).or_default().insert(by);
+        self.drops_of.entry(by).or_default().insert(pos);
+    }
+
+    fn droppers_at(&self, pos: Position) -> Vec<SaveNode> {
+        self.dropped_at
+            .get(&pos)
+            .map_or_else(Vec::new, |nodes| nodes.iter().copied().collect())
+    }
+
+    /// Remove `node`'s links and return them. Its save no longer holds what it dropped,
+    /// so its drops are forgotten as well.
+    fn take_node(&mut self, node: SaveNode) -> FxHashSet<SaveNode> {
+        for pos in self.drops_of.remove(&node).unwrap_or_default() {
+            if let Some(nodes) = self.dropped_at.get_mut(&pos) {
+                nodes.remove(&node);
+                if nodes.is_empty() {
+                    self.dropped_at.remove(&pos);
+                }
+            }
+        }
+        self.links.remove(&node).unwrap_or_default()
     }
 
     /// Whether a house has unsaved exchanges with a player or another house.
     pub fn house_is_linked(&self, house: u32) -> bool {
-        self.house_players.contains_key(&house) || self.house_houses.contains_key(&house)
+        self.links.contains_key(&SaveNode::House(house))
     }
 
-    /// Remove and return everything linked to `guids`, followed transitively:
-    /// (houses, players). The seed players are not in the returned players.
-    fn take_component(&mut self, guids: &[PlayerGuid]) -> (Vec<u32>, Vec<PlayerGuid>) {
-        let seeds: FxHashSet<PlayerGuid> = guids.iter().copied().collect();
-        let mut players: Vec<PlayerGuid> = guids.to_vec();
-        let mut houses: Vec<u32> = Vec::new();
-        let mut seen_players = seeds.clone();
-        let mut seen_houses = FxHashSet::default();
-        let mut pi = 0;
-        let mut hi = 0;
-        while pi < players.len() || hi < houses.len() {
-            while pi < players.len() {
-                let guid = players[pi];
-                pi += 1;
-                for h in self.player_houses.remove(&guid).unwrap_or_default() {
-                    if seen_houses.insert(h) {
-                        houses.push(h);
-                    }
-                }
-            }
-            while hi < houses.len() {
-                let h = houses[hi];
-                hi += 1;
-                for g in self.house_players.remove(&h).unwrap_or_default() {
-                    if seen_players.insert(g) {
-                        players.push(g);
-                    }
-                }
-                for other in self.house_houses.remove(&h).unwrap_or_default() {
-                    if seen_houses.insert(other) {
-                        houses.push(other);
-                    }
+    /// Remove and return `seeds` and everything linked to them, followed transitively:
+    /// (houses, players).
+    fn take_component(&mut self, seeds: &[SaveNode]) -> (Vec<u32>, Vec<PlayerGuid>) {
+        let mut queue: Vec<SaveNode> = seeds.to_vec();
+        let mut seen: FxHashSet<SaveNode> = queue.iter().copied().collect();
+        let mut next = 0;
+        while let Some(&node) = queue.get(next) {
+            next += 1;
+            for other in self.take_node(node) {
+                if seen.insert(other) {
+                    queue.push(other);
                 }
             }
         }
-        players.retain(|g| !seeds.contains(g));
+        let mut houses = Vec::new();
+        let mut players = Vec::new();
+        for node in queue {
+            match node {
+                SaveNode::House(h) => houses.push(h),
+                SaveNode::Player(g) => players.push(g),
+            }
+        }
         houses.sort_unstable();
         (houses, players)
     }
@@ -95,20 +118,21 @@ impl HouseSaveLinks {
 /// Which save an item's holder belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SaveHolder {
-    House(u32),
-    Player(PlayerGuid),
+    Saved(SaveNode),
+    /// An open field: never saved with a player.
+    Ground(Position),
     Other,
 }
 
 impl GameWorld {
-    fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
+    pub(crate) fn player_guid_of(&self, cid: CreatureId) -> Option<PlayerGuid> {
         match self.creatures.get(cid)? {
             CreatureKind::Player(p) => Some(p.guid),
             CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
         }
     }
 
-    /// The house or player whose save holds whatever sits in `cyl`.
+    /// The house or player whose save holds whatever sits in `cyl`, or the open field.
     fn save_holder_of(&self, cyl: &Cylinder) -> SaveHolder {
         let root_parent = match *cyl {
             Cylinder::Container { item_id, .. } => {
@@ -125,10 +149,14 @@ impl GameWorld {
         match root_parent {
             // A hooked wall next to a house is saved with it (`houses.c` `CleanHouseField`).
             Cylinder::Tile { pos } => crate::house::house_field_owner(self, pos)
-                .map_or(SaveHolder::Other, SaveHolder::House),
+                .map_or(SaveHolder::Ground(pos), |h| {
+                    SaveHolder::Saved(SaveNode::House(h))
+                }),
             Cylinder::Inventory { player_id, .. } => self
                 .player_guid_of(player_id)
-                .map_or(SaveHolder::Other, SaveHolder::Player),
+                .map_or(SaveHolder::Other, |g| {
+                    SaveHolder::Saved(SaveNode::Player(g))
+                }),
             Cylinder::Container { .. } => SaveHolder::Other,
         }
     }
@@ -140,37 +168,49 @@ impl GameWorld {
         from: &Cylinder,
         to: &Cylinder,
     ) {
-        let sides = [self.save_holder_of(from), self.save_holder_of(to)];
-        let houses: Vec<u32> = sides
-            .iter()
-            .filter_map(|s| match s {
-                SaveHolder::House(h) => Some(*h),
-                SaveHolder::Player(_) | SaveHolder::Other => None,
-            })
-            .collect();
-        if houses.is_empty() {
-            return;
-        }
-        let mut guids: Vec<PlayerGuid> = sides
-            .iter()
-            .filter_map(|s| match s {
-                SaveHolder::Player(g) => Some(*g),
-                SaveHolder::House(_) | SaveHolder::Other => None,
-            })
-            .collect();
-        if let Some(g) = acting_player.and_then(|a| self.player_guid_of(a)) {
-            guids.push(g);
-        }
+        let actor = acting_player
+            .and_then(|a| self.player_guid_of(a))
+            .map(SaveNode::Player);
+        // An item dropped on a hole or stairs lands on another field.
+        let to = match *to {
+            Cylinder::Tile { pos } => Cylinder::Tile {
+                pos: self.floor_change_chain_item(pos).0,
+            },
+            other @ (Cylinder::Inventory { .. } | Cylinder::Container { .. }) => other,
+        };
+        let (from, to) = (self.save_holder_of(from), self.save_holder_of(&to));
         let links = &mut self.houses.save_links;
-        if let [a, b] = houses[..]
-            && a != b
-        {
-            links.link_houses(a, b);
-        }
-        for &h in &houses {
-            for &g in &guids {
-                links.link_house_player(h, g);
+        // A depot has no holder of its own: it is the acting player's.
+        let sources = match from {
+            SaveHolder::Saved(node) => vec![node],
+            SaveHolder::Ground(pos) => links.droppers_at(pos),
+            SaveHolder::Other => actor.into_iter().collect(),
+        };
+        match to {
+            SaveHolder::Saved(node) => sources.iter().for_each(|&s| links.link(s, node)),
+            SaveHolder::Ground(pos) => sources.iter().for_each(|&s| links.note_dropped(pos, s)),
+            SaveHolder::Other => {
+                if let Some(actor) = actor {
+                    sources.iter().for_each(|&s| links.link(s, actor));
+                }
             }
+        }
+        for side in [from, to] {
+            if let (SaveHolder::Saved(house @ SaveNode::House(_)), Some(actor)) = (side, actor) {
+                links.link(house, actor);
+            }
+        }
+    }
+
+    /// Whose last save may still hold what lies on `pos`: the senders of mail there.
+    pub(crate) fn unsaved_droppers_at(&self, pos: Position) -> Vec<SaveNode> {
+        self.houses.save_links.droppers_at(pos)
+    }
+
+    /// Mail of `senders` went into the depot of `to`, who is online or logging in.
+    pub(crate) fn note_mail_delivery_for_save(&mut self, senders: &[SaveNode], to: PlayerGuid) {
+        for &sender in senders {
+            self.houses.save_links.link(sender, SaveNode::Player(to));
         }
     }
 
@@ -180,18 +220,29 @@ impl GameWorld {
         &mut self,
         datas: &mut Vec<PlayerSaveData>,
     ) -> HouseTilesSave {
-        let guids: Vec<PlayerGuid> = datas
+        let seeds: Vec<SaveNode> = datas
             .iter()
             .filter_map(|d| u32::try_from(d.player.id).ok())
-            .map(PlayerGuid::new)
+            .map(|id| SaveNode::Player(PlayerGuid::new(id)))
             .collect();
-        let (house_ids, players) = self.houses.save_links.take_component(&guids);
-        if house_ids.is_empty() {
-            return HouseTilesSave::default();
-        }
+        self.take_saves_of(&seeds, datas)
+    }
+
+    /// Add the online players among `seeds` and all they are linked to, unless `datas`
+    /// has them already, and return the tile rows of the houses.
+    pub(crate) fn take_saves_of(
+        &mut self,
+        seeds: &[SaveNode],
+        datas: &mut Vec<PlayerSaveData>,
+    ) -> HouseTilesSave {
+        let held: FxHashSet<i32> = datas.iter().map(|d| d.player.id).collect();
+        let (house_ids, players) = self.houses.save_links.take_component(seeds);
         for guid in players {
+            if i32::try_from(guid.get()).is_ok_and(|id| held.contains(&id)) {
+                continue;
+            }
             let Some(&cid) = self.player_by_guid.get(&guid) else {
-                // Logged out already: its logout save took the same houses with it.
+                // Logged out already: its logout save settled these links.
                 continue;
             };
             match self.build_player_save_data(cid) {
@@ -211,12 +262,12 @@ impl GameWorld {
 mod tests {
     use super::*;
     use crate::cylinder::CylinderFlags;
+    use crate::ids::ItemId;
     use crate::inventory::InventorySlot;
     use crate::item::Item;
     use crate::test_support::{ensure_walkable_tile, insert_player, minimal_world, test_player};
     use crate::tile::{HouseTile, Tile, TileBody};
     use tfs_rust_common::ItemTypeId;
-    use tfs_rust_common::Position;
     use tfs_rust_common::enums::ZoneType;
 
     const HOUSE: u32 = 7;
@@ -393,27 +444,158 @@ mod tests {
         );
     }
 
+    fn walk_item(
+        world: &mut GameWorld,
+        actor: Option<CreatureId>,
+        from: Cylinder,
+        to: Cylinder,
+        item: ItemId,
+    ) {
+        world
+            .internal_move_item(actor, from, to, item, 1, CylinderFlags::NONE, None)
+            .expect("move item");
+    }
+
+    fn saved_with(world: &mut GameWorld, cid: CreatureId) -> (Vec<i32>, Vec<u32>) {
+        let mut datas = vec![world.build_player_save_data(cid).expect("snapshot")];
+        let houses = world.take_linked_house_saves(&mut datas);
+        (
+            datas.iter().map(|d| d.player.id).collect(),
+            houses.house_ids,
+        )
+    }
+
+    const HOUSE_POS: Position = Position {
+        x: 100,
+        y: 100,
+        z: 7,
+    };
+    const GROUND: Position = Position {
+        x: 100,
+        y: 101,
+        z: 7,
+    };
+    const GROUND_2: Position = Position {
+        x: 101,
+        y: 101,
+        z: 7,
+    };
+
+    /// A house, two open fields, and players 1 and 2; player 1 holds the returned sword.
+    fn ground_world() -> (GameWorld, CreatureId, CreatureId, ItemId) {
+        let mut world = world_with_house(HOUSE_POS);
+        for pos in [GROUND, GROUND_2] {
+            ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+        }
+        let a = online_player(
+            &mut world,
+            "Dropper",
+            PlayerGuid::new(1),
+            Position::new(99, 100, 7),
+        );
+        let b = online_player(
+            &mut world,
+            "Taker",
+            PlayerGuid::new(2),
+            Position::new(101, 100, 7),
+        );
+        let sword = world.items.insert(Item::new_single(SWORD));
+        world
+            .internal_add_item_to_inventory_slot(a, InventorySlot::Ammo as u8, sword)
+            .expect("equip sword");
+        (world, a, b, sword)
+    }
+
+    /// A drops a sword on open ground, it is shoved to the next field, and B picks it up.
+    /// B's save must carry A, or a crash gives A the sword back from the last save.
+    #[test]
+    fn a_pickup_from_open_ground_is_saved_with_the_dropper() {
+        let (mut world, a, b, sword) = ground_world();
+        let (here, there) = (
+            Cylinder::Tile { pos: GROUND },
+            Cylinder::Tile { pos: GROUND_2 },
+        );
+        walk_item(&mut world, Some(a), hand(a), here, sword);
+        walk_item(&mut world, None, here, there, sword);
+        walk_item(&mut world, Some(b), there, anywhere(b), sword);
+        assert_eq!(saved_with(&mut world, b), (vec![2, 1], vec![]));
+        assert_eq!(
+            saved_with(&mut world, b),
+            (vec![2], vec![]),
+            "links are settled"
+        );
+    }
+
+    /// A tile rule (teleporter, `doRelocate`) moves the item without `internal_move_item`.
+    #[test]
+    fn a_relocated_item_still_names_its_dropper() {
+        let (mut world, a, b, sword) = ground_world();
+        walk_item(
+            &mut world,
+            Some(a),
+            hand(a),
+            Cylinder::Tile { pos: GROUND },
+            sword,
+        );
+        assert!(world.move_tile_item_or_restore(GROUND, GROUND_2, sword, CylinderFlags::NONE));
+        walk_item(
+            &mut world,
+            Some(b),
+            Cylinder::Tile { pos: GROUND_2 },
+            anywhere(b),
+            sword,
+        );
+        assert_eq!(saved_with(&mut world, b), (vec![2, 1], vec![]));
+    }
+
+    /// Once the dropper is saved without the item, a later pickup cannot duplicate it.
+    #[test]
+    fn a_dropper_saved_since_the_drop_is_not_linked() {
+        let (mut world, a, b, sword) = ground_world();
+        let here = Cylinder::Tile { pos: GROUND };
+        walk_item(&mut world, Some(a), hand(a), here, sword);
+        assert_eq!(saved_with(&mut world, a), (vec![1], vec![]));
+        walk_item(&mut world, Some(b), here, anywhere(b), sword);
+        assert_eq!(saved_with(&mut world, b), (vec![2], vec![]));
+    }
+
+    /// Thrown out of a house onto the street and picked up there: the house joins too.
+    #[test]
+    fn a_pickup_of_an_item_thrown_out_of_a_house_carries_the_house() {
+        let (mut world, a, b, sword) = ground_world();
+        let (house, here) = (
+            Cylinder::Tile { pos: HOUSE_POS },
+            Cylinder::Tile { pos: GROUND },
+        );
+        walk_item(&mut world, Some(a), hand(a), house, sword);
+        walk_item(&mut world, Some(a), house, here, sword);
+        walk_item(&mut world, Some(b), here, anywhere(b), sword);
+        assert_eq!(saved_with(&mut world, b), (vec![2, 1], vec![HOUSE]));
+    }
+
     #[test]
     fn component_follows_houses_and_players_and_is_removed() {
+        use SaveNode::House;
+        let player = |guid| SaveNode::Player(PlayerGuid::new(guid));
         let mut links = HouseSaveLinks::default();
         // Player 1 took from house 10; player 2 put into house 10 and took from house 11;
         // house 11 and house 12 swapped an item; player 3 touched only house 13.
-        links.link_house_player(10, PlayerGuid::new(1));
-        links.link_house_player(10, PlayerGuid::new(2));
-        links.link_house_player(11, PlayerGuid::new(2));
-        links.link_houses(11, 12);
-        links.link_house_player(13, PlayerGuid::new(3));
+        links.link(House(10), player(1));
+        links.link(House(10), player(2));
+        links.link(House(11), player(2));
+        links.link(House(11), House(12));
+        links.link(House(13), player(3));
 
-        let (houses, players) = links.take_component(&[PlayerGuid::new(1)]);
+        let (houses, players) = links.take_component(&[player(1)]);
         assert_eq!(houses, vec![10, 11, 12]);
-        assert_eq!(players, vec![PlayerGuid::new(2)]);
+        assert_eq!(players, vec![PlayerGuid::new(1), PlayerGuid::new(2)]);
         assert!(!links.house_is_linked(10));
         assert!(!links.house_is_linked(12));
         assert!(links.house_is_linked(13));
 
-        let (houses, players) = links.take_component(&[PlayerGuid::new(2)]);
-        assert!(houses.is_empty() && players.is_empty());
-        let (houses, players) = links.take_component(&[PlayerGuid::new(3)]);
-        assert_eq!((houses, players), (vec![13], vec![]));
+        let (houses, players) = links.take_component(&[player(2)]);
+        assert_eq!((houses, players), (vec![], vec![PlayerGuid::new(2)]));
+        let (houses, players) = links.take_component(&[player(3)]);
+        assert_eq!((houses, players), (vec![13], vec![PlayerGuid::new(3)]));
     }
 }

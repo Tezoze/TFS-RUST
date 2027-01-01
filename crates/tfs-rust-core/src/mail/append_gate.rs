@@ -1,27 +1,62 @@
-//! When the database write of offline mail may run, and what it writes.
+//! What the database write of offline mail writes, and when a failed one runs again.
 //!
 //! No 7.72 counterpart: `SendMails` (`moveuse.cc:712-919`) prepends to the character file
-//! on the game thread. Here the depot rows are loaded, extended and written back on the
-//! I/O pool, so that write must not overlap the recipient's own save, and must never
-//! start from rows it failed to read.
+//! on the game thread. Here the write is a job of the player save queue, behind any save
+//! of the recipient still on its way, and never starts from rows it failed to read.
 
 use tfs_rust_common::PlayerGuid;
-use tfs_rust_db::items::ItemRecord;
+use tfs_rust_db::items::{ItemRecord, ItemStore, ItemTable};
+use tfs_rust_db::{DbError, DbPool, OfflineItems};
+use tokio::sync::OnceCell;
 
 use crate::game_world::GameWorld;
 
-impl GameWorld {
-    /// Whether the depot append for `guid` may start now.
-    ///
-    /// Not while a save of that character is queued or being written (a logout save, a
-    /// retry after a database error): the append reads the depot rows first, so it would
-    /// put back the rows from before that save. [`Self::resume_mail_appends`] starts it
-    /// once the save is done.
-    pub(crate) fn mail_append_may_start(&self, guid: PlayerGuid) -> bool {
-        !self.player_saves.has_pending_save(guid)
+/// Mail on its way into one table of an offline character.
+pub(crate) struct MailWrite {
+    pub(crate) guid: PlayerGuid,
+    /// `MailPersistState::InFlight` number, for the ack.
+    pub(crate) write: u64,
+    table: ItemTable,
+    batch: Vec<ItemRecord>,
+    /// The table's rows with the mail in front. Read once: a retry after a commit whose
+    /// answer was lost writes the same rows, not the mail a second time.
+    rows: OnceCell<OfflineItems>,
+}
+
+impl MailWrite {
+    pub(crate) fn new(
+        guid: PlayerGuid,
+        write: u64,
+        table: ItemTable,
+        batch: Vec<ItemRecord>,
+    ) -> Self {
+        Self {
+            guid,
+            write,
+            table,
+            batch,
+            rows: OnceCell::new(),
+        }
     }
 
-    /// Start the appends that were waiting for a character save. Called on every save ack.
+    /// Call only when this job's turn has come, so the rows are the current ones.
+    pub(crate) async fn rows(&self, db: &DbPool) -> Result<&OfflineItems, DbError> {
+        self.rows
+            .get_or_try_init(|| async {
+                let player_id = self.guid.get() as i32;
+                let loaded = ItemStore::new(db).load_items(player_id, self.table).await;
+                Ok(OfflineItems {
+                    player_id,
+                    table: self.table,
+                    rows: rows_with_mail(loaded, self.batch.clone())?,
+                })
+            })
+            .await
+    }
+}
+
+impl GameWorld {
+    /// Start the writes that failed before. Called on every save ack.
     pub(crate) fn resume_mail_appends(&mut self) {
         if self.mail.outbox.is_empty() {
             return;
@@ -37,10 +72,10 @@ impl GameWorld {
 pub(crate) fn rows_with_mail<E>(
     loaded: Result<Vec<ItemRecord>, E>,
     batch: Vec<ItemRecord>,
-) -> Option<Vec<ItemRecord>> {
-    let mut rows = loaded.ok()?;
+) -> Result<Vec<ItemRecord>, E> {
+    let mut rows = loaded?;
     crate::depot_append::prepend_offset_records(&mut rows, batch);
-    Some(rows)
+    Ok(rows)
 }
 
 #[cfg(test)]
@@ -73,7 +108,7 @@ mod tests {
     /// mail write read before it: everything the recipient took out of the depot that
     /// session would be back in it.
     #[test]
-    fn mail_waits_while_the_recipients_save_is_not_written_yet() {
+    fn mail_is_written_behind_the_recipients_save() {
         let _rt = test_runtime().enter();
         let mut world = minimal_world();
         let (tx, _game_rx, _ctrl_rx) = tfs_rust_net::open_game_command_channels();
@@ -81,11 +116,13 @@ mod tests {
             tx,
             tokio::runtime::Handle::current(),
         )));
-        let guid = PlayerGuid::new(99);
-        assert!(world.mail_append_may_start(guid));
+        let mail = MailWrite::new(PlayerGuid::new(99), 1, ItemTable::Depot, vec![row(101)]);
         world.queue_player_save(save_of(99), "logout");
-        assert!(!world.mail_append_may_start(guid));
-        assert!(world.mail_append_may_start(PlayerGuid::new(98)));
+        world.queue_mail_save(&[], mail);
+        let (running, waiting) = world.player_saves.take_for_flush();
+        assert!(running.is_some(), "the logout save goes first");
+        assert_eq!(waiting.len(), 1);
+        assert!(waiting[0].mail.is_some());
     }
 
     #[test]
@@ -100,6 +137,6 @@ mod tests {
     /// would delete everything the recipient had stored.
     #[test]
     fn a_depot_that_could_not_be_read_is_not_written() {
-        assert!(rows_with_mail(Err::<Vec<ItemRecord>, _>("db down"), vec![row(101)]).is_none());
+        assert!(rows_with_mail(Err::<Vec<ItemRecord>, _>("db down"), vec![row(101)]).is_err());
     }
 }

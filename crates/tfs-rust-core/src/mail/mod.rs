@@ -226,6 +226,12 @@ impl GameWorld {
         town_id: u32,
         kind: MailKind,
     ) -> bool {
+        if let Some(pos) = self.mail_tile_pos(item_id) {
+            let senders = self.unsaved_droppers_at(pos);
+            if let Some(to) = self.player_guid_of(cid) {
+                self.note_mail_delivery_for_save(&senders, to);
+            }
+        }
         if self.stepping_tiles.open_depot.get(&cid) == Some(&town_id) {
             self.deliver_mail_to_loaded_depot(item_id, cid, town_id, kind)
         } else {
@@ -268,9 +274,9 @@ impl GameWorld {
         town_id: u32,
         kind: MailKind,
     ) -> bool {
-        if self.mail_tile_pos(item_id).is_none() {
+        let Some(pos) = self.mail_tile_pos(item_id) else {
             return false;
-        }
+        };
         self.stamp_mail(item_id, kind);
         match to {
             MailRecipient::Online(cid) => {
@@ -284,10 +290,11 @@ impl GameWorld {
                 let Some(records) = self.serialize_offline_mail(item_id, town_id) else {
                     return false;
                 };
+                let senders = self.unsaved_droppers_at(pos);
                 if !self.delete_mail_from_mailbox(item_id) {
                     return false;
                 }
-                self.queue_offline_mail(item_id, guid, town_id, records);
+                self.queue_offline_mail(item_id, guid, town_id, records, senders);
             }
         }
         true

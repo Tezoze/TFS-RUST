@@ -28,7 +28,7 @@ pub use house::{
     HouseInfoUpsert, HouseListRow, HouseOwnerRow, HouseStore, HouseTilesSave, HouseWorldSave,
     TileStoreRow,
 };
-pub use items::{ItemRecord, ItemStore, ItemTable};
+pub use items::{ItemRecord, ItemStore, ItemTable, OfflineItems};
 pub use lock::DatabaseLock;
 pub use market::{
     HistoryInsert, MarketHistoryRecord, MarketOffer, MarketOfferRecord, MarketOfferType,

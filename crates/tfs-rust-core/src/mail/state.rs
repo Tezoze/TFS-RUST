@@ -13,6 +13,8 @@ use tfs_rust_common::PlayerGuid;
 pub struct MailState {
     /// Offline mailbox items waiting for DB ack / login splice (`mail/delivery.rs`).
     pub(crate) outbox: HashMap<PlayerGuid, crate::mail::delivery::MailOutbox>,
+    /// Number of the last mail write started (`MailPersistState::InFlight`).
+    pub(crate) last_write: u64,
     /// Logins whose load finished while a mail write was in flight; loaded again on ack.
     pub(crate) deferred_login:
         HashMap<PlayerGuid, crate::persistence::player_save_queue::LoginReload>,

@@ -1237,8 +1237,8 @@ fn dispatch_command(
             world.apply_mail_lookup_finished(item_id, town_id, guid);
             ControlFlow::Continue(())
         }
-        GameCommand::MailDeliveryFinished { guid, ok } => {
-            world.apply_mail_delivery_finished(guid, ok);
+        GameCommand::MailDeliveryFinished { guid, write, ok } => {
+            world.apply_mail_delivery_finished(guid, write, ok);
             if let Some(reload) = world.take_deferred_login_if_mail_ready(guid) {
                 restart_login_loads(
                     world,
