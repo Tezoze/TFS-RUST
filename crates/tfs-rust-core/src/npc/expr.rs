@@ -3,6 +3,7 @@
 use tfs_rust_content::npcs::{DialogueExpr, ExprOp, SessionVar};
 
 use crate::formulas::NpcTuning;
+use crate::player::inventory::money::{ITEM_CRYSTAL_COIN, ITEM_GOLD_COIN, ITEM_PLATINUM_COIN};
 
 /// Read-only values needed to evaluate predicates / reply substitutions.
 pub struct EvalContext<'a> {
@@ -23,7 +24,6 @@ pub struct EvalContext<'a> {
     pub player_pz_block: bool,
     pub burning: i32,
     pub poison: i32,
-    pub money: i32,
     pub inventory_count: &'a dyn Fn(i32) -> i32,
     pub quest_value: &'a dyn Fn(u32) -> i32,
     pub spell_known: &'a dyn Fn(i32) -> i32,
@@ -49,6 +49,20 @@ pub enum PlayerVocationKind {
     Druid,
 }
 
+/// Worth of the coins the player carries now, so an action sees what an earlier action,
+/// quest step or script of the same rule paid or took.
+fn count_money(ctx: &EvalContext<'_>) -> i32 {
+    let worth: i64 = [
+        (ITEM_GOLD_COIN, 1),
+        (ITEM_PLATINUM_COIN, 100),
+        (ITEM_CRYSTAL_COIN, 10_000),
+    ]
+    .iter()
+    .map(|&(coin, worth)| i64::from((ctx.inventory_count)(i32::from(coin.get()))) * worth)
+    .sum();
+    i32::try_from(worth).unwrap_or(i32::MAX)
+}
+
 pub fn eval_expr(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
     match expr {
         DialogueExpr::Lit(n) => *n,
@@ -65,7 +79,7 @@ pub fn eval_expr(expr: &DialogueExpr, ctx: &mut EvalContext<'_>) -> i32 {
             let id = eval_expr(item, ctx);
             (ctx.inventory_count)(id)
         }
-        DialogueExpr::CountMoney => ctx.money,
+        DialogueExpr::CountMoney => count_money(ctx),
         DialogueExpr::Level => ctx.player_level,
         DialogueExpr::MagicLevel => ctx.player_magic_level,
         DialogueExpr::QuestValue { storage_id } => (ctx.quest_value)(*storage_id),

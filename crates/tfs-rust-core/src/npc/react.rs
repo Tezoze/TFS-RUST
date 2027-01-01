@@ -155,7 +155,6 @@ pub fn apply_dialogue_plan(
                     let count_v = super::expr::eval_expr(count, ctx);
                     match host.create_item(player, item_id, count_v, ctx.data) {
                         Ok(()) => {
-                            refresh_money(ctx);
                             trace.push(DialogueEvent::Mutate {
                                 player,
                                 op: MutateOp::CreateItem {
@@ -172,7 +171,6 @@ pub fn apply_dialogue_plan(
                     let count_v = super::expr::eval_expr(count, ctx);
                     match host.delete_item(player, item_id, count_v, ctx.data) {
                         Ok(()) => {
-                            refresh_money(ctx);
                             trace.push(DialogueEvent::Mutate {
                                 player,
                                 op: MutateOp::DeleteItem {
@@ -190,7 +188,6 @@ pub fn apply_dialogue_plan(
                     let amount_v = super::expr::eval_expr(amount, ctx);
                     match host.create_money(player, amount_v) {
                         Ok(()) => {
-                            refresh_money(ctx);
                             trace.push(DialogueEvent::Mutate {
                                 player,
                                 op: MutateOp::CreateMoney { amount: amount_v },
@@ -203,7 +200,6 @@ pub fn apply_dialogue_plan(
                     let amount_v = super::expr::eval_expr(amount, ctx);
                     match host.delete_money(player, amount_v) {
                         Ok(()) => {
-                            refresh_money(ctx);
                             trace.push(DialogueEvent::Mutate {
                                 player,
                                 op: MutateOp::DeleteMoney { amount: amount_v },
@@ -538,13 +534,6 @@ fn push_reply(
             + (byte_len as u32 / 2).saturating_mul(tuning.reply_byte_factor_ms),
     );
     plan.start_todo = true;
-}
-
-fn refresh_money(ctx: &mut EvalContext<'_>) {
-    let g = i64::from((ctx.inventory_count)(2148));
-    let p = i64::from((ctx.inventory_count)(2152));
-    let c = i64::from((ctx.inventory_count)(2160));
-    ctx.money = (g + p * 100 + c * 10_000).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
 }
 
 fn apply_session_set(

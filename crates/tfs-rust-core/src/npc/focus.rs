@@ -863,7 +863,6 @@ impl GameWorld {
                 }
                 _ => return,
             };
-        let money = self.player_count_money(player).min(i32::MAX as u64) as i32;
 
         let (topic, price, amount, item_type, data, session_string) =
             self.npc_session_vars(npc_id, player, per_player);
@@ -945,7 +944,6 @@ impl GameWorld {
             player_pz_block: pz_block,
             burning,
             poison,
-            money,
             inventory_count: &inv,
             quest_value: &quest,
             spell_known: &spell_k,
