@@ -14,10 +14,11 @@ path. The server takes the first one it finds:
 
 | Your version | Looks in |
 |--------------|----------|
-| 7.72, 10.98 | `data/` |
+| 7.72 | `data/` |
 | 7.4 | `data/versions/740/`, then `data/` |
 | 8.0 | `data/versions/800/`, then `data/` |
 | 8.60 | `data/versions/860/`, `data/versions/800/`, then `data/` |
+| 10.98 | `data/versions/1098/`, `data/versions/860/`, `data/versions/800/`, then `data/` |
 
 So on 8.60 the dragon is `data/versions/860/monster/dragon.lua`; changing `data/monster/dragon.lua` does
 nothing there. A new file can go in `data/` or in the folder of your version.
@@ -131,6 +132,7 @@ monster's file. `onLogin`, `onLogout` and `onAdvance` run for every player witho
 | `onDeath(creature, corpse, killer, mostDamageKiller, lastHitUnjustified, mostDamageUnjustified)` | It died | |
 | `onTextEdit(player, item, text)` | A player writes on an item | `false` refuses |
 | `onExtendedOpcode(player, opcode, buffer)` | A message of a modified OTClient; answer with `player:sendExtendedOpcode(opcode, buffer)` | |
+| `onModalWindow(player, id, buttonId, choiceId)` | 10.98: the answer to `ModalWindow(id, title, text)` that `:sendToPlayer(player)` showed; the choice is 255 when there was none | |
 
 `onHealthChange` does not run for regeneration, food or `addHealth`. `origin` is 1 for poison, fire, energy
 and fields, 2 for spells and runes, 3 for melee and 4 for distance weapons and wands.

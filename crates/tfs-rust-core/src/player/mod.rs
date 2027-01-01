@@ -11,6 +11,7 @@ pub(crate) const ACCOUNT_TYPE_GAMEMASTER: u8 = 4;
 pub(crate) mod item_release;
 pub(crate) mod list;
 pub(crate) mod money_lib;
+pub(crate) mod mounts;
 pub(crate) mod move_policy;
 pub(crate) mod outfit_check;
 pub(crate) mod relog_carry;

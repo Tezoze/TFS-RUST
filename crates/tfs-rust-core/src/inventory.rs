@@ -75,7 +75,6 @@ pub fn item_fits_equipment_slot(slot: u8, it: &ItemType) -> bool {
         8 => sp & SLOTP_FEET != 0,
         9 => sp & SLOTP_RING != 0,
         10 => sp & SLOTP_AMMO != 0,
-        11 => true, // store inbox — full rules deferred
         _ => false,
     }
 }

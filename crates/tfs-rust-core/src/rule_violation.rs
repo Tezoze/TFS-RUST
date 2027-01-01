@@ -142,6 +142,11 @@ impl GameWorld {
         let Some(conn) = self.conn_for_creature(cid) else {
             return;
         };
+        // On 10.98 `0xF2` is the store's balance.
+        if self.codec.version().raw() >= 1098 {
+            self.send_player_status_message(cid, text);
+            return;
+        }
         let msg = tfs_rust_net::outgoing_extra::send_report_answer(text);
         self.enqueue_outgoing(conn, msg.into_bytes());
     }

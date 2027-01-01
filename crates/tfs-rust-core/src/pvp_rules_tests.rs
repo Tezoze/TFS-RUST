@@ -120,6 +120,7 @@ fn loot_protection_lets_only_the_top_damage_dealer_open_the_corpse() {
 #[test]
 fn loot_protection_is_off_on_the_classic_rules() {
     let mut world = minimal_world();
+    world.mechanics.profile.pvp_rules = crate::formulas::PvpRules::CLASSIC;
     let pos = Position::new(100, 100, 7);
     let killer = player_at(&mut world, "Killer", pos);
     let other = player_at(&mut world, "Other", Position::new(101, 100, 7));
@@ -206,6 +207,7 @@ fn fighting_back_and_party_attacks_give_no_pz_block_on_open_pvp() {
     assert!(!world.attack_blocks_pz(a, c), "a party member does not");
 
     let mut classic = minimal_world();
+    classic.mechanics.profile.pvp_rules = crate::formulas::PvpRules::CLASSIC;
     let x = player_at(&mut classic, "Xavier", Position::new(100, 100, 7));
     let y = player_at(&mut classic, "Yvonne", Position::new(101, 100, 7));
     classic.player_record_attack(x, y);

@@ -8,6 +8,7 @@ use tfs_rust_common::{Position, ProtocolCaps, ProtocolVersion};
 use crate::NetworkMessage;
 use crate::creature_encode::{AddCreatureWire, OutfitWire, write_add_creature, write_outfit};
 use crate::item_encode::{item_template_wire_len, write_item_live, write_item_template};
+use crate::talk_modes::CLASS_1055;
 
 use super::wire::{
     AnimatedTextWire, ChannelMessageWire, ChannelOpenWire, ChannelsDialogWire,
@@ -58,8 +59,15 @@ impl Codec1098 {
         m.write_u8(0xA0);
         m.write_u16(s.health);
         m.write_u16(s.max_health);
-        m.write_u32(s.free_capacity);
-        m.write_u32(s.total_capacity);
+        // The client reads signed numbers (0x4761e0): "infinite" (`u32::MAX`) would show as 0.
+        // 65535 oz is what the older versions show for it.
+        for capacity in [s.free_capacity, s.total_capacity] {
+            m.write_u32(if i32::try_from(capacity).is_ok() {
+                capacity
+            } else {
+                u32::from(u16::MAX) * 100
+            });
+        }
         m.write_u64(s.experience);
         m.write_u16(s.level);
         m.write_u8(s.level_percent);
@@ -339,10 +347,11 @@ impl Codec1098 {
         m
     }
 
-    /// `ProtocolGame::sendCancelTarget` opcode `0xA3` (`src/protocolgame.cpp:2497-2500`): single byte.
-    pub fn encode_clear_target(&self) -> NetworkMessage {
+    /// Opcode `0xA3`: the 10.98 client reads the sequence of the attack it ends.
+    pub fn encode_clear_target(&self, sequence: u32) -> NetworkMessage {
         let mut m = NetworkMessage::new();
         m.write_u8(0xA3);
+        m.write_u32(sequence);
         m
     }
 
@@ -373,7 +382,7 @@ impl Codec1098 {
         m
     }
 
-    /// 10.98 has no `sendAnimatedText` server packet — skip (empty message).
+    /// 10.98 has no `0x84`: numbers go out as `0xB4` ([`Self::encode_number_message`]).
     pub fn encode_animated_text(&self, _w: &AnimatedTextWire) -> NetworkMessage {
         NetworkMessage::new()
     }
@@ -436,19 +445,41 @@ impl Codec1098 {
         m
     }
 
+    /// `0xB4` with one number over a field: `class; position; u32 value; u8 color; text`.
+    /// Damage (23, 24, 27) has a second number, here 0 (10.98 client 0x435010).
+    /// `class` leaves with [`CLASS_1055`], which the frame writer takes off.
+    pub fn encode_number_message(
+        &self,
+        class: u8,
+        pos: Position,
+        value: u32,
+        color: u8,
+        text: &str,
+    ) -> NetworkMessage {
+        let mut m = NetworkMessage::new();
+        m.write_u8(server::TEXT_MESSAGE);
+        m.write_u8(class | CLASS_1055);
+        m.write_position(&pos);
+        m.write_u32(value);
+        m.write_u8(color);
+        if matches!(class, 23 | 24 | 27) {
+            m.write_u32(0);
+            m.write_u8(0);
+        }
+        m.write_string(text);
+        m
+    }
+
     /// 10.98 `Game::combatChangeHealth` damage `sendTextMessage` branch (`src/const.h` `MESSAGE_DAMAGE_RECEIVED`).
     pub fn encode_combat_damage_text_message(&self, w: &CombatDamageNotifyWire) -> NetworkMessage {
         const MESSAGE_DAMAGE_RECEIVED: u8 = 24;
-        let mut m = NetworkMessage::new();
-        m.write_u8(server::TEXT_MESSAGE);
-        m.write_u8(MESSAGE_DAMAGE_RECEIVED);
-        m.write_position(&w.pos);
-        m.write_u32(w.damage);
-        m.write_u8(w.damage_color);
-        m.write_u32(0);
-        m.write_u8(0);
-        m.write_string(&w.text);
-        m
+        self.encode_number_message(
+            MESSAGE_DAMAGE_RECEIVED,
+            w.pos,
+            w.damage,
+            w.damage_color,
+            &w.text,
+        )
     }
 
     /// 10.98 `ProtocolGame::sendCreatureSay` — opcode `0xAA` (`src/protocolgame.cpp` ~2427):
@@ -638,5 +669,58 @@ impl Codec1098 {
     /// `ProtocolGame::sendVIPStatus` — `src/protocolgame.cpp`.
     pub fn encode_vip_status(&self, guid: u32, status: u8) -> NetworkMessage {
         crate::outgoing_extra::send_vip_status(guid, status)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 10.98 client: `0xA3` is followed by a `u32`.
+    #[test]
+    fn clear_target_carries_the_sequence() {
+        let b = Codec1098.encode_clear_target(7).into_bytes();
+        assert_eq!(b, [0xA3, 7, 0, 0, 0]);
+    }
+
+    #[test]
+    fn infinite_capacity_is_65535_ounces() {
+        let stats = PlayerStatsWire {
+            health: 1,
+            max_health: 1,
+            free_capacity: u32::MAX,
+            total_capacity: 40_050,
+            experience: 0,
+            level: 1,
+            level_percent: 0,
+            mana: 0,
+            max_mana: 0,
+            magic_level: 0,
+            base_magic_level: 0,
+            magic_level_percent: 0,
+            soul: 0,
+            stamina_minutes: 0,
+            base_speed_half: 0,
+            regeneration_ticks_sec: 0,
+            offline_training_time: 0,
+        };
+        let b = Codec1098.encode_player_stats(&stats).into_bytes();
+        assert_eq!(b[5..9], 6_553_500_u32.to_le_bytes());
+        assert_eq!(b[9..13], 40_050_u32.to_le_bytes());
+    }
+
+    /// 10.98 client 0x435010: a second number only after 23, 24 and 27.
+    #[test]
+    fn number_messages_have_the_numbers_the_client_reads() {
+        let pos = Position::new(1, 2, 7);
+        for (class, second) in [(23, 5), (24, 5), (27, 5), (26, 0), (29, 0), (43, 0)] {
+            let mut b = Codec1098
+                .encode_number_message(class, pos, 9, 180, "x")
+                .into_bytes();
+            let caps = tfs_rust_common::ProtocolVersion::V1098.caps();
+            crate::talk_modes::to_client_in_place(&mut b, &caps);
+            assert_eq!(b[..2], [0xB4, class]);
+            assert_eq!(b.len(), 2 + 5 + 5 + second + 3, "{class}");
+        }
     }
 }

@@ -327,6 +327,11 @@ fn populate_native_members(lua: &Lua) -> Result<(), mlua::Error> {
     let _ = lua.create_userdata(TileRef { x: 0, y: 0, z: 0 })?;
     let _ = lua.create_userdata(HouseRef(0))?;
     let _ = lua.create_userdata(TownRef(0))?;
+    let _ = lua.create_userdata(crate::userdata::ModalWindow::new(
+        0,
+        String::new(),
+        String::new(),
+    ))?;
     let _ = lua.create_userdata(ItemRef(0))?;
     let _ = lua.create_userdata(CreatureRef(0))?;
     let _ = lua.create_userdata(ContainerRef(0))?;

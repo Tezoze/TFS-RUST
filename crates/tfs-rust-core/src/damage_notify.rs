@@ -9,6 +9,7 @@
 
 use tfs_rust_common::Position;
 use tfs_rust_common::enums::CombatType;
+use tfs_rust_net::Codec;
 use tfs_rust_net::codec::wire::{AnimatedTextWire, CombatDamageNotifyWire, CreatureHealthWire};
 
 use crate::combat::CombatDamage;
@@ -75,6 +76,7 @@ impl GameWorld {
     /// Hit effect, damage text and (physical, blood or slime) pool.
     pub(crate) fn damage_hit_visuals(
         &mut self,
+        attacker: Option<CreatureId>,
         target: CreatureId,
         damage: &CombatDamage,
         hp_damage: i32,
@@ -105,17 +107,83 @@ impl GameWorld {
         {
             self.broadcast_magic_effect(pos, effect);
         }
-        let text = self.codec.encode_animated_text(&AnimatedTextWire {
-            pos,
-            color: text_color,
-            text: hp_damage.to_string(),
-        });
-        if !text.as_bytes().is_empty() {
-            self.broadcast_to_spectators(pos, text.into_bytes());
-        }
+        self.broadcast_number(attacker, target, pos, text_color, hp_damage as u32);
         if primary == CombatType::Physical {
             self.create_blood_pool(blood, pos);
         }
+    }
+
+    /// The number of a hit over `target`. 10.98 has no `0x84`: each spectator gets it in a
+    /// `0xB4` line (23 dealt, 27 others'); the victim's own comes with
+    /// [`Self::damage_victim_message`].
+    fn broadcast_number(
+        &mut self,
+        attacker: Option<CreatureId>,
+        target: CreatureId,
+        pos: Position,
+        color: u8,
+        value: u32,
+    ) {
+        let Codec::V1098(codec) = self.codec else {
+            let text = self.codec.encode_animated_text(&AnimatedTextWire {
+                pos,
+                color,
+                text: value.to_string(),
+            });
+            self.broadcast_to_spectators(pos, text.into_bytes());
+            return;
+        };
+        const DAMAGE_DEALT: u8 = 23;
+        const DAMAGE_OTHERS: u8 = 27;
+        let Some(name) = self.creature_talk_name(target) else {
+            return;
+        };
+        let mut chars = name.chars();
+        let name: String = chars
+            .next()
+            .map_or_default(|c| c.to_uppercase().chain(chars).collect());
+        let points = if value == 1 { "hitpoint" } else { "hitpoints" };
+        for conn in self.spectator_conns(pos) {
+            let viewer = self.sessions.conn_to_creature.get(&conn).copied();
+            if viewer == Some(target) {
+                continue;
+            }
+            let packet = if viewer.is_some() && viewer == attacker {
+                let text = format!("{name} loses {value} {points} due to your attack.");
+                codec.encode_number_message(DAMAGE_DEALT, pos, value, color, &text)
+            } else {
+                let text = format!("{name} loses {value} {points}.");
+                codec.encode_number_message(DAMAGE_OTHERS, pos, value, color, &text)
+            };
+            self.enqueue_outgoing(conn, packet.into_bytes());
+        }
+    }
+
+    /// Mana that `target` loses: the number over the player and the status line `text`.
+    /// On 10.98 both are one `0xB4` (43), and nobody else gets it.
+    pub(crate) fn mana_loss_number(
+        &mut self,
+        target: CreatureId,
+        pos: Position,
+        value: i32,
+        text: &str,
+    ) {
+        const COLOR_BLUE: u8 = 5; // `crmain.cc:671`
+        const MANA: u8 = 43;
+        if let Codec::V1098(codec) = self.codec {
+            if let Some(conn) = self.conn_for_creature(target) {
+                let value = value.max(0) as u32;
+                let packet = codec.encode_number_message(MANA, pos, value, COLOR_BLUE, text);
+                self.enqueue_outgoing(conn, packet.into_bytes());
+            }
+            return;
+        }
+        let number = self.codec.encode_animated_text(&AnimatedTextWire {
+            pos,
+            color: COLOR_BLUE,
+            text: value.to_string(),
+        });
+        self.broadcast_to_spectators(pos, number.into_bytes());
     }
 
     /// A player victim's loss message, then `SendPlayerData`.

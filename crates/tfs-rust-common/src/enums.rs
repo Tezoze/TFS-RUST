@@ -264,6 +264,15 @@ pub enum ShootEffect {
     EarthArrow = 40,
     Explosion = 41,
     Cake = 42,
+    /// 8.61-10.98 `ShootType_t`; the 10.98 client has 54 missiles.
+    TarsalArrow = 44,
+    VortexBolt = 45,
+    PrismaticBolt = 48,
+    CrystallineArrow = 49,
+    DrillBolt = 50,
+    EnvenomedArrow = 51,
+    GloothSpear = 53,
+    SimpleArrow = 54,
 }
 
 // --- `Display` for logging (`tasks/Idioms-audit.md` §9) ---
@@ -517,6 +526,14 @@ impl fmt::Display for ShootEffect {
             Self::EarthArrow => "earth-arrow",
             Self::Explosion => "explosion",
             Self::Cake => "cake",
+            Self::TarsalArrow => "tarsal-arrow",
+            Self::VortexBolt => "vortex-bolt",
+            Self::PrismaticBolt => "prismatic-bolt",
+            Self::CrystallineArrow => "crystalline-arrow",
+            Self::DrillBolt => "drill-bolt",
+            Self::EnvenomedArrow => "envenomed-arrow",
+            Self::GloothSpear => "glooth-spear",
+            Self::SimpleArrow => "simple-arrow",
         })
     }
 }

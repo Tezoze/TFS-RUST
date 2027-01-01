@@ -84,7 +84,7 @@ impl GameWorld {
         }
         self.send_player_stats(cid);
         if send_text && !remove && amount > 0 {
-            self.broadcast_experience_popup(pos, amount);
+            self.broadcast_experience_popup(cid, pos, amount);
         }
         Ok(true)
     }

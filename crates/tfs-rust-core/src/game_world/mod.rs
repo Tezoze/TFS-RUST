@@ -167,6 +167,18 @@ pub struct GameWorld {
     pub outfits_db: Arc<tfs_rust_content::outfits::OutfitDatabase>,
     /// `data/XML/quests.xml` — 7.9+ questlog toast (`800src/quests.cpp`).
     pub quests: tfs_rust_content::quests::QuestCatalog,
+    /// `XML/mounts.xml` of the version; empty before 10.98 (`player/mounts.rs`).
+    pub mounts_db: Arc<tfs_rust_content::mounts::MountDatabase>,
+    /// Open "Browse Field" windows (`container/browse_field.rs`).
+    pub(crate) browse_windows: Vec<crate::container::browse_field::BrowseWindow>,
+    /// `spell_cooldowns.ron` of the version; empty before 10.98 (`spell/cooldowns_1098.rs`).
+    pub spell_cooldowns: Arc<tfs_rust_content::spell_cooldowns::SpellCooldowns>,
+    /// Dialogs of scripts still open (`modal_windows.rs`).
+    pub(crate) modal_windows: Vec<crate::modal_windows::OpenWindow>,
+    /// The Market of 10.98 (`market/mod.rs`).
+    pub(crate) market: crate::market::Market,
+    /// The Store of 10.98 (`store/mod.rs`).
+    pub(crate) store: crate::store::Store,
     /// Round on which this player already got the questlog toast (`Player::lastQuestlogUpdate`).
     pub(crate) questlog_toasted_round: HashMap<CreatureId, u32>,
     pub vocations: Arc<VocationRegistry>,
@@ -430,6 +442,12 @@ impl GameWorld {
             npcs_db,
             groups,
             outfits_db: Arc::new(tfs_rust_content::outfits::OutfitDatabase::default()),
+            mounts_db: Arc::default(),
+            browse_windows: Vec::new(),
+            spell_cooldowns: Arc::default(),
+            modal_windows: Vec::new(),
+            market: crate::market::Market::default(),
+            store: crate::store::Store::default(),
             quests: tfs_rust_content::quests::QuestCatalog::default(),
             questlog_toasted_round: HashMap::new(),
             vocations,

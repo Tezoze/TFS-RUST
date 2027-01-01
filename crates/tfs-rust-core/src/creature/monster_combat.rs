@@ -372,16 +372,6 @@ pub fn spell_speed_flat_delta(go_act: i32, param: i32) -> i32 {
     }
 }
 
-/// Rewrite a haste/paralyze condition's stored delta to MDAct go units.
-pub fn apply_spell_speed_mdact(cond: &mut ActiveCondition, go_act: i32, param: i32) {
-    if !matches!(cond.ctype, ConditionType::Haste | ConditionType::Paralyze) {
-        return;
-    }
-    if let ConditionData::Speed { flat_delta } = &mut cond.data {
-        *flat_delta = spell_speed_flat_delta(go_act, param);
-    }
-}
-
 /// C++ `TCombat::GetDistance` — `crcombat.cc:309`.
 ///
 /// Monsters are Fist-only (`GetWeapon` Fist=true → distance 1). Ranged spell damage

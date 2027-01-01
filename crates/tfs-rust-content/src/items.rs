@@ -844,6 +844,14 @@ fn parse_shoot_type(value: &str) -> Option<u8> {
         "eartharrow" => ShootEffect::EarthArrow as u8,
         "explosion" => ShootEffect::Explosion as u8,
         "cake" => ShootEffect::Cake as u8,
+        "tarsalarrow" => ShootEffect::TarsalArrow as u8,
+        "vortexbolt" => ShootEffect::VortexBolt as u8,
+        "prismaticbolt" => ShootEffect::PrismaticBolt as u8,
+        "crystallinearrow" => ShootEffect::CrystallineArrow as u8,
+        "drillbolt" => ShootEffect::DrillBolt as u8,
+        "envenomedarrow" => ShootEffect::EnvenomedArrow as u8,
+        "gloothspear" => ShootEffect::GloothSpear as u8,
+        "simplearrow" => ShootEffect::SimpleArrow as u8,
         _ => return None,
     })
 }

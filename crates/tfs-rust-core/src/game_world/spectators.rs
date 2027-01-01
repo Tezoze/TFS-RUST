@@ -581,6 +581,7 @@ impl GameWorld {
     /// Drain all queued outgoing packets at end of tick; IO layer sends each blob in order per connection.
     pub fn flush_output_buffers(&mut self) -> rustc_hash::FxHashMap<ConnId, Vec<OutgoingPacket>> {
         self.refresh_open_shops();
+        self.refresh_browse_windows();
         std::mem::take(&mut self.sessions.outgoing)
     }
 

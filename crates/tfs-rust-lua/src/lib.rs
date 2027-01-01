@@ -112,7 +112,7 @@ pub use timer_events::{
 };
 pub use userdata::combat::{AreaCombat, oriented_area_offsets};
 pub use userdata::{
-    ConditionBuilder, ContainerRef, NpcRef, VocationRef, register_condition_metatable,
+    ConditionBuilder, ContainerRef, ModalWindow, NpcRef, VocationRef, register_condition_metatable,
     register_container_metatable, register_creature_metatable, register_item_metatable,
     register_monster_metatable, register_npc_metatable, register_vocation_metatable,
 };

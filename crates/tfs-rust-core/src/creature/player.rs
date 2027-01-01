@@ -295,6 +295,8 @@ pub struct Player {
     pub vip_list: Vec<VipEntry>,
     /// Owned/unlocked outfit entries — TFS `Player::outfits` (`player.h`).
     pub outfits: Vec<OutfitEntry>,
+    /// When the player got on or off their mount, and whether it waits outside.
+    pub riding: crate::player::mounts::Riding,
     /// When true, other players receive `0` health percent on map (`Player::isHealthHidden` in TFS).
     pub health_hidden: bool,
     /// TFS idle / kick — `resetIdleTime` updates this (`player.cpp`).
@@ -358,6 +360,9 @@ pub struct Player {
     pub depot_lockers: HashMap<u32, ItemId>,
     /// C++ `Player::inbox` — lazy-created inbox container item.
     pub inbox_root: Option<ItemId>,
+    /// The Store inbox of 10.98. The client has it as slot 11, but it is not worn: it weighs
+    /// nothing, is not lost and cannot be moved.
+    pub store_inbox_root: Option<ItemId>,
     /// C++ `Player::lastDepotId` — `-1` skips depot save until a depot is opened.
     pub last_depot_id: i32,
     /// Present for characters that logged in via DB; required for `IOLoginData::savePlayer`.

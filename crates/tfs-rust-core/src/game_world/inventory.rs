@@ -90,6 +90,9 @@ impl GameWorld {
     /// `Player` inventory slot item — `Game::internalGetThing` inventory branch (`game.cpp` ~320–326).
     pub fn get_player_inventory_item(&self, cid: CreatureId, slot: u8) -> Option<ItemId> {
         let p = self.creatures.player(cid)?;
+        if slot == crate::inventory::InventorySlot::StoreInbox as u8 {
+            return p.store_inbox_root;
+        }
         let idx = crate::inventory::slot_to_array_index(slot)?;
         p.equipment_slots[idx]
     }
@@ -100,6 +103,9 @@ impl GameWorld {
         slot: u8,
         item_id: ItemId,
     ) -> Result<(), ReturnValue> {
+        if slot == crate::inventory::InventorySlot::StoreInbox as u8 {
+            return Err(ReturnValue::NotPossible);
+        }
         let Some(have) = self.get_player_inventory_item(cid, slot) else {
             return Err(ReturnValue::NotPossible);
         };

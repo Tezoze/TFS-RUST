@@ -21,7 +21,7 @@ rule that a character takes at most 1000 gold to the mainland is not enforced (i
 to the Oracle, not the bank).
 
 `MechanicsProfile.bank` (`BankRules::for_version`): 1000 and the capacity check from 840
-and 860, so 7.72 and 8.0 have neither; 10.98 keeps `BankRules::CLASSIC`. `data/formulas/860.lua`
+and 860, so 7.72 and 8.0 have neither and 10.98 has both. `data/formulas/860.lua`
 mirrors it: `bank = { juniorLimit = 1000, withdrawNeedsCapacity = true }`.
 
 ## Dialogue

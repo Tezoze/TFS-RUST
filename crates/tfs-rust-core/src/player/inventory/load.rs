@@ -202,9 +202,7 @@ impl GameWorld {
                 Container::new_depot(container_item_id, town, cap, max)
             }
             ContainerType::Inbox => Container::new_inbox(container_item_id, cap),
-            ContainerType::Normal | ContainerType::BrowseField => {
-                Container::new(container_item_id, cap)
-            }
+            ContainerType::Normal => Container::new(container_item_id, cap),
         };
         // Contents may be registered long after they were put in, as when a bag is first opened.
         c.parent_container = self.item_holder(container_item_id);
@@ -341,128 +339,14 @@ impl GameWorld {
 
     /// `player_storeinboxitems` — `iologindata.cpp` ~508–533.
     fn load_store_inbox_table(&mut self, cid: CreatureId, rows: &[ItemRecord]) {
-        if rows.is_empty() {
+        // A client without a Store cannot open it; what lies in it is kept all the same.
+        if rows.is_empty() && !self.codec.caps().store {
             return;
         }
-        let anchor_rec = rows
-            .iter()
-            .find(|r| (0..100).contains(&r.pid))
-            .or_else(|| rows.first());
-
-        let mut sid_map: HashMap<i32, ItemId> = HashMap::new();
-        let mut sorted: Vec<&ItemRecord> = rows.iter().collect();
-        sorted.sort_by_key(|r| r.sid);
-        sorted.reverse();
-
-        for rec in sorted.iter().copied() {
-            let item = match Item::from_player_item_record(ItemId::default(), rec, &self.items_db) {
-                Ok(i) => i,
-                Err(e) => {
-                    tracing::warn!(?e, "skip store inbox sid={}", rec.sid);
-                    continue;
-                }
-            };
-            let iid = self.items.insert(item);
-            sid_map.insert(rec.sid, iid);
-        }
-
-        if let Some(rec) = anchor_rec
-            && let Some(&iid) = sid_map.get(&rec.sid)
-            && let Some(p) = self.creatures.player_mut(cid)
-        {
-            p.equipment_slots[10] = Some(iid);
-        }
-
-        let mut registry = std::mem::take(&mut self.container_registry);
-
-        let store_root = self.creatures.get(cid).and_then(|k| match k {
-            CreatureKind::Player(p) => p.equipment_slots[10],
-            CreatureKind::Monster(_) | CreatureKind::Npc(_) => None,
-        });
-
-        for rec in sorted.iter().copied() {
-            let Some(&item_id) = sid_map.get(&rec.sid) else {
-                continue;
-            };
-            let pid = rec.pid;
-            if (0..100).contains(&pid) {
-                if let Some(root) = store_root {
-                    if item_id == root {
-                        continue;
-                    }
-                    if self
-                        .items_db
-                        .is_container(self.items.get(root).map_or(ItemTypeId(0), |i| i.item_type))
-                    {
-                        self.ensure_container_registered(
-                            &mut registry,
-                            root,
-                            cid,
-                            ContainerType::StoreInbox,
-                            None,
-                        );
-                        if let Some(cont) = registry.get_mut(root) {
-                            cont.internal_add_item_front(item_id);
-                        }
-                        if self.items_db.is_container(
-                            self.items
-                                .get(item_id)
-                                .map_or(ItemTypeId(0), |i| i.item_type),
-                        ) {
-                            self.ensure_container_registered(
-                                &mut registry,
-                                item_id,
-                                cid,
-                                ContainerType::Normal,
-                                None,
-                            );
-                            if let Some(ch) = registry.get_mut(item_id) {
-                                ch.parent_container = Some(root);
-                            }
-                        }
-                    }
-                }
-            } else if let Some(&parent_id) = sid_map.get(&pid) {
-                let parent_type = self
-                    .items
-                    .get(parent_id)
-                    .map_or(ItemTypeId(0), |i| i.item_type);
-                if self.keeps_saved_contents(parent_type) {
-                    self.ensure_container_registered(
-                        &mut registry,
-                        parent_id,
-                        cid,
-                        ContainerType::Normal,
-                        None,
-                    );
-                    if let Some(cont) = registry.get_mut(parent_id) {
-                        cont.internal_add_item_front(item_id);
-                    }
-                    // An unknown bag inside this one: its own contents came first.
-                    if let Some(ch) = registry.get_mut(item_id) {
-                        ch.parent_container = Some(parent_id);
-                    }
-                    if self.items_db.is_container(
-                        self.items
-                            .get(item_id)
-                            .map_or(ItemTypeId(0), |i| i.item_type),
-                    ) {
-                        self.ensure_container_registered(
-                            &mut registry,
-                            item_id,
-                            cid,
-                            ContainerType::Normal,
-                            None,
-                        );
-                        if let Some(ch) = registry.get_mut(item_id) {
-                            ch.parent_container = Some(parent_id);
-                        }
-                    }
-                }
-            }
-        }
-
-        self.container_registry = registry;
+        let Some(root) = self.player_get_store_inbox(cid) else {
+            return;
+        };
+        self.load_mail_container(cid, root, rows);
     }
 
     /// `player_depotitems` — `iologindata.cpp` ~449–477.
@@ -601,6 +485,14 @@ impl GameWorld {
         if rows.is_empty() {
             return;
         }
+        let Some(inbox_root) = self.player_get_inbox(cid, true) else {
+            return;
+        };
+        self.load_mail_container(cid, inbox_root, rows);
+    }
+
+    /// The rows of the inbox or the Store inbox, whose container is there already.
+    fn load_mail_container(&mut self, cid: CreatureId, inbox_root: ItemId, rows: &[ItemRecord]) {
         let mut sid_map: HashMap<i32, ItemId> = HashMap::new();
         let mut sorted: Vec<&ItemRecord> = rows.iter().collect();
         sorted.sort_by_key(|r| r.sid);
@@ -617,10 +509,6 @@ impl GameWorld {
             let iid = self.items.insert(item);
             sid_map.insert(rec.sid, iid);
         }
-
-        let Some(inbox_root) = self.player_get_inbox(cid, true) else {
-            return;
-        };
 
         let mut registry = std::mem::take(&mut self.container_registry);
 

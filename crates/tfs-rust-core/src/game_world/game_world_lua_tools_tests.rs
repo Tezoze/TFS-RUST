@@ -51,6 +51,7 @@ fn register_bottom_blocker_type(world: &mut GameWorld, id: u16) {
     let it = ItemType {
         id,
         server_id: id,
+        client_id: id,
         flags: 1 << 0,          // FLAG_BLOCK_SOLID
         allow_pickupable: true, // place-onto, not TAKE
         always_on_top_order: 2,
@@ -67,6 +68,7 @@ fn register_unmoveable_corpse_type(world: &mut GameWorld, id: u16) {
     let mut it = ItemType {
         id,
         server_id: id,
+        client_id: id,
         ..ItemType::default()
     };
     it.xml_attributes
@@ -663,8 +665,8 @@ fn set_ghost_mode_removes_then_readds_for_normal_viewers() {
         .unwrap_or_default();
     assert!(
         on.iter()
-            .any(|p| p.first() == Some(&0x6C) && p.last() == Some(&2)),
-        "ghost on should 0x6C the ghost's stack, not the witness above them: {on:?}"
+            .any(|p| p.first() == Some(&0x6C) && p.last() == Some(&1)),
+        "ghost on should 0x6C the ghost's stack, not the witness behind them: {on:?}"
     );
     assert!(
         on.iter().all(|p| p.first() != Some(&0x8E)),

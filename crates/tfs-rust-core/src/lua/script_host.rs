@@ -560,6 +560,29 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
         }
     }
 
+    fn player_add_tibia_coins(
+        &mut self,
+        creature_id: u64,
+        amount: u64,
+        transferable: bool,
+        why: String,
+    ) -> ScriptResult<bool> {
+        Ok(self.player_add_coins_u64(creature_id, amount, transferable, why))
+    }
+
+    fn player_set_mount(
+        &mut self,
+        creature_id: u64,
+        mount_id: u8,
+        owned: bool,
+    ) -> ScriptResult<Option<bool>> {
+        Ok(Some(self.player_set_mount_owned_u64(
+            creature_id,
+            mount_id,
+            owned,
+        )))
+    }
+
     fn player_remove_outfit(
         &mut self,
         creature_id: u64,
@@ -850,6 +873,14 @@ impl tfs_rust_lua::ScriptHost for GameWorld {
 
     fn player_send_tutorial(&mut self, creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
         self.lua_script_send_tutorial(creature_id, tutorial_id)
+    }
+
+    fn player_send_modal_window(
+        &mut self,
+        creature_id: u64,
+        window: &tfs_rust_lua::ModalWindow,
+    ) -> ScriptResult<bool> {
+        self.player_send_modal_window_u64(creature_id, window)
     }
 
     fn player_send_extended_opcode(

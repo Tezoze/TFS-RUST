@@ -24,8 +24,7 @@ use tfs_rust_net::map_description::{ItemStack, TileContent, send_map_description
 use tfs_rust_net::outgoing::{send_extended_opcode, send_magic_effect, send_otcv8_features};
 use tfs_rust_net::outgoing_extra::{
     send_enter_world, send_fight_modes, send_icons, send_icons_classic, send_inventory_slot_empty,
-    send_otc_features_raw, send_pending_state_entered, send_unjustified_stats_stub,
-    send_world_light,
+    send_otc_features_raw, send_pending_state_entered, send_world_light,
 };
 
 /// `GameFeature` (`src/const.h`) — `ProtocolGame::sendFeatures` (OTCv8), not `sendOTCFeatures`.
@@ -44,6 +43,10 @@ fn skull_byte(s: SkullType) -> u8 {
     }
 }
 
+pub(crate) fn wire_look_mount(o: &Outfit) -> u16 {
+    o.look_mount.clamp(0, i32::from(u16::MAX)) as u16
+}
+
 fn outfit_to_wire(o: &Outfit) -> OutfitWire {
     OutfitWire {
         look_type: o.look_type.max(0) as u16,
@@ -52,7 +55,7 @@ fn outfit_to_wire(o: &Outfit) -> OutfitWire {
         look_legs: o.look_legs.clamp(0, 255) as u8,
         look_feet: o.look_feet.clamp(0, 255) as u8,
         look_addons: o.look_addons.clamp(0, 255) as u8,
-        look_mount: 0,
+        look_mount: wire_look_mount(o),
         look_type_ex: o.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
     }
 }
@@ -69,6 +72,7 @@ fn outfit_wire_visible(base: &crate::creature::CreatureBase) -> OutfitWire {
         if let Some((look_type, look_type_ex, colors)) = base.changed_look() {
             wire.look_type = look_type.max(0) as u16;
             wire.look_type_ex = look_type_ex;
+            wire.look_mount = 0;
             if let Some([head, body, legs, feet]) = colors {
                 wire.look_head = head;
                 wire.look_body = body;
@@ -939,7 +943,7 @@ fn enqueue_initial_login_packets_1098(
     conn_id: ConnId,
     creature_id: CreatureId,
 ) {
-    let (pid, pos, vocation_id, premium_ends_at, equipment_slots, vip_list, with_desc_inv) = {
+    let (pid, pos, vocation_id, premium_ends_at, vip_list, with_desc_inv, is_otclient) = {
         let Some(p) = world.creatures.player(creature_id) else {
             return;
         };
@@ -949,9 +953,9 @@ fn enqueue_initial_login_packets_1098(
             p.base.position,
             p.vocation_id,
             p.premium_ends_at,
-            p.equipment_slots,
             p.vip_list.clone(),
             with_desc_inv,
+            p.is_otclient(),
         )
     };
     let voc_client = world.vocations.client_id_u8(vocation_id);
@@ -972,15 +976,18 @@ fn enqueue_initial_login_packets_1098(
     world.replace_client_bodies_with_viewport(conn_id, creature_id);
 
     // `ProtocolGame::login` — OTCv8 (`src/protocolgame.cpp` ~168–178): `sendFeatures` + extended opcode init.
-    world.enqueue_outgoing(
-        conn_id,
-        send_otcv8_features(&[
-            (OTC_FEATURE_EXTENDED_OPCODE, true),
-            (OTC_FEATURE_ITEM_TOOLTIP, true),
-        ])
-        .into_bytes(),
-    );
-    world.enqueue_outgoing(conn_id, send_extended_opcode(0, "").into_bytes());
+    // The real client ends the connection on `0x43` and `0x32`.
+    if is_otclient {
+        world.enqueue_outgoing(
+            conn_id,
+            send_otcv8_features(&[
+                (OTC_FEATURE_EXTENDED_OPCODE, true),
+                (OTC_FEATURE_ITEM_TOOLTIP, true),
+            ])
+            .into_bytes(),
+        );
+        world.enqueue_outgoing(conn_id, send_extended_opcode(0, "").into_bytes());
+    }
 
     world.enqueue_encoded(
         conn_id,
@@ -989,7 +996,9 @@ fn enqueue_initial_login_packets_1098(
             .encode_self_appear_login(pid.get(), 0x32, false, false),
     );
     world.enqueue_outgoing(conn_id, send_pending_state_entered().into_bytes());
-    world.enqueue_outgoing(conn_id, send_otc_features_raw().into_bytes());
+    if is_otclient {
+        world.enqueue_outgoing(conn_id, send_otc_features_raw().into_bytes());
+    }
     world.enqueue_outgoing(conn_id, send_enter_world().into_bytes());
     world.enqueue_outgoing(conn_id, map_bytes);
 
@@ -997,8 +1006,7 @@ fn enqueue_initial_login_packets_1098(
     world.enqueue_outgoing(conn_id, send_magic_effect(pos, 11).into_bytes());
 
     for slot in 1u8..=11 {
-        let idx = (slot - 1) as usize;
-        if let Some(item_id) = equipment_slots[idx] {
+        if let Some(item_id) = world.get_player_inventory_item(creature_id, slot) {
             let Some(item) = world.items.get(item_id) else {
                 world.enqueue_outgoing(conn_id, send_inventory_slot_empty(slot).into_bytes());
                 continue;
@@ -1039,7 +1047,7 @@ fn enqueue_initial_login_packets_1098(
     // Use the centralized helper which correctly computes level_percent, capacity (1/100 oz),
     // offline training time (ms→minutes), etc. — matching C++ `Player::sendStats` (`player.cpp` ~882).
     world.send_player_stats(creature_id);
-    world.enqueue_outgoing(conn_id, send_unjustified_stats_stub().into_bytes());
+    world.send_unjustified_points(creature_id);
     world.enqueue_encoded(
         conn_id,
         world
@@ -1106,6 +1114,34 @@ mod map_creature_wire_tests {
     use crate::formulas::Mechanics;
     use crate::test_world::support::test_player;
     use tfs_rust_common::{Position, ProtocolVersion};
+
+    /// The 10.98 client ends the connection on an opcode it has no handler for; `0x43` and
+    /// `0x32` are OTClient's.
+    #[test]
+    fn login_1098_sends_only_what_the_real_client_knows() {
+        use crate::test_support::{ensure_walkable_tile, insert_spectator_player, minimal_world};
+        for otclient in [false, true] {
+            let mut world = minimal_world();
+            let pos = Position::new(50, 50, 7);
+            ensure_walkable_tile(&mut world.map, pos, ItemTypeId(100));
+            let mut player = test_player("Hero", pos);
+            player.operating_system = if otclient {
+                tfs_rust_common::CLIENTOS_OTCLIENT_LINUX
+            } else {
+                2
+            };
+            let conn = ConnId(1);
+            let cid = insert_spectator_player(&mut world, conn, player);
+            world.sessions.outgoing.clear();
+            enqueue_initial_login_packets(&mut world, conn, cid);
+            let sent = &world.sessions.outgoing[&conn];
+            assert_eq!(
+                sent.iter().any(|p| matches!(p.first(), Some(0x32 | 0x43))),
+                otclient
+            );
+            assert!(sent.iter().any(|p| p.first() == Some(&0x17)));
+        }
+    }
 
     #[test]
     fn self_map_wire_uses_creature_light_not_is_self_access() {

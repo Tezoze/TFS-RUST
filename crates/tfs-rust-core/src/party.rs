@@ -948,7 +948,7 @@ impl GameWorld {
         self.parties.get(&party_id).map(|party| party.leader)
     }
 
-    fn player_in_fight(&self, cid: CreatureId) -> bool {
+    pub(crate) fn player_in_fight(&self, cid: CreatureId) -> bool {
         let Some(p) = self.creatures.player(cid) else {
             return false;
         };

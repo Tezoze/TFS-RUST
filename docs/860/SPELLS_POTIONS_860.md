@@ -34,7 +34,7 @@ rev 113724), and no exhaustion groups.
 | A cast shows only the spell's words, plus `"param"` for a spell that takes one | `unified_spell_text` from 860 | "Updates/8.6" rev 320953 |
 | Find Person costs its mana when the name is offline, unknown or ambiguous; Heal Friend does not heal through walls ("Creature is not reachable.") | `spell_rules_2007` (8.0 summer update), on for the 8.60 profile | "Find Person" rev 257871, "Heal Friend" rev 277544 |
 
-1098 keeps its own settings (no spell groups, classic runes).
+10.98 loads these spells and has the same rules; its cooldowns are in `data/versions/1098/spell_cooldowns.ron`.
 
 ## Removed for 8.60
 

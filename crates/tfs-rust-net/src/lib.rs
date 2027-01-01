@@ -22,6 +22,8 @@ pub mod message;
 pub mod outbound;
 pub mod outgoing;
 pub mod outgoing_extra;
+pub mod outgoing_market;
+pub mod outgoing_store;
 pub mod pending_login;
 pub mod protocol;
 pub mod protocol_game;

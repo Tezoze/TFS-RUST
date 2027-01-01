@@ -254,6 +254,7 @@ impl LuaRuntime {
         register_tile_constructor(&lua).map_err(LuaError::Registration)?;
         register_house_constructor(&lua).map_err(LuaError::Registration)?;
         register_town_constructor(&lua).map_err(LuaError::Registration)?;
+        crate::userdata::register_modal_window_constructor(&lua).map_err(LuaError::Registration)?;
         register_vocation_constructor(&lua).map_err(LuaError::Registration)?;
         register_outfit_constructor(&lua).map_err(LuaError::Registration)?;
         register_game_api(&lua).map_err(LuaError::Registration)?;

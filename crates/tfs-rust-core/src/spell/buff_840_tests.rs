@@ -264,11 +264,7 @@ fn attack_spells_hold_the_swing_support_spells_do_not() {
 
 #[test]
 fn no_buff_spells_before_8_4() {
-    for v in [
-        ProtocolVersion::V772,
-        ProtocolVersion::V800,
-        ProtocolVersion::V1098,
-    ] {
+    for v in [ProtocolVersion::V772, ProtocolVersion::V800] {
         let (world, _) = setup(v);
         let shipped = crate::test_pack::spells(v);
         for w in WORDS {
@@ -285,6 +281,39 @@ fn no_buff_spells_before_8_4() {
         2000,
         "7.72: every spell holds it"
     );
+}
+
+/// The players of 10.98 hold their finished speed instead of the GoStrength.
+#[test]
+fn haste_and_paralysis_on_10_98_change_the_finished_speed() {
+    let (mut world, cid) = setup(ProtocolVersion::V1098);
+    let speed = world.creatures.get(cid).unwrap().base().base_speed;
+    let shipped = crate::test_pack::spells(ProtocolVersion::V1098);
+    let Some(Some(SpellRule::Haste(haste))) =
+        shipped.get_instant_by_words("ut,ani, hur").map(|s| &s.rule)
+    else {
+        panic!("no haste");
+    };
+    let hasted = |w: &GameWorld| {
+        w.creatures
+            .get(cid)
+            .unwrap()
+            .base()
+            .active_conditions
+            .iter()
+            .find_map(|c| match c.data {
+                crate::condition::ConditionData::Speed { flat_delta } => Some(speed + flat_delta),
+                _ => None,
+            })
+    };
+    assert!(world.cast_haste_772(cid, haste));
+    let got = hasted(&world).unwrap();
+    assert!(
+        (got - (speed * 13 / 10 - 24)).abs() <= 2,
+        "{speed} -> {got}"
+    );
+    // Paralysed to a speed of 40, as in 7.72.
+    assert_eq!(speed + world.speed_change(cid, -101), 40 + speed % 2);
 }
 
 #[test]

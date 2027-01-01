@@ -146,6 +146,21 @@ fn wire_step_speed_1098_player_is_clamped_go() {
     assert_eq!(wire_step_speed(WalkSpeedRole::Player, &base, &mech), 220);
 }
 
+/// The 10.98 client works a step out with its logarithmic law: it has to take as long there as
+/// on the server, whose creatures walk at `2×Go+80`.
+#[test]
+fn wire_step_speed_1098_creature_steps_as_long_as_on_the_server() {
+    let mech = Mechanics::for_version(ProtocolVersion::V1098);
+    let mut base = test_player("Dragon", Position::new(100, 100, 7)).base;
+    for go in [-20, 1, 27, 45, 100, 300] {
+        base.base_speed = go;
+        let sent = wire_step_speed(WalkSpeedRole::MonsterOrNpc, &base, &mech);
+        let in_client = super::walk_timing::calculated_step_speed_tfs(i32::from(sent)) as i32;
+        let here = 2 * go + 80;
+        assert!((here..here + 4).contains(&in_client), "{go}: {in_client}");
+    }
+}
+
 /// Overdue `addEventWalk(true)` (walk_delay <= 0) returns `1` ms to trigger step immediately.
 #[test]
 fn event_step_ticks_overdue_only_delay_returns_one_ms() {

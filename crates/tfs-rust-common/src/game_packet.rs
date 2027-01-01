@@ -162,6 +162,10 @@ pub enum GamePacket {
         creature_id: u32,
     },
     JoinAggression,
+    /// A packet of the 10.98 client that nothing here uses.
+    NotUsed {
+        opcode: u8,
+    },
     Say(SayPayload),
     RequestChannels,
     OpenChannel {
@@ -294,6 +298,27 @@ pub enum GamePacket {
         timestamp: u32,
         counter: u16,
         amount: u16,
+    },
+    /// The button of the Store (0xFA); an empty category is the first page.
+    StoreOpen {
+        category: String,
+    },
+    StoreBrowse {
+        category: String,
+    },
+    StoreBuy {
+        offer: u64,
+        /// Only after the server asked for it.
+        new_name: Option<String>,
+    },
+    StoreHistory {
+        page: u64,
+        per_page: u8,
+    },
+    /// Tibia Coins for another character (0xEF).
+    GiftCoins {
+        name: String,
+        amount: u64,
     },
     ModalWindowAnswer {
         window_id: u32,

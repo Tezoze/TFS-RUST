@@ -232,6 +232,23 @@ impl ConfigManager {
         Ok(saturate(v.max(0)))
     }
 
+    /// TFS `marketOfferDuration`: seconds an offer stays (default 30 days).
+    pub fn market_offer_duration(&self) -> Result<u64> {
+        let v = get_i64_or(self, "marketOfferDuration", 30 * 24 * 60 * 60)?;
+        Ok(u64::try_from(v).unwrap_or(0))
+    }
+
+    /// TFS `premiumToCreateMarketOffer` (default true).
+    pub fn market_needs_premium(&self) -> Result<bool> {
+        get_bool_or(self, "premiumToCreateMarketOffer", true)
+    }
+
+    /// TFS `maxMarketOffersAtATimePerPlayer` (default 100, which is also the most).
+    pub fn market_offer_limit(&self) -> Result<usize> {
+        let v = get_i64_or(self, "maxMarketOffersAtATimePerPlayer", 100)?;
+        Ok(usize::try_from(v).unwrap_or(0))
+    }
+
     /// `useHouseAreaPrices` — corpus per-area SQM from `house-prices.ron` (default false).
     pub fn use_house_area_prices(&self) -> Result<bool> {
         get_bool_or(self, "useHouseAreaPrices", false)

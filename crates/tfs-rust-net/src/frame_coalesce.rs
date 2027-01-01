@@ -88,9 +88,7 @@ pub fn encode_payload_frame(
     out.resize(header + 2, 0);
     let start = out.len();
     out.extend_from_slice(payload);
-    if caps.talk_modes_840 {
-        crate::talk_modes::to_840_in_place(&mut out[start..]);
-    }
+    crate::talk_modes::to_client_in_place(&mut out[start..], caps);
     finalize_xtea_frame(out, 0, payload.len(), keys, caps);
 }
 
@@ -138,9 +136,7 @@ fn encode_one_coalesced_frame_with_limit<P: AsRef<[u8]>>(
         }
         let start = out.len();
         out.extend_from_slice(p);
-        if caps.talk_modes_840 {
-            crate::talk_modes::to_840_in_place(&mut out[start..]);
-        }
+        crate::talk_modes::to_client_in_place(&mut out[start..], caps);
         payload_len += p.len();
         consumed += 1;
         if payload_len >= max_payload {

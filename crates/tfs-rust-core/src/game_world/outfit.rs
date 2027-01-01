@@ -3,7 +3,7 @@
 //! - Domain: TFS `Game::playerRequestOutfit` / `playerChangeOutfit` / `internalCreatureChangeOutfit`.
 //! - Outcomes / wire 772: `gameserver/src/protocolgame.cpp` `sendOutfitWindow`, `parseSetOutfit`;
 //!   `gameserver/src/game.cpp` `playerChangeOutfit` (no addons/mount).
-//! - 1098: repo-root `src/game.cpp` / `protocolgame.cpp` (addons; mounts deferred).
+//! - 1098: repo-root `src/game.cpp` / `protocolgame.cpp` (addons; mounts: `player/mounts.rs`).
 
 use tfs_rust_common::enums::ConditionType;
 use tfs_rust_common::game_packet::SetOutfitPayload;
@@ -55,7 +55,7 @@ impl GameWorld {
                 look_legs: o.look_legs.clamp(0, 255) as u8,
                 look_feet: o.look_feet.clamp(0, 255) as u8,
                 look_addons: o.look_addons.clamp(0, 255) as u8,
-                look_mount: 0,
+                look_mount: self.player_current_mount(cid).map_or(0, |m| m.client_id),
                 look_type_ex: 0,
             }
         };
@@ -112,7 +112,10 @@ impl GameWorld {
                 } else if matches!(self.codec, Codec::V860(_)) {
                     send_outfit_window_860(&current, &refs)
                 } else {
-                    send_outfit_window(&current, &refs, &[])
+                    let mounts = self.mounts_for_window(cid);
+                    let mounts: Vec<(u16, &str)> =
+                        mounts.iter().map(|(look, n)| (*look, n.as_str())).collect();
+                    send_outfit_window(&current, &refs, &mounts)
                 }
             }
         };
@@ -133,14 +136,12 @@ impl GameWorld {
             Codec::V772(_) => 0u8,
             Codec::V1098(_) | Codec::V800(_) | Codec::V860(_) => payload.look_addons,
         };
-        // Mounts not wired yet — ignore client lookMount (same as missing mount entry).
-        let _ = payload.look_mount;
 
         if !self.player_outfit_allowed(cid, &payload, addons) {
             return;
         }
 
-        let new_outfit = Outfit {
+        let mut new_outfit = Outfit {
             look_type: i32::from(payload.look_type),
             look_head: i32::from(payload.look_head),
             look_body: i32::from(payload.look_body),
@@ -148,11 +149,17 @@ impl GameWorld {
             look_feet: i32::from(payload.look_feet),
             look_addons: i32::from(addons),
             look_type_ex: 0,
+            look_mount: 0,
         };
 
         if !self.script_allows_outfit(cid, &new_outfit) {
             return;
         }
+        let Some(look_mount) = self.player_choose_mount_look(cid, payload.look_mount) else {
+            return;
+        };
+        self.set_mount_look(cid, look_mount);
+        new_outfit.look_mount = look_mount;
         let Some(p) = self.creatures.player_mut(cid) else {
             return;
         };
@@ -224,7 +231,7 @@ impl GameWorld {
             look_legs: outfit.look_legs.clamp(0, 255) as u8,
             look_feet: outfit.look_feet.clamp(0, 255) as u8,
             look_addons: outfit.look_addons.clamp(0, 255) as u8,
-            look_mount: 0,
+            look_mount: crate::login_out::wire_look_mount(outfit),
             look_type_ex: crate::login_out::wire_look_type_ex(
                 self,
                 outfit.look_type_ex.clamp(0, i32::from(u16::MAX)) as u16,
@@ -465,6 +472,11 @@ impl GameWorld {
             look_feet,
             look_addons,
             look_type_ex: 0,
+            // The script changes the clothes, not what the player rides.
+            look_mount: self
+                .creatures
+                .get(cid)
+                .map_or(0, |k| k.base().outfit.look_mount),
         };
         // Players, and NPCs through `npc:setOutfit` (TFS `luaCreatureSetOutfit`).
         if self.creatures.player(cid).is_none() && self.creatures.npc(cid).is_none() {

@@ -156,6 +156,7 @@ fn test_player_base(name: &str, pos: Position) -> Player {
         stamina_rest_ms: 0,
         stamina_hunt_ms: 0,
         offline_training_ms: 0,
+        riding: Default::default(),
         spell_cooldown_end: HashMap::new(),
         spell_group_cooldown_end: HashMap::new(),
         operating_system: 0,
@@ -204,6 +205,7 @@ fn test_player_base(name: &str, pos: Position) -> Player {
         depot_chests: HashMap::new(),
         depot_lockers: HashMap::new(),
         inbox_root: None,
+        store_inbox_root: None,
         last_depot_id: -1,
         persist: Some(PlayerPersistBaseline {
             player_row: minimal_player_record(name),

@@ -83,6 +83,8 @@ pub enum CreatureHook {
     TextEdit,
     HealthChange,
     ExtendedOpcode,
+    /// The answer to a `ModalWindow`.
+    ModalWindow,
 }
 
 /// One argument of a script event. Creatures and items are script ids.

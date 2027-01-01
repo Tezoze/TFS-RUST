@@ -11,12 +11,13 @@ use crate::formulas::DepotLockerStructure;
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::item::Item;
-use crate::item::constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET};
+use crate::item::constants::{ITEM_DEPOT, ITEM_INBOX, ITEM_LOCKER1, ITEM_MARKET, ITEM_STORE_INBOX};
 use crate::refused::LogRefused;
 use crate::return_value::ReturnValue;
 use crate::tile::flags as tilestate;
 
 const INBOX_CAPACITY: u32 = 30;
+const STORE_INBOX_CAPACITY: u32 = 20;
 
 impl GameWorld {
     /// C++ `Player::getMaxDepotItems` — `player.cpp` ~4667.
@@ -130,6 +131,36 @@ impl GameWorld {
             p.inbox_root = Some(iid);
         }
         Some(iid)
+    }
+
+    /// The Store inbox, made when it is not there yet.
+    pub(crate) fn player_get_store_inbox(&mut self, cid: CreatureId) -> Option<ItemId> {
+        if let Some(root) = self.creatures.player(cid)?.store_inbox_root {
+            return Some(root);
+        }
+        let iid = self.items.insert(Item::new_single(ITEM_STORE_INBOX));
+        if let Some(item) = self.items.get_mut(iid) {
+            item.parent = Some(crate::cylinder::Cylinder::Inventory {
+                player_id: cid,
+                slot: crate::inventory::InventorySlot::StoreInbox as u8,
+            });
+        }
+        self.container_registry
+            .register(Container::new_store_inbox(iid, STORE_INBOX_CAPACITY));
+        self.creatures.player_mut(cid)?.store_inbox_root = Some(iid);
+        Some(iid)
+    }
+
+    /// Puts something new in front in the inbox, however full it is (`FLAG_NOLIMIT`).
+    pub(crate) fn place_in_inbox(&mut self, cid: CreatureId, item_id: ItemId) {
+        let Some(inbox) = self.player_get_inbox(cid, true) else {
+            return;
+        };
+        crate::house::add_to_container_front(self, inbox, item_id);
+        self.notify_container_content_changed(
+            inbox,
+            crate::container::ui::ContainerContentChange::Add { slot: 0 },
+        );
     }
 
     /// C++ `Player::getDepotChest` — `player.cpp` ~810.

@@ -155,6 +155,7 @@ fn refused_cast_words_are_neither_broadcast_nor_heard() {
         ),
         rule(vec![situation(DialogueSituation::Default)], vec![mark(900)]),
     ]);
+    world.mechanics.profile.spell_groups = false;
     add_exura(&mut world);
     let watcher = add_watcher(&mut world);
     let mut t = DialogueTrace::default();
@@ -193,6 +194,7 @@ fn refused_cast_words_are_neither_broadcast_nor_heard() {
 #[test]
 fn refused_aggressive_cast_does_not_block_logout() {
     let (mut world, _npc, _hero) = guide_world(vec![]);
+    world.mechanics.profile.spell_groups = false;
     // `BlockLogout` only extends the logout lock for a connected player (`crmain.cc:444-448`).
     let conn = tfs_rust_common::ConnId(3);
     let pos = Position::new(100, 101, 7);

@@ -226,6 +226,7 @@ mod tests {
     #[test]
     fn rest_tick_recovers_one_minute() {
         let mut world = minimal_world();
+        world.mechanics.profile.stamina_rules = StaminaRules::CLASSIC;
         world.mechanics.profile.stamina_regen_seconds = 1;
         let mut player = test_player("Rest", Position::new(100, 100, 7));
         player.stamina_minutes = 10;
@@ -242,6 +243,7 @@ mod tests {
     #[test]
     fn combat_tick_spends_one_minute() {
         let mut world = minimal_world();
+        world.mechanics.profile.stamina_rules = StaminaRules::CLASSIC;
         world.mechanics.profile.stamina_drain_seconds = 1;
         let mut player = test_player("Hunt", Position::new(100, 100, 7));
         player.stamina_minutes = 10;

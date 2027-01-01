@@ -282,7 +282,7 @@ fn weapon_suffix(
 }
 
 /// C++ `combatTypeToIndex` order — display name for `abilities.absorbPercent[i]` in look text.
-fn combat_absorb_display_name(i: usize) -> &'static str {
+pub(crate) fn combat_absorb_display_name(i: usize) -> &'static str {
     match i {
         0 => "physical",
         1 => "energy",
@@ -378,7 +378,7 @@ fn pluralize_vocation_name(name: &str) -> String {
 }
 
 /// Join vocation names like C++ `Item::getDescription` — `item.cpp` ~1400+.
-fn build_vocation_list(names: &[String]) -> String {
+pub(crate) fn vocation_list(names: &[String]) -> String {
     let pluralized: Vec<String> = names.iter().map(|n| pluralize_vocation_name(n)).collect();
     match pluralized.len() {
         0 => "players".to_string(),
@@ -501,7 +501,7 @@ fn append_equip_requirements(s: &mut String, it: &ItemType) {
         let voc_part = if it.voc_equip_names.is_empty() {
             "players".to_string()
         } else {
-            build_vocation_list(&it.voc_equip_names)
+            vocation_list(&it.voc_equip_names)
         };
         let mut req = format!("\nIt can only be wielded properly by {voc_part}");
         if it.min_req_level > 0 {

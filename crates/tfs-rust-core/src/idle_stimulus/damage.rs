@@ -407,7 +407,7 @@ impl GameWorld {
             // the full-blood pool of a kill is added by the death path.
             if hp_damage > 0 {
                 self.damage_announce_hitpoints(target);
-                self.damage_hit_visuals(target, &reduced_damage, hp_damage);
+                self.damage_hit_visuals(attacker, target, &reduced_damage, hp_damage);
                 let color = self.damage_text_color_for(target, reduced_damage.primary.0);
                 self.damage_victim_message(attacker, target, hp_damage, color);
             }
@@ -649,17 +649,14 @@ impl GameWorld {
         // `SKILL_MANA->Change` sends player data at once (`TSkillMana::Set`, `crskill.cc:705`).
         self.send_player_stats(target);
 
-        self.send_player_status_message(target, &format!("You lose {drain} mana."));
-        self.broadcast_magic_effect(pos, 14u8); // EFFECT_MAGIC_RED
-        use tfs_rust_net::codec::wire::AnimatedTextWire;
-        let animated = self.codec.encode_animated_text(&AnimatedTextWire {
-            pos,
-            color: 5, // COLOR_BLUE
-            text: drain.to_string(),
-        });
-        if !animated.as_bytes().is_empty() {
-            self.broadcast_to_spectators(pos, animated.into_bytes());
+        let text = format!("You lose {drain} mana.");
+        // 10.98: the number carries the text.
+        let one_line = self.codec.caps().talk_modes_1055;
+        if !one_line {
+            self.send_player_status_message(target, &text);
         }
+        self.broadcast_magic_effect(pos, 14u8); // EFFECT_MAGIC_RED
+        self.mana_loss_number(target, pos, drain, &text);
         // M2 — Return the real mana drained (C++ `return Damage`, `crmain.cc:659`).
         drain
     }
@@ -708,22 +705,16 @@ impl GameWorld {
             let fully_absorbed = absorbed == incoming;
             if fully_absorbed {
                 self.broadcast_magic_effect(pos, EFFECT_MANA_SHIELD_HIT);
-                use tfs_rust_net::codec::wire::AnimatedTextWire;
-                let animated = self.codec.encode_animated_text(&AnimatedTextWire {
-                    pos,
-                    color: 5, // COLOR_BLUE — `crmain.cc:671`.
-                    text: absorbed.to_string(),
-                });
-                if !animated.as_bytes().is_empty() {
-                    self.broadcast_to_spectators(pos, animated.into_bytes());
-                }
                 let msg = match attacker.and_then(|aid| self.creature_talk_name(aid)) {
                     Some(name) => {
                         format!("You lose {absorbed} mana blocking an attack by {name}.")
                     }
                     None => format!("You lose {absorbed} mana."),
                 };
-                self.send_player_status_message(target, &msg);
+                self.mana_loss_number(target, pos, absorbed, &msg);
+                if !self.codec.caps().talk_modes_1055 {
+                    self.send_player_status_message(target, &msg);
+                }
                 self.send_player_stats(target);
             }
         }
@@ -769,7 +760,7 @@ impl GameWorld {
                     look_legs: outfit.look_legs.clamp(0, 255) as u8,
                     look_feet: outfit.look_feet.clamp(0, 255) as u8,
                     look_addons: outfit.look_addons.clamp(0, 255) as u8,
-                    look_mount: 0,
+                    look_mount: crate::login_out::wire_look_mount(&outfit),
                     look_type_ex: 0,
                 };
                 (pos, wire_id, wire)

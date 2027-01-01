@@ -46,6 +46,10 @@ const KINDS: &[(CreatureEventKind, &str)] = &[
         CreatureEventKind::Hook(CreatureHook::ExtendedOpcode),
         "onExtendedOpcode",
     ),
+    (
+        CreatureEventKind::Hook(CreatureHook::ModalWindow),
+        "onModalWindow",
+    ),
 ];
 
 /// Names that must never enter the registry (Phase 2.4).

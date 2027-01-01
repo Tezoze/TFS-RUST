@@ -10,7 +10,8 @@ use tfs_rust_common::enums::ConditionType;
 use tfs_rust_content::spell_rule::HasteRule;
 
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::creature::speed_mdact;
+use crate::creature::{CreatureKind, speed_mdact, spell_speed_flat_delta};
+use crate::formulas::StepSpeedModel;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 
@@ -18,11 +19,49 @@ const EFFECT_MAGIC_RED: u8 = 14;
 const EFFECT_MAGIC_GREEN: u8 = 15;
 
 impl GameWorld {
+    /// What one point of GoStrength is in the creature's `base_speed`: 1, but 2 for the players
+    /// of 10.98, who hold the finished speed (`2 * GoStrength + 80`).
+    pub(crate) fn speed_points(&self, cid: CreatureId) -> i32 {
+        let finished = self.mechanics.profile.step_speed == StepSpeedModel::TfsLog
+            && matches!(self.creatures.get(cid), Some(CreatureKind::Player(_)));
+        if finished { 2 } else { 1 }
+    }
+
+    /// The creature's GoStrength without spells and equipment.
+    fn go_strength_act(&self, cid: CreatureId) -> i32 {
+        let base = self.creatures.get(cid).map_or(0, |k| k.base().base_speed);
+        match self.speed_points(cid) {
+            1 => base,
+            points => (base - 80) / points,
+        }
+    }
+
+    /// `SetMDAct` for a percentage of the creature's GoStrength, in the units of `base_speed`.
+    pub(crate) fn speed_change(&self, cid: CreatureId, percent: i32) -> i32 {
+        speed_mdact(self.go_strength_act(cid), percent) * self.speed_points(cid)
+    }
+
+    /// Puts the change of speed into a haste or paralyze condition that holds the raw `param`.
+    pub(crate) fn set_condition_speed(
+        &self,
+        cid: CreatureId,
+        cond: &mut ActiveCondition,
+        param: i32,
+    ) {
+        if matches!(cond.ctype, ConditionType::Haste | ConditionType::Paralyze)
+            && let ConditionData::Speed { flat_delta } = &mut cond.data
+        {
+            *flat_delta =
+                spell_speed_flat_delta(self.go_strength_act(cid), param) * self.speed_points(cid);
+        }
+    }
+
     /// `MagicGoStrength(Actor, Actor, ManaPoints, SoulPoints, Percent, Duration)`.
     pub(crate) fn cast_haste_772(&mut self, cid: CreatureId, haste: &HasteRule) -> bool {
-        let Some(go_act) = self.creatures.get(cid).map(|k| k.base().base_speed) else {
+        if self.creatures.get(cid).is_none() {
             return false;
-        };
+        }
+        let go_act = self.go_strength_act(cid);
         // 8.60 haste: `BaseSpeed * 1.3 - 24` and `BaseSpeed * 1.7 - 56` (TibiaWiki
         // "Formulae" rev 322095, 2010-08-22). The wiki's BaseSpeed is the speed the client
         // shows, `2 * GoStrength + 80` (`sending.cc:265`), so the offsets are taken off in
@@ -36,7 +75,8 @@ impl GameWorld {
             Some(offset) => ((2 * go_act + 80) * haste.speed / 100 - offset) / 2,
         };
         let timer = crate::skill_timer::speed_timer(haste.seconds);
-        self.apply_go_strength(cid, delta.max(0), timer.cycle, timer.count);
+        let delta = delta.max(0) * self.speed_points(cid);
+        self.apply_go_strength(cid, delta, timer.cycle, timer.count);
         true
     }
 

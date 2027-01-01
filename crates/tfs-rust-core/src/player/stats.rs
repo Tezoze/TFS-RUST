@@ -147,13 +147,40 @@ impl GameWorld {
     /// 772 `Creature::onGainExperience` — floating exp number (`TEXTCOLOR_WHITE_EXP` = 215).
     ///
     /// C++ `g_game.addAnimatedText(pos, TEXTCOLOR_WHITE_EXP, std::to_string(gainExp))`
-    /// (`creature.cpp:771`). 1098 codec returns empty (no `sendAnimatedText`).
-    pub fn broadcast_experience_popup(&mut self, pos: tfs_rust_common::Position, amount: u64) {
+    /// (`creature.cpp:771`). 10.98 has it in `0xB4`: 26 own, 29 others'.
+    pub fn broadcast_experience_popup(
+        &mut self,
+        cid: CreatureId,
+        pos: tfs_rust_common::Position,
+        amount: u64,
+    ) {
         if amount == 0 {
             return;
         }
         use tfs_rust_net::codec::wire::AnimatedTextWire;
         const TEXTCOLOR_WHITE_EXP: u8 = 215; // `gameserver/src/const.h`
+        if let tfs_rust_net::Codec::V1098(codec) = self.codec {
+            const EXPERIENCE: u8 = 26;
+            const EXPERIENCE_OTHERS: u8 = 29;
+            let Some(name) = self.creature_talk_name(cid) else {
+                return;
+            };
+            let value = u32::try_from(amount).unwrap_or(u32::MAX);
+            let points = if amount == 1 { "point" } else { "points" };
+            for conn in self.spectator_conns(pos) {
+                let own = self.sessions.conn_to_creature.get(&conn) == Some(&cid);
+                let (class, who) = if own {
+                    (EXPERIENCE, "You")
+                } else {
+                    (EXPERIENCE_OTHERS, name.as_str())
+                };
+                let text = format!("{who} gained {amount} experience {points}.");
+                let packet =
+                    codec.encode_number_message(class, pos, value, TEXTCOLOR_WHITE_EXP, &text);
+                self.enqueue_outgoing(conn, packet.into_bytes());
+            }
+            return;
+        }
         let animated = self.codec.encode_animated_text(&AnimatedTextWire {
             pos,
             color: TEXTCOLOR_WHITE_EXP,

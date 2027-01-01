@@ -179,14 +179,15 @@ fn same_stack_spectators_share_one_move_packet() {
         conn_b,
         support::test_player("ViewerB", viewer_pos),
     );
+    // The ghost was there first, so only its own client counts it before the rat.
+    let mut ghost = support::test_player("Ghost", origin);
+    ghost.ghost_mode = true;
+    support::insert_spectator_player(&mut world, conn_ghost, ghost);
     let monster = support::insert_monster(&mut world, "Rat", origin, 200);
     let wire_id = creature_wire_id(monster, world.creatures.get(monster).unwrap());
     for conn in [conn_a, conn_b, conn_ghost] {
         world.note_creature_on_client(conn, wire_id);
     }
-    let mut ghost = support::test_player("Ghost", origin);
-    ghost.ghost_mode = true;
-    support::insert_spectator_player(&mut world, conn_ghost, ghost);
 
     let snap = super::capture_creature_stack_snapshot(&world, origin);
     world.broadcast_spectator_move(monster, origin, dest, &snap);

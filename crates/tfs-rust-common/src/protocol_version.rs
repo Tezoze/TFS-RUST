@@ -60,6 +60,16 @@ pub struct ProtocolCaps {
     pub creature_type_byte: bool,
     pub outfit_addons: bool,
     pub outfit_mount: bool,
+    /// "Browse Field" (0xCB), and the arrow up from a container on a field to it.
+    pub browse_field: bool,
+    /// Market (0xF4-0xF8 sent, 0xF6-0xF9 received). From 9.4.
+    pub market: bool,
+    /// Dialogs of the server with buttons and choices (0xFA, answer 0xF9). From 9.6.
+    pub modal_windows: bool,
+    /// "Unjustified Points" (0xB7). From 10.5.
+    pub unjustified_points: bool,
+    /// The Store with Tibia Coins (0xFA-0xFE and 0xEF sent), and the Store inbox. From 10.5.
+    pub store: bool,
     pub speed_halved: bool,
     pub stats_u64_experience: bool,
     pub stats_capacity_u32: bool,
@@ -127,6 +137,11 @@ pub struct ProtocolCaps {
     /// moved by two or three. The game always works in 7.72 numbers; the frame encoder and
     /// `0x96` parser convert. From 840 (OTClient); table checked on the 8.60 client.
     pub talk_modes_840: bool,
+    /// Talk modes and message classes use the 10.55+ numbering (OTClient), and `0xB4`
+    /// carries the damage, mana and experience numbers that `0x84` animated text showed
+    /// before. The 10.98 client ends the connection on a number it does not know
+    /// (0x4339d0, 0x435010).
+    pub talk_modes_1055: bool,
     /// Quest log `0xF0` / `0xF1`. From 790 (TibiaWiki 7.9).
     pub quest_log: bool,
     /// "You are dead" dialog `0x28`. From 790 (TibiaWiki 7.9).
@@ -196,6 +211,11 @@ impl ProtocolCaps {
                 creature_type_byte: false,
                 outfit_addons: v >= 780,
                 outfit_mount: false,
+                browse_field: false,
+                market: false,
+                modal_windows: false,
+                unjustified_points: false,
+                store: false,
                 speed_halved: false,
                 stats_u64_experience: false,
                 stats_capacity_u32: v >= 840,
@@ -219,6 +239,7 @@ impl ProtocolCaps {
                 attack_sequence: v >= 860,
                 pz_icons: v >= 850,
                 talk_modes_840: v >= 840,
+                talk_modes_1055: false,
                 gm_actions_len: if v >= 850 {
                     20
                 } else if v >= 840 {
@@ -249,6 +270,11 @@ impl ProtocolCaps {
                 creature_type_byte: true,
                 outfit_addons: true,
                 outfit_mount: true,
+                browse_field: true,
+                market: true,
+                modal_windows: true,
+                unjustified_points: true,
+                store: true,
                 speed_halved: true,
                 stats_u64_experience: true,
                 stats_capacity_u32: true,
@@ -266,26 +292,23 @@ impl ProtocolCaps {
                 challenge_echo_inline: false,
                 max_outer_frame_len: None,
                 add_thing_stackpos: true,
-                creatures_oldest_first: false, // the 10.98 path stays as it was
+                creatures_oldest_first: true, // 10.98 client 0x571ee0
                 creature_emblem_and_unpassable: false,
-                attack_sequence: false,
-                pz_icons: false,
+                attack_sequence: true, // 0x421370, 0x421550 (sent), 0xA3 reads a u32
+                pz_icons: true,
                 talk_modes_840: false,
+                talk_modes_1055: true,
                 gm_actions_len: 0,
-                // The 10.98 quest log and death window are not wired on this server yet.
-                quest_log: false,
-                death_dialog: false,
-                // The 10.98 path keeps NPC speech in the viewport, as before.
-                npc_channel: false,
-                party_shared_exp_shields: false,
-                party_channel: false,
-                name_reports: false,
-                statement_reports: false,
-                statement_reports_everywhere: false,
-                // 10.98 keeps its own shop layout; its tutorial and map-mark packets and
-                // its icon set are not wired through these gates.
-                npc_shop_classic: false,
-                tutorial_and_map_marks: false,
+                quest_log: true,    // the layout of 8.60
+                death_dialog: true, // `u8 kind; u8 percent` (0x42a060)
+                npc_channel: true,
+                party_shared_exp_shields: true,
+                party_channel: true,
+                name_reports: true,
+                statement_reports: true,
+                statement_reports_everywhere: true,
+                npc_shop_classic: false, // its own shop layout
+                tutorial_and_map_marks: true,
             },
             other => unreachable!("unsupported protocol version {other}"),
         }

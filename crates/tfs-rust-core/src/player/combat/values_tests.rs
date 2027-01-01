@@ -428,6 +428,7 @@ fn shield_only_still_fists() {
 #[test]
 fn underleveled_weapon_skipped_in_resolution() {
     let mut world = minimal_world();
+    world.mechanics.profile.weapon_under_level_percent = 0; // 7.72
     let mut hero = sim_hero_player("Hero", Position::new(100, 100, 7));
     hero.level = 8;
     let cid = world.creatures.insert(CreatureKind::Player(hero));

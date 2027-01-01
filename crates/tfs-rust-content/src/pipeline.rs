@@ -2,12 +2,16 @@ use crate::groups::GroupDatabase;
 use crate::house_prices::{HousePrices, load_house_prices};
 use crate::houses_xml::{HouseXmlEntry, load_houses_xml};
 use crate::items::ItemDatabase;
+use crate::market::MarketWares;
 use crate::monsters::MonsterDatabase;
+use crate::mounts::MountDatabase;
 use crate::otbm::{MapData, OtbmFile, OtbmLoader};
 use crate::outfits::OutfitDatabase;
 use crate::quests::QuestCatalog;
 use crate::raids::{RaidCatalog, load_raids_in};
 use crate::spawns::load_spawn_xml;
+use crate::spell_cooldowns::SpellCooldowns;
+use crate::store::StoreCatalogue;
 use crate::vocations::VocationRegistry;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,6 +24,14 @@ pub struct Content {
     pub monsters: MonsterDatabase,
     pub vocations: VocationRegistry,
     pub outfits: OutfitDatabase,
+    /// `XML/mounts.xml`. Empty when the version has none.
+    pub mounts: MountDatabase,
+    /// `spell_cooldowns.ron`. Empty when the version has none.
+    pub spell_cooldowns: SpellCooldowns,
+    /// `market.ron`. Empty when the version has none.
+    pub market_wares: MarketWares,
+    /// `store.ron`. Empty when the version has none.
+    pub store_catalogue: StoreCatalogue,
     pub groups: GroupDatabase,
     pub map: MapData,
     /// Node tree + file bytes; tiles are streamed in `Map::from_otbm` (no HashMap stage).
@@ -59,6 +71,30 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
     let voc_path = data_paths.file(crate::vocations::VOCATIONS_FILE);
     let groups_path = data_paths.file("defs/groups.lua");
     let out_path = data_paths.file("XML/outfits.xml");
+    let mounts_path = data_paths.file("XML/mounts.xml");
+    let mounts = if mounts_path.is_file() {
+        MountDatabase::load(&mounts_path)?
+    } else {
+        MountDatabase::default()
+    };
+    let cooldowns_path = data_paths.file("spell_cooldowns.ron");
+    let spell_cooldowns = if cooldowns_path.is_file() {
+        SpellCooldowns::load(&cooldowns_path)?
+    } else {
+        SpellCooldowns::default()
+    };
+    let market_path = data_paths.file("market.ron");
+    let market_wares = if market_path.is_file() {
+        MarketWares::load(&market_path)?
+    } else {
+        MarketWares::default()
+    };
+    let store_path = data_paths.file("store.ron");
+    let store_catalogue = if store_path.is_file() {
+        StoreCatalogue::load(&store_path)?
+    } else {
+        StoreCatalogue::default()
+    };
     let map_path = data_paths.file(map_rel);
     let map_path_for_task = map_path.clone();
     let beside = map_path.parent().unwrap_or_else(|| Path::new("."));
@@ -169,6 +205,10 @@ pub async fn load_paths(data_paths: DataPaths, map_rel: &str) -> Result<Content>
         monsters,
         vocations: vocs_res.unwrap()?,
         outfits: out_res.unwrap()?,
+        mounts,
+        spell_cooldowns,
+        market_wares,
+        store_catalogue,
         groups: groups_res.unwrap()?,
         map,
         otbm,

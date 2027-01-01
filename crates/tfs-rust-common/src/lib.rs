@@ -19,6 +19,7 @@ pub mod script_context;
 pub mod script_event;
 pub mod script_info;
 mod script_queries;
+pub mod store;
 
 pub use conn_id::ConnId;
 pub use data_paths::DataPaths;

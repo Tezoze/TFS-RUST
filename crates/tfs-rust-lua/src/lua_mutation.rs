@@ -645,6 +645,22 @@ pub fn call_lua_add_outfit(creature_id: u64, look_type: u16, addons: u8) -> Scri
     with_script_host(|host| host.player_add_outfit(creature_id, look_type, addons))
 }
 
+/// `player:addMount(mount)` / `removeMount(mount)`.
+pub fn call_lua_set_mount(creature_id: u64, mount_id: u8, owned: bool) -> ScriptResult<bool> {
+    let result = with_script_host(|host| host.player_set_mount(creature_id, mount_id, owned))?;
+    Ok(result.unwrap_or(false))
+}
+
+/// `player:addTibiaCoins(amount[, transferable[, reason]])`.
+pub fn call_lua_add_tibia_coins(
+    creature_id: u64,
+    amount: u64,
+    transferable: bool,
+    why: String,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_add_tibia_coins(creature_id, amount, transferable, why))
+}
+
 /// `player:removeOutfit(lookType)`.
 pub fn call_lua_remove_outfit(creature_id: u64, look_type: u16) -> ScriptResult<bool> {
     let result = with_script_host(|host| host.player_remove_outfit(creature_id, look_type))?;
@@ -801,6 +817,14 @@ pub fn call_lua_send_outfit_window(creature_id: u64) -> ScriptResult<()> {
 /// `player:sendTutorial(id)` — the 8.2 tutorial hint.
 pub fn call_lua_send_tutorial(creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
     with_script_host(|host| host.player_send_tutorial(creature_id, tutorial_id))
+}
+
+/// `modalWindow:sendToPlayer(player)`.
+pub fn call_lua_send_modal_window(
+    creature_id: u64,
+    window: &crate::userdata::ModalWindow,
+) -> ScriptResult<bool> {
+    with_script_host(|host| host.player_send_modal_window(creature_id, window))
 }
 
 /// `player:sendExtendedOpcode(opcode, buffer)`.

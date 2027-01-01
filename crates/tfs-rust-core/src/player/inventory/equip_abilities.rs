@@ -389,7 +389,8 @@ impl GameWorld {
         }
 
         if abilities.speed != 0 {
-            self.change_creature_speed(cid, abilities.speed * sign);
+            let points = self.speed_points(cid);
+            self.change_creature_speed(cid, abilities.speed * points * sign);
         }
 
         if abilities.condition_suppressions != 0 {
@@ -490,7 +491,7 @@ impl GameWorld {
                 look_legs: o.look_legs.clamp(0, 255) as u8,
                 look_feet: o.look_feet.clamp(0, 255) as u8,
                 look_addons: o.look_addons.clamp(0, 255) as u8,
-                look_mount: 0,
+                look_mount: crate::login_out::wire_look_mount(o),
                 look_type_ex: 0,
             }
         } else {
@@ -623,6 +624,7 @@ mod tests {
         iid
     }
 
+    /// On 10.98 a player holds the finished speed, where a point of the item counts twice.
     #[test]
     fn boots_of_haste_adds_var_speed_on_equip_and_clears_on_deequip() {
         let mut world = minimal_world();
@@ -639,7 +641,7 @@ mod tests {
                 Some(CreatureKind::Player(p)) => p.base.var_speed,
                 _ => panic!(),
             },
-            20
+            40
         );
         world.remove_equip_item_abilities(cid, iid, slot);
         assert_eq!(
@@ -768,7 +770,7 @@ mod tests {
                 Some(CreatureKind::Player(p)) => p.base.var_speed,
                 _ => panic!(),
             },
-            30
+            60
         );
         assert!(
             world

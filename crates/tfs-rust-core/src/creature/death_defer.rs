@@ -67,10 +67,13 @@ impl GameWorld {
             if self.codec.version().caps().death_dialog
                 && let Some(conn) = self.conn_for_creature(cid)
             {
-                self.enqueue_outgoing(
-                    conn,
-                    tfs_rust_net::outgoing_extra::send_death_dialog_800().into_bytes(),
-                );
+                let dialog = if self.codec.version().raw() >= 1098 {
+                    // 100: the whole death penalty, no unfair fight.
+                    tfs_rust_net::outgoing_extra::send_relogin_window(100)
+                } else {
+                    tfs_rust_net::outgoing_extra::send_death_dialog_800()
+                };
+                self.enqueue_outgoing(conn, dialog.into_bytes());
             }
             // `Connection->Die()` right after the message, before `TCreature::Death`
             // and the losses: from here the connection hears no `AnnounceChangedCreature`.
@@ -528,7 +531,7 @@ impl GameWorld {
             if grant.amount > 0
                 && let Some(pos) = self.creatures.get(grant.cid).map(|k| k.position())
             {
-                self.broadcast_experience_popup(pos, grant.amount);
+                self.broadcast_experience_popup(grant.cid, pos, grant.amount);
             }
         }
         if leveled.contains(&victim) {

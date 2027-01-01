@@ -28,6 +28,11 @@ impl WorldClock {
         }
     }
 
+    /// [`Self::real_unix`] as the Market and the Store write it.
+    pub(crate) fn unix_seconds(&self) -> u64 {
+        u64::try_from(self.real_unix()).unwrap_or(0)
+    }
+
     /// The local wall clock as seconds, days included: `onTime` scripts compare with it.
     pub(crate) fn local_seconds(&self) -> i64 {
         match self.lab_real_base_unix {

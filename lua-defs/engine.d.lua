@@ -52,12 +52,14 @@ function Creature:addMana(...) end
 function Creature:addManaSpent(...) end
 function Creature:addMapMark(...) end
 function Creature:addMoney(...) end
+function Creature:addMount(...) end
 function Creature:addOutfit(...) end
 function Creature:addOutfitAddon(...) end
 function Creature:addSkillLevel(...) end
 function Creature:addSkillTries(...) end
 function Creature:addSoul(...) end
 function Creature:addSummon(...) end
+function Creature:addTibiaCoins(...) end
 function Creature:bankChange(...) end
 function Creature:bankDeposit(...) end
 function Creature:bankTransfer(...) end
@@ -161,6 +163,7 @@ function Creature:hasChaseMode(...) end
 function Creature:hasCondition(...) end
 function Creature:hasFlag(...) end
 function Creature:hasLearnedSpell(...) end
+function Creature:hasMount(...) end
 function Creature:hasOutfit(...) end
 function Creature:hasSecureMode(...) end
 function Creature:isCreature(...) end
@@ -186,6 +189,7 @@ function Creature:removeCondition(...) end
 function Creature:removeExperience(...) end
 function Creature:removeItem(...) end
 function Creature:removeMoney(...) end
+function Creature:removeMount(...) end
 function Creature:removeOutfit(...) end
 function Creature:removeOutfitAddon(...) end
 function Creature:removeSummon(...) end
@@ -410,6 +414,26 @@ function ItemType:isRune(...) end
 function ItemType:isStackable(...) end
 function ItemType:isWritable(...) end
 function ItemType:usesSlot(...) end
+
+---@class ModalWindow
+ModalWindow = {}
+
+function ModalWindow:addButton(...) end
+function ModalWindow:addChoice(...) end
+function ModalWindow:getButtonCount(...) end
+function ModalWindow:getChoiceCount(...) end
+function ModalWindow:getDefaultEnterButton(...) end
+function ModalWindow:getDefaultEscapeButton(...) end
+function ModalWindow:getId(...) end
+function ModalWindow:getMessage(...) end
+function ModalWindow:getTitle(...) end
+function ModalWindow:hasPriority(...) end
+function ModalWindow:sendToPlayer(...) end
+function ModalWindow:setDefaultEnterButton(...) end
+function ModalWindow:setDefaultEscapeButton(...) end
+function ModalWindow:setMessage(...) end
+function ModalWindow:setPriority(...) end
+function ModalWindow:setTitle(...) end
 
 ---@class MonsterType
 MonsterType = {}

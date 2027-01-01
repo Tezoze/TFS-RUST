@@ -401,31 +401,6 @@ pub fn send_close_trade() -> NetworkMessage {
     m
 }
 
-pub fn send_market_leave() -> NetworkMessage {
-    let mut m = NetworkMessage::new();
-    m.write_u8(0xF7);
-    m
-}
-
-/// `ProtocolGame::sendMarketEnter` (`src/protocolgame.cpp` ~1894).
-pub fn send_market_enter_full(
-    bank_balance: u64,
-    player_offer_count: u8,
-    depot_wares: &[(u16, u16)],
-) -> NetworkMessage {
-    let mut m = NetworkMessage::new();
-    m.write_u8(0xF6);
-    m.write_u64(bank_balance);
-    m.write_u8(player_offer_count);
-    let n = depot_wares.len().min(u16::MAX as usize) as u16;
-    m.write_u16(n);
-    for &(ware_id, cnt) in depot_wares.iter().take(n as usize) {
-        m.write_u16(ware_id);
-        m.write_u16(cnt);
-    }
-    m
-}
-
 /// One row on the NPC shop list (`AddShopItem`, `src/protocolgame.cpp` ~3448).
 #[derive(Debug, Clone)]
 pub struct ShopItemWire {
@@ -787,51 +762,14 @@ pub fn send_vip_entry(
     m
 }
 
-#[derive(Debug, Clone)]
-pub struct MarketOfferWire {
-    pub timestamp: u32,
-    pub counter: u16,
-    pub amount: u16,
-    pub price: u32,
-    pub player_name: String,
-}
-
-/// `sendMarketBrowseItem` — opcode `0xF9` (`src/protocolgame.cpp` ~1971).
-pub fn send_market_browse_item_offers(
-    item_client_id: u16,
-    buy_offers: &[MarketOfferWire],
-    sell_offers: &[MarketOfferWire],
-) -> NetworkMessage {
-    let mut m = NetworkMessage::new();
-    m.write_u8(0xF9);
-    m.write_u16(item_client_id);
-    m.write_u32(buy_offers.len() as u32);
-    for o in buy_offers {
-        m.write_u32(o.timestamp);
-        m.write_u16(o.counter);
-        m.write_u16(o.amount);
-        m.write_u32(o.price);
-        m.write_string(&o.player_name);
-    }
-    m.write_u32(sell_offers.len() as u32);
-    for o in sell_offers {
-        m.write_u32(o.timestamp);
-        m.write_u16(o.counter);
-        m.write_u16(o.amount);
-        m.write_u32(o.price);
-        m.write_string(&o.player_name);
-    }
-    m
-}
-
 /// `ProtocolGame::sendModalWindow` — opcode `0xFA` (`src/protocolgame.cpp` ~3145).
 #[allow(clippy::too_many_arguments)] // mirrors C++ `ProtocolGame::sendModalWindow` parameters (parity)
 pub fn send_modal_window(
     id: u32,
     title: &str,
     message: &str,
-    buttons: &[(&str, u8)],
-    choices: &[(&str, u8)],
+    buttons: &[(String, u8)],
+    choices: &[(String, u8)],
     default_escape: u8,
     default_enter: u8,
     priority: bool,
@@ -1004,12 +942,23 @@ pub fn send_floor_change_up() -> NetworkMessage {
 
 /// `GameServerUnjustifiedStats` (`0xB7`) — OTClient `parseUnjustifiedStats`: **7× `u8`** after opcode.
 // C++ bundled in this repo (`protocolgame.cpp`) matches; older stub used 8 bytes and drifted — see `docs/OTCLIENT_INFO.md`.
-pub fn send_unjustified_stats_stub() -> NetworkMessage {
+/// How far a player is from a red skull, for the "Unjustified Points" of 10.98.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnjustifiedPoints {
+    /// Day, week and month: percent of the way to the skull, and the kills left until then.
+    pub spans: [(u8, u8); 3],
+    pub skull_days: u8,
+}
+
+/// 0xB7.
+pub fn send_unjustified_points(points: UnjustifiedPoints) -> NetworkMessage {
     let mut m = NetworkMessage::new();
     m.write_u8(0xB7);
-    for _ in 0..7 {
-        m.write_u8(0);
+    for (percent, left) in points.spans {
+        m.write_u8(percent);
+        m.write_u8(left);
     }
+    m.write_u8(points.skull_days);
     m
 }
 
@@ -1019,13 +968,6 @@ pub fn send_otc_features_raw() -> NetworkMessage {
     m.write_u16(1);
     m.write_u8(68);
     m.write_u8(1);
-    m
-}
-
-pub fn send_market_detail_stub(item_id: u16) -> NetworkMessage {
-    let mut m = NetworkMessage::new();
-    m.write_u8(0xF8);
-    m.write_u16(item_id);
     m
 }
 

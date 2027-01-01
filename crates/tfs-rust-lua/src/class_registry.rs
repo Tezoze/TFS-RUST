@@ -65,6 +65,7 @@ pub(crate) const REQUIRED_CLASS_GLOBALS: &[&str] = &[
     "GlobalEvent",
     "House",
     "Town",
+    "ModalWindow",
     "MonsterType",
     "MoveEvent",
     "TalkAction",

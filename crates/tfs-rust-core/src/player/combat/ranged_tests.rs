@@ -1105,6 +1105,7 @@ fn throwing_break_chance_zero_moves_to_drop_tile() {
     use tfs_rust_content::weapons::{DistanceWeaponDef, WeaponConsumeAction, WeaponRegistry};
 
     let mut world = minimal_world();
+    world.mechanics.profile.thrown_weapons_stay = false; // 7.72
     let pos = Position::new(100, 100, 7);
     let mut player = sim_hero_player("Hero", pos);
     player.skills.dist = 100;

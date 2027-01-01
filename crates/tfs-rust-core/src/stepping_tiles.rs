@@ -311,6 +311,26 @@ mod tests {
         (world, iid, pos)
     }
 
+    /// A player whom the server moves far onto a depot switch gets the new map before the
+    /// switch lights: the client stops at a change outside the map it has.
+    #[test]
+    fn a_far_move_onto_a_switch_is_told_before_it_lights() {
+        const CONN: tfs_rust_common::ConnId = tfs_rust_common::ConnId(7);
+        let (mut world, floor, pos) = depot_world(true);
+        let from = Position::new(90, 90, 7);
+        place_ground(&mut world, from, ItemTypeId(1), 0);
+        let cid = insert_player(&mut world, test_player("Jumper", from));
+        world.map.register_creature_at(from, cid);
+        world.register_conn_mapping(CONN, cid);
+        world.sessions.outgoing.clear();
+        world.move_creature_772(cid, pos);
+        assert_eq!(world.items.get(floor).unwrap().item_type, ItemTypeId(417));
+        let sent = &world.sessions.outgoing[&CONN];
+        let first = |op: u8| sent.iter().position(|p| p.as_ref()[0] == op);
+        let (map, lit) = (first(0x64), first(0x6B));
+        assert!(map.is_some() && map < lit, "{map:?} {lit:?}");
+    }
+
     #[test]
     fn load_stepping_tiles_from_pack_lua() {
         let maps = load_from_data_dir(&workspace_data());

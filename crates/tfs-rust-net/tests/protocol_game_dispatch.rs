@@ -43,12 +43,17 @@ fn rejects_1098_only_opcode_on_772() {
     assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098).is_ok());
 }
 
-/// 772-only rule-violation opcode `0x9B` parses on 772 but not 1098.
+/// `0x9B` is a rule-violation packet on 772; on 1098 it is another one, read and dropped.
 #[test]
 fn accepts_772_rule_violation_opcode() {
     let payload = [0x9Bu8];
-    // 1098 does not dispatch 0x9B (uses 0xF2 instead).
-    assert!(game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098).is_err());
+    assert!(matches!(
+        game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V1098),
+        Ok(GameCommand::Game {
+            packet: GamePacket::NotUsed { opcode: 0x9B },
+            ..
+        })
+    ));
     // 772 dispatches it; payload is empty so the structured parse may still fail, but the opcode is
     // recognized as supported (not the "not valid for protocol" rejection).
     let err = game_command_from_payload(ConnId(1), &payload, ProtocolVersion::V772)

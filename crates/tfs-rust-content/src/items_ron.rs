@@ -440,6 +440,15 @@ enum ShootTypeName {
     Eartharrow,
     Explosion,
     Cake,
+    // 8.61-10.98 missiles (the 10.98 client has 54).
+    Tarsalarrow,
+    Vortexbolt,
+    Prismaticbolt,
+    Crystallinearrow,
+    Drillbolt,
+    Envenomedarrow,
+    Gloothspear,
+    Simplearrow,
 }
 
 #[derive(Debug, Deserialize)]
@@ -977,6 +986,14 @@ fn shoot_token(shoot: ShootTypeName) -> &'static str {
         ShootTypeName::Eartharrow => "eartharrow",
         ShootTypeName::Explosion => "explosion",
         ShootTypeName::Cake => "cake",
+        ShootTypeName::Tarsalarrow => "tarsalarrow",
+        ShootTypeName::Vortexbolt => "vortexbolt",
+        ShootTypeName::Prismaticbolt => "prismaticbolt",
+        ShootTypeName::Crystallinearrow => "crystallinearrow",
+        ShootTypeName::Drillbolt => "drillbolt",
+        ShootTypeName::Envenomedarrow => "envenomedarrow",
+        ShootTypeName::Gloothspear => "gloothspear",
+        ShootTypeName::Simplearrow => "simplearrow",
     }
 }
 
@@ -1074,8 +1091,7 @@ mod tests {
         }
     }
 
-    /// The 7.72 stairs, fires and corpses of the map (`objects.srv`) reach every version, and
-    /// 10.98 has no changes of its own.
+    /// The 7.72 stairs, fires and corpses of the map (`objects.srv`) reach every version.
     #[test]
     fn base_rows_reach_every_version() {
         let base = catalog(ProtocolVersion::V772);
@@ -1110,10 +1126,30 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            catalog(ProtocolVersion::V1098).items.len(),
-            base.items.len()
-        );
+    }
+
+    /// The 10.98 catalog is the 8.60 one, with nearly all of its ids, plus the types of
+    /// 8.61-10.98 (`tools/items-1098`).
+    #[test]
+    fn catalog_1098_adds_to_8_60() {
+        let old = catalog(ProtocolVersion::V860);
+        let db = catalog(ProtocolVersion::V1098);
+        let moved = (old.items.keys())
+            .filter(|id| db.wire_id_for_server(**id) != old.wire_id_for_server(**id))
+            .count();
+        assert!((1..100).contains(&moved), "{moved} moved");
+        // The water wheel's 8.60 id is another thing now, and has its own row.
+        assert_eq!(db.wire_id_for_server(ItemTypeId(1941)), 7775);
+        assert_ne!(db.server_for_wire(1941), ItemTypeId(1941));
+        assert!(db.items.len() > old.items.len() + 9000);
+        // Tibia.dat: 23725 items.
+        for t in db.items.values() {
+            assert!(t.client_id <= 23725, "{} sent as {}", t.id, t.client_id);
+        }
+        // The operator's ids stay free.
+        assert!(!db.items.keys().any(|id| (50000..60000).contains(&id.get())));
+        // 7.72 sand 130 is a market item in the client.
+        assert_ne!(db.wire_id_for_server(ItemTypeId(130)), 130);
     }
 
     /// 7.4 throwing weapons and wands, rope spots that items block and shores that can be
@@ -1290,6 +1326,41 @@ mod tests {
         // Every type is sent as an id the 8.60 client has (Tibia.dat: 11703 items).
         for t in db.items.values() {
             assert!(t.client_id <= 11703, "{} sent as {}", t.id, t.client_id);
+        }
+    }
+
+    /// The Market and the Store of 10.98 deal in things one can carry, and the Store's stand in
+    /// its texts by their names.
+    #[test]
+    fn catalog_1098_has_what_the_market_and_the_store_trade() {
+        let db = catalog(ProtocolVersion::V1098);
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/versions/1098");
+        let wares = crate::market::MarketWares::load(&folder.join("market.ron")).expect("wares");
+        let mut wrong: Vec<u16> = wares
+            .all()
+            .filter(|&ware| {
+                let id = db.server_for_wire(ware);
+                let it = db.items.get(&id);
+                !it.is_some_and(|it| it.client_id == ware && it.pickupable())
+            })
+            .collect();
+        wrong.sort_unstable();
+        // The catalog has something else under these, so the Market does without them.
+        assert_eq!(wrong, [102, 127, 130, 133, 402, 648, 3101, 7936]);
+        assert_eq!(db.server_for_wire(266), ItemTypeId(20266));
+
+        let store = crate::store::StoreCatalogue::load(&folder.join("store.ron")).expect("store");
+        for offer in &store.offers {
+            if let crate::store::StoreGoods::Item { id, .. } = offer.gives {
+                let it = db.items.get(&ItemTypeId(id)).expect("item");
+                let name = offer.name.to_lowercase();
+                assert!(
+                    name.ends_with(&it.name.to_lowercase()),
+                    "{name}: {}",
+                    it.name
+                );
+            }
         }
     }
 

@@ -481,6 +481,26 @@ pub trait ScriptHost {
         addons: u8,
     ) -> ScriptResult<()>;
 
+    /// `player:addTibiaCoins(amount[, transferable[, reason]])`: `false` without a Store.
+    fn player_add_tibia_coins(
+        &mut self,
+        creature_id: u64,
+        amount: u64,
+        transferable: bool,
+        why: String,
+    ) -> ScriptResult<bool> {
+        let _ = (creature_id, amount, transferable, why);
+        Ok(false)
+    }
+
+    /// `player:addMount(mount)` / `removeMount(mount)`: `false` when there is no such mount.
+    fn player_set_mount(
+        &mut self,
+        creature_id: u64,
+        mount_id: u8,
+        owned: bool,
+    ) -> ScriptResult<Option<bool>>;
+
     /// `player:removeOutfit(lookType)`.
     fn player_remove_outfit(
         &mut self,
@@ -619,6 +639,16 @@ pub trait ScriptHost {
     fn player_send_tutorial(&mut self, creature_id: u64, tutorial_id: u8) -> ScriptResult<bool> {
         let _ = (creature_id, tutorial_id);
         Err("player_send_tutorial: not supported by this host".into())
+    }
+
+    /// `modalWindow:sendToPlayer(player)`. `false` when the client has no such window.
+    fn player_send_modal_window(
+        &mut self,
+        creature_id: u64,
+        window: &crate::userdata::ModalWindow,
+    ) -> ScriptResult<bool> {
+        let _ = (creature_id, window);
+        Err("player_send_modal_window: not supported by this host".into())
     }
 
     /// `player:sendExtendedOpcode(opcode, buffer)`. `false` when the client is no OTClient.

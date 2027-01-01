@@ -177,7 +177,7 @@ pub fn parse_first_game_packet(
 // 1098 (`src/protocolgame.cpp` / `src/protocollogin.cpp`): checksum(4) prefix. Game prelude
 //   = opcode `0x0A`(1) + OS(2) + version(2) + clientVer(4) + revision(2) + preview(1) = 16; the
 //   971/pre-971 variants (15/25/20) are kept for older OTClient builds. Login prelude = OS(2) +
-//   version(2) + spr/pic(8) + padding(2) → RSA at 26 (or 25/20 historical), OS at body[4].
+//   version(2) + spr/pic(8) + padding(2) → RSA at 26 (or 25/20 historical), OS at body[5], after the protocol id.
 // 772 (`gameserver/src/`): no checksum; `make_protocol` consumes the proto-id byte, so the body
 //   keeps it. Game = proto-id `0x0A`(1) + OS(2) + version(2) → RSA at 5, OS at body[1]. Login =
 //   proto-id `0x01`(1) + OS(2) + version(2) + skipBytes(12) → RSA at 17, OS at body[1].
@@ -209,7 +209,7 @@ fn frame_candidates(caps: &ProtocolCaps) -> Vec<FrameCandidate> {
             },
             FrameCandidate {
                 rsa_off: 26,
-                os_off: 4,
+                os_off: 5,
                 kind: FirstKind::Login,
             },
             FrameCandidate {
@@ -219,12 +219,12 @@ fn frame_candidates(caps: &ProtocolCaps) -> Vec<FrameCandidate> {
             },
             FrameCandidate {
                 rsa_off: 25,
-                os_off: 4,
+                os_off: 5,
                 kind: FirstKind::Login,
             },
             FrameCandidate {
                 rsa_off: 20,
-                os_off: 4,
+                os_off: 5,
                 kind: FirstKind::Login,
             },
         ]

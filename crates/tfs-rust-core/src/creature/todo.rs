@@ -184,6 +184,8 @@ pub enum CreatureAction {
         obj: ActionObjectRef,
         partner_wire: u32,
     },
+    /// Show the field once the player has walked next to it (`container/browse_field.rs`).
+    BrowseField { pos: Position },
 }
 
 impl CreatureAction {

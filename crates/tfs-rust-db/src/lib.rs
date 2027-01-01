@@ -13,6 +13,7 @@ pub mod password;
 pub mod player;
 pub mod pool;
 pub mod startup_ops;
+pub mod store;
 
 mod sqlx_offline;
 
@@ -30,10 +31,7 @@ pub use house::{
 };
 pub use items::{ItemRecord, ItemStore, ItemTable, OfflineItems};
 pub use lock::DatabaseLock;
-pub use market::{
-    HistoryInsert, MarketHistoryRecord, MarketOffer, MarketOfferRecord, MarketOfferType,
-    MarketStore,
-};
+pub use market::{MarketHistoryRow, MarketOfferRow, MarketOfferState, MarketStore};
 pub use migrations::{
     NextUpdate, default_migrations_dir, next_update, resolve_migrations_dir, run_migrations,
 };

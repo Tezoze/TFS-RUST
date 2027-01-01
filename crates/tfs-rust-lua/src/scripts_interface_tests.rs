@@ -346,6 +346,7 @@ fn real_pack_has_no_forbidden_generators() {
 const CONTENT_XML_PREFIXES: &[&str] = &[
     "items/",
     "XML/",
+    "versions/1098/XML/",
     "raids/",
     "world/",
     "monster/monsters/",

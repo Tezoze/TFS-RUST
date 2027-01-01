@@ -80,6 +80,7 @@ impl PendingLogin {
             | GameCommand::MailDeliveryFinished { .. }
             | GameCommand::BankTargetLookupFinished { .. }
             | GameCommand::BankCreditFinished { .. }
+            | GameCommand::Store { .. }
             | GameCommand::PlayerSaveFinished { .. }
             | GameCommand::HousePolicyScanFinished { .. }
             | GameCommand::ScheduleClose { .. } => PendingLoginPacketAction::Dropped,
