@@ -103,7 +103,7 @@ pub fn death_loss_fraction_841(level: i32, experience: u64, blessings: i8, promo
     if promoted {
         fraction *= 0.7;
     }
-    fraction *= 0.92f64.powi(blessing_count(blessings));
+    fraction *= tfs_rust_common::powi(0.92, blessing_count(blessings));
     fraction.clamp(0.0, 1.0)
 }
 

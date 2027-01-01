@@ -19,7 +19,8 @@ pub fn default_migrations_dir() -> PathBuf {
 /// moved or mounted at a different path than at last compile of `tfs-rust-db`.
 ///
 /// Search order: `TFS_MIGRATIONS_DIR` → compile-time crate path (if present) →
-/// `crates/tfs-rust-db/migrations` under cwd → workspace-root sibling of cwd.
+/// `crates/tfs-rust-db/migrations` under cwd → workspace-root sibling of cwd → `migrations`
+/// under cwd, as in the Windows package.
 pub fn resolve_migrations_dir() -> Result<PathBuf> {
     if let Ok(p) = std::env::var("TFS_MIGRATIONS_DIR") {
         let path = PathBuf::from(p);
@@ -49,10 +50,15 @@ pub fn resolve_migrations_dir() -> Result<PathBuf> {
         return Ok(canonical);
     }
 
+    let packaged = PathBuf::from("migrations");
+    if packaged.is_dir() {
+        return Ok(packaged);
+    }
+
     Err(DbError::Invalid(format!(
         "SQLx migrations directory not found.\n\
          Expected at {} (compile-time path — rebuild with `cargo clean -p tfs-rust-db` if the repo moved),\n\
-         or crates/tfs-rust-db/migrations relative to cwd,\n\
+         or crates/tfs-rust-db/migrations or migrations relative to cwd,\n\
          or set TFS_MIGRATIONS_DIR to the directory containing *.sql migration files.",
         baked.display()
     )))

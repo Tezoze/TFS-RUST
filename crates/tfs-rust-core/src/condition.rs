@@ -508,7 +508,8 @@ pub fn elemental_event(data: &mut ConditionData, events_left: i32) -> i32 {
         *total_rank
     } else {
         let g = f64::from(*factor_percent) / 1000.0;
-        let first = f64::from(*total_rank) * (g - 1.0) / (g.powi(events_left) - 1.0);
+        let first =
+            f64::from(*total_rank) * (g - 1.0) / (tfs_rust_common::powi(g, events_left) - 1.0);
         (first.round() as i32).max(1).min(*total_rank)
     };
     *total_rank -= dmg;

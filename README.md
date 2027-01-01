@@ -14,16 +14,17 @@ Other client versions share the same mechanics and differ only in their network 
 
 | Client | Status |
 |--------|--------|
-| **7.72** | Playable. Released as 1.0.0. |
-| **8.0** | Playable on the same mechanics. Not tagged yet. |
-| **10.98** | Protocol work in progress, behind version gates. |
+| **7.72** | Playable since 1.0.0. |
+| **8.0** | Playable since 2.0.0, on the same mechanics. |
+| **8.60** | Playable since 2.0.0, with its own spells, monsters and NPCs. |
+| **10.98** | Playable since 2.0.0, built on 8.60, with the Market, the Store and mounts. The newest and least tested one. |
 
 ## Highlights
 
 - **Decompile parity.** Walking, pathing, monster AI, combat, spells, runes, items,
   NPCs, houses, death and logout follow the 7.72 decompile. Ported code cites the C++
   file and function it comes from.
-- **Differential parity lab.** More than 1,300 scenarios run on both the decompile and this server
+- **Differential parity lab.** More than 1,600 scenarios run on both the decompile and this server
   and must produce the same trace. They run in CI on every pull request
   ([crates/tfs-rust-parity](crates/tfs-rust-parity/README.md)).
 - **Single-threaded simulation.** Tokio handles sockets and the database. All world
@@ -49,6 +50,12 @@ Connect a 7.72 client to `127.0.0.1`, login port **7171**, with account **1** an
 password **1**. The characters God, Master Sorcerer, Elder Druid, Royal Paladin and
 Elite Knight are ready to play. See [docs/DOCKER.md](docs/DOCKER.md) for settings and
 LAN play.
+
+## Windows
+
+Download `TFS-RUST-<version>-windows-x64.zip` from the
+[releases](https://github.com/Tezoze/TFS-RUST/releases), unpack it and follow its `README.txt`. Besides the zip you
+need MariaDB.
 
 ## Building from source
 
