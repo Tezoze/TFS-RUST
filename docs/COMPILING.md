@@ -35,6 +35,9 @@ brew install mariadb
 Install rustup with the MSVC toolchain, the Visual Studio Build Tools (C++ workload)
 and MariaDB. Build from a Developer PowerShell so `cl.exe` is on `PATH`.
 
+To only run a server, take the zip of the
+[latest release](https://github.com/Tezoze/TFS-RUST/releases) instead: nothing needs to be built.
+
 ## Build
 
 ```bash

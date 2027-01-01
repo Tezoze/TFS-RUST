@@ -718,7 +718,8 @@ pub fn req_skill_tries(
     let factor_percent = (multiplier * 1000.0).round();
     let total = |l: i32| -> u64 {
         let fp = factor_percent / 1000.0;
-        ((fp.powi(l - min_level) - 1.0) / (fp - 1.0) * skill_base as f64).floor() as u64
+        ((tfs_rust_common::powi(fp, l - min_level) - 1.0) / (fp - 1.0) * skill_base as f64).floor()
+            as u64
     };
     total(level).saturating_sub(total(level - 1))
 }

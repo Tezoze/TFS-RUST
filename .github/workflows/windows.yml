@@ -1,0 +1,82 @@
+# The Windows package: tfs-rust.exe, the data pack and the migrations. A tag v* or a manual run builds it; its zip is
+# the run's artifact, for the GitHub release.
+
+name: Windows package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+    paths:
+      - .github/workflows/windows.yml
+      - packaging/windows/**
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: true
+  # The program needs no Visual C++ runtime on the player's computer.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The database remembers the bytes of each migration: the same line ends as on Linux.
+      - name: Keep LF
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        # Same version as `rust-toolchain.toml`.
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Build
+        run: cargo build --release --locked --bin tfs-rust
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          name=TFS-RUST-$version-windows-x64
+          out=package/$name
+          mkdir -p "$out"
+          cp target/release/tfs-rust.exe config.lua.dist key.pem LICENSE AUTHORS CHANGELOG.md "$out"
+          cp packaging/windows/start-server.bat packaging/windows/README.txt "$out"
+          cp docker/seed_dev_account.sql "$out/test-account.sql"
+          cp -r data "$out/data"
+          cp -r crates/tfs-rust-db/migrations "$out/migrations"
+          python packaging/windows/third_party.py "$out/THIRD-PARTY.txt"
+          echo "TFS Rust $version, tag v$version, commit $(git rev-parse HEAD)" > "$out/VERSION.txt"
+          (cd package && 7z a -tzip -mx=9 "$name.zip" "$name" > /dev/null)
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      # As on a user's computer: outside the checkout, with what the zip holds.
+      - name: Check
+        shell: bash
+        run: |
+          set -euo pipefail
+          7z x "package/$NAME.zip" "-o$RUNNER_TEMP/try" > /dev/null
+          cd "$RUNNER_TEMP/try/$NAME"
+          cp config.lua.dist config.lua
+          for client in 772 800 860 1098; do
+            echo "== $client"
+            TFS_PROTOCOL_VERSION=$client ./tfs-rust.exe --check-data
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: package/*.zip
+          if-no-files-found: error

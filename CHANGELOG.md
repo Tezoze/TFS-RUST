@@ -1,8 +1,26 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — 2027-01-01
 
-Playable 8.0 shard, not tagged yet. Login port 7171, game port 7172, `clientVersion = 800`. Mechanics stay the 772 corpus.
+1.0.0 was a server for one client. 2.0.0 runs servers for 7.72, 8.0, 8.60 and 10.98, each chosen with `clientVersion` in `config.lua`. Login port 7171, game port 7172.
+
+In short:
+
+- **Clients.** 8.0 and 8.60 have their own protocol, items, spells, monsters and NPCs. 10.98 builds on 8.60 and adds the Market, the Store and mounts; it is the newest and least tested one. 7.4 rules on the 7.72 client are a work in progress.
+- **7.72.** A parity lab compares this server with the original one, step by step and packet by packet, and a fuzzer looks for more differences. What they found is fixed in every part of the game.
+- **Safety.** Ordered saves, no duplicated items after a crash, copies of the database every 6 hours with `--backup` and `--restore`, and one server per database.
+- **Your own content.** Spells, food, tools and rules are read from `data/`; about 130 more Lua functions; `--check-data` finds mistakes before the start.
+- **Operators.** A dashboard with the server's health, economy, security and alerts.
+- **Windows.** A package that needs only MariaDB or MySQL.
+
+Updating from 1.0.0: copy your database first, and start from the new `config.lua.dist`. A value the server cannot use now stops the start. `rateSkill` and `rateLoot` work, where the old template's 3 and 2 did nothing. `!buyhouse`, `!leavehouse` and `!sellhouse` are off unless `houseCommands = true`. Move your own scripts over one at a time; many files of `data/` moved or are gone.
+
+### Windows
+
+- 2027-01-01 — The release has a zip for Windows: the program, `data/`, the migrations, `start-server.bat`, which also starts the server again after the daily save, and a README with the first steps. It needs MariaDB or MySQL and nothing else.
+- 2027-01-01 — On Windows, closing the server's window or shutting Windows down saves everyone first, as Ctrl+C does. Before, everybody online fell back to their last save. Windows gives a program about 5 seconds for it, so Ctrl+C stays the safe way on a busy server.
+
+- 2027-01-01 — Skill levels need the same number of tries on Windows as on Linux. A rounding difference made some levels one try shorter or longer.
 
 ### 7.72 parity lab
 

@@ -7,6 +7,10 @@
 Dockerfile text eol=lf
 docker/* text eol=lf
 
+# For Windows' command prompt and Notepad.
+*.bat text eol=crlf
+packaging/windows/README.txt text eol=crlf
+
 # Binary game data.
 *.otb binary
 *.otbm binary

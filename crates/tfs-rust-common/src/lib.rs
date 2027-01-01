@@ -10,6 +10,7 @@ pub mod names;
 pub mod owned_player_load;
 pub mod player_guid;
 pub mod position;
+pub mod powi;
 pub mod propstream;
 pub mod protocol_constants;
 pub mod protocol_opcodes;
@@ -35,6 +36,7 @@ pub use mechanics_version::MechanicsVersion;
 pub use owned_player_load::OwnedPlayerLoad;
 pub use player_guid::PlayerGuid;
 pub use position::Position;
+pub use powi::powi;
 pub use propstream::{PropStream, PropWriteStream};
 pub use protocol_constants::{
     CLIENTOS_OTCLIENT_LINUX, MAP_MAX_LAYERS, MAX_CLIENT_VIEWPORT_X, MAX_CLIENT_VIEWPORT_Y,

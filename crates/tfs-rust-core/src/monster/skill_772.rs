@@ -14,7 +14,7 @@ fn fist_exp_for_level(m: &Monster, level: i32) -> i64 {
         return i64::from(level - m.fist_min) * m.fist_delta;
     }
     let base = f64::from(factor) / 1000.0;
-    let power = base.powi(level - m.fist_min);
+    let power = tfs_rust_common::powi(base, level - m.fist_min);
     let result = m.fist_delta as f64 * ((power - 1.0) / (base - 1.0));
     // The C++ casts the double to `int`.
     i64::from(result as i32)

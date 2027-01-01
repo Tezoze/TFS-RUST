@@ -1818,7 +1818,8 @@ pub async fn run_game_loop(
     Ok(())
 }
 
-/// Wait for SIGINT (immediate `Shutdown`) or SIGTERM (6-minute close).
+/// Wait for SIGINT (immediate `Shutdown`) or SIGTERM (6-minute close). On Windows: Ctrl+C, the
+/// close button of the console window or the end of Windows, all an immediate `Shutdown`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShutdownSignal {
     Interrupt,
@@ -1838,7 +1839,19 @@ pub async fn wait_for_shutdown_signal() -> anyhow::Result<ShutdownSignal> {
             _ = sigterm.recv() => Ok(ShutdownSignal::Terminate),
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        // Windows ends the process about 5 seconds after it asked, whether the save is done or not.
+        let mut close = signal::windows::ctrl_close()?;
+        let mut system_shutdown = signal::windows::ctrl_shutdown()?;
+        tokio::select! {
+            r = signal::ctrl_c() => r?,
+            _ = close.recv() => {}
+            _ = system_shutdown.recv() => {}
+        }
+        Ok(ShutdownSignal::Interrupt)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         signal::ctrl_c().await?;
         Ok(ShutdownSignal::Interrupt)
