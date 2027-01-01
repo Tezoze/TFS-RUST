@@ -35,6 +35,11 @@ Other client versions share the same mechanics and differ only in their network 
 - **MariaDB via SQLx.** Queries are checked at compile time against a committed
   offline cache, so building needs no database.
 
+## Setting up a server
+
+[docs/SETUP.md](docs/SETUP.md) goes through all of it: the Windows package, Docker or a build of your
+own, the database, the config, accounts and characters, clients, backups and updates.
+
 ## Quick start with Docker
 
 ```bash
@@ -68,9 +73,9 @@ cp config.lua.dist config.lua      # set your database credentials
 ./target/release/tfs-rust
 ```
 
-The server listens on 7171 (login) and 7172 (game). Full instructions for Linux, macOS
-and Windows are in [docs/COMPILING.md](docs/COMPILING.md). To build your own server
-on a client version, see [docs/OWN_CONTENT.md](docs/OWN_CONTENT.md); for its spells,
+The server listens on 7171 (login) and 7172 (game). [docs/COMPILING.md](docs/COMPILING.md)
+has the details for Linux, macOS and Windows. To build your own server on a client version,
+see [docs/OWN_CONTENT.md](docs/OWN_CONTENT.md); for its spells,
 [docs/SPELLS.md](docs/SPELLS.md).
 
 ## Project layout

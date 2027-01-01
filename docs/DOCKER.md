@@ -35,7 +35,8 @@ Use a 7.72 client with server `127.0.0.1`, port **7171**, account **1**, passwor
 | Master Sorcerer, Elder Druid, Royal Paladin, Elite Knight | Level 100 |
 
 The seed is idempotent and leaves existing rows alone. Its SQL is
-`docker/seed_dev_account.sql`.
+`docker/seed_dev_account.sql`. For accounts of your own, see
+[SETUP.md](SETUP.md#accounts-and-characters).
 
 ### Clients on another machine
 
@@ -90,7 +91,7 @@ commits, and everyone online then rolls back to their last save.
 ## Backups
 
 The server copies its database every 6 hours and before an update changes it
-([COMPILING.md](COMPILING.md#backups) has the details). The copies are in the `tfs-state`
+([SETUP.md](SETUP.md#backups) has the details). The copies are in the `tfs-state`
 volume, which `docker compose down -v` deletes together with the database. Take them out of it
 from time to time:
 
@@ -125,4 +126,4 @@ The `Dockerfile` has two stages:
 The default passwords, the public `key.pem` and account 1/1 are for local play. Change
 them before exposing a server to the internet. The Compose file also runs
 `docker/seed_dev_account.sql` on every start, so remove the `seed` service as well. The
-full list is in [COMPILING.md](COMPILING.md#before-opening-the-server-to-the-public).
+full list is in [SETUP.md](SETUP.md#opening-the-server-to-the-public).

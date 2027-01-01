@@ -7,6 +7,9 @@
 Dockerfile text eol=lf
 docker/* text eol=lf
 
+# The server compares their checksums with those in the database.
+crates/tfs-rust-db/migrations/*.sql text eol=lf
+
 # For Windows' command prompt and Notepad.
 *.bat text eol=crlf
 packaging/windows/README.txt text eol=crlf
