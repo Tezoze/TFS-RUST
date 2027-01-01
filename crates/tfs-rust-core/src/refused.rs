@@ -11,7 +11,7 @@ use std::panic::Location;
 
 use tfs_rust_common::Position;
 
-use crate::cylinder::CylinderFlags;
+use crate::cylinder::{Cylinder, CylinderFlags};
 use crate::game_world::GameWorld;
 use crate::ids::ItemId;
 
@@ -77,6 +77,11 @@ impl GameWorld {
         item_id: ItemId,
         flags: CylinderFlags,
     ) -> bool {
+        self.note_item_move_for_house_save(
+            None,
+            &Cylinder::Tile { pos: from },
+            &Cylinder::Tile { pos: to },
+        );
         if let Err(reason) = self.detach_item_from_tile(from, item_id) {
             let at = Location::caller();
             tracing::debug!(

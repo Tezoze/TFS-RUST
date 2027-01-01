@@ -194,7 +194,7 @@ impl GameWorld {
             return;
         };
         let cap = self.container_capacity(item.item_type);
-        let c = match container_type {
+        let mut c = match container_type {
             ContainerType::StoreInbox => Container::new_store_inbox(container_item_id, cap),
             ContainerType::Depot => {
                 let town = depot_town_id.unwrap_or(0);
@@ -206,6 +206,8 @@ impl GameWorld {
                 Container::new(container_item_id, cap)
             }
         };
+        // Contents may be registered long after they were put in, as when a bag is first opened.
+        c.parent_container = self.item_holder(container_item_id);
         registry.register(c);
     }
 

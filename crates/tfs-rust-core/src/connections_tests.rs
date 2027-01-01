@@ -251,7 +251,8 @@ fn connection_timeout_kick_at_90_rounds() {
 
 /// `packet_counts_as_action` mirrors `TConnection::ResetTimer` (`connections.cc:53-63`):
 /// the five 772 exempt opcodes do **not** refresh `TimeStampAction`; everything else (including
-/// `Turn` and `PingBack`, which were previously mis-exempted) does.
+/// `Turn`, which was previously mis-exempted) does. `PingBack` (0x1D) is no 772 opcode: clients
+/// send it by themselves to measure the ping, so it does not count either.
 #[test]
 fn packet_counts_as_action_matches_772_reset_timer() {
     use tfs_rust_common::GamePacket;
@@ -263,6 +264,7 @@ fn packet_counts_as_action_matches_772_reset_timer() {
     // Exempt — must NOT count as action (matches C++ exemption list).
     let exempt = [
         GamePacket::Ping,
+        GamePacket::PingBack,
         GamePacket::StopAutoWalk,
         GamePacket::CancelAttackAndFollow,
         GamePacket::UpdateTile {
@@ -279,7 +281,6 @@ fn packet_counts_as_action_matches_772_reset_timer() {
 
     // Counts as action — previously mis-exempted or never exempt.
     let actionable = [
-        GamePacket::PingBack,
         GamePacket::Turn(Direction::North),
         GamePacket::Turn(Direction::East),
         GamePacket::Move(Direction::South),

@@ -174,6 +174,22 @@ impl GameWorld {
         false
     }
 
+    /// Whether `bag` is in `outer`, at any depth. A bag in itself would make every walk through its
+    /// contents endless, so this also asks the item where it is when the bag's record does not say.
+    fn bag_is_inside(&self, bag: ItemId, outer: ItemId) -> bool {
+        let holder = |id: ItemId| {
+            let recorded = self.container_registry.get(id)?.parent_container;
+            recorded.or_else(|| self.item_holder(id))
+        };
+        std::iter::successors(holder(bag), |&id| holder(id)).any(|id| id == outer)
+    }
+
+    /// The container that an item says it is in.
+    pub(crate) fn item_holder(&self, id: ItemId) -> Option<ItemId> {
+        let parent = self.items.get(id)?.parent.as_ref()?;
+        parent.as_container()
+    }
+
     /// TFS `Container::queryAdd` — `container.cpp` ~243–366.
     pub(crate) fn container_query_add(
         &mut self,
@@ -261,12 +277,12 @@ impl GameWorld {
             };
         }
 
+        if self.bag_is_inside(container_item_id, item_id) {
+            return Err(ReturnValue::ThisIsImpossible);
+        }
         let mut cyl: Option<ItemId> = cont.parent_container;
         if !flags.contains(CylinderFlags::NO_LIMIT) {
             while let Some(pid) = cyl {
-                if pid == item_id {
-                    return Err(ReturnValue::ThisIsImpossible);
-                }
                 if let Some(pc) = self.container_registry.get(pid)
                     && pc.container_type == ContainerType::Inbox
                 {
@@ -279,17 +295,6 @@ impl GameWorld {
             }
             if index == INDEX_WHEREEVER && !chest && cont.size() >= cont.capacity as usize {
                 return Err(ReturnValue::ContainerNotEnoughRoom);
-            }
-        } else {
-            let mut cyl = cont.parent_container;
-            while let Some(pid) = cyl {
-                if pid == item_id {
-                    return Err(ReturnValue::ThisIsImpossible);
-                }
-                cyl = self
-                    .container_registry
-                    .get(pid)
-                    .and_then(|c| c.parent_container);
             }
         }
 
@@ -850,6 +855,28 @@ mod depot_query_tests {
         let coin = world.items.insert(Item::new_single(2148));
         let ret = world.container_query_add(bag, -1, coin, 1, CylinderFlags::NONE, Some(cid));
         assert_eq!(ret, Ok(()));
+    }
+
+    /// The record of the bag may lack its parent; the item knows where it is all the same.
+    #[test]
+    fn a_bag_does_not_go_into_a_bag_deep_inside_it_with_a_parent_unrecorded() {
+        let mut world = minimal_world();
+        let bags = [(); 3].map(|()| world.items.insert(Item::new_single(1987)));
+        for bag in bags {
+            world.container_registry.register(Container::new(bag, 8));
+        }
+        for held in bags.windows(2) {
+            let holder = world.container_registry.get_mut(held[0]).expect("bag");
+            holder.items.push(held[1]);
+            world.items[held[1]].parent = Some(Cylinder::Container {
+                item_id: held[0],
+                index: INDEX_WHEREEVER,
+            });
+        }
+        for flags in [CylinderFlags::NONE, CylinderFlags::NO_LIMIT] {
+            let ret = world.container_query_add(bags[2], -1, bags[0], 1, flags, None);
+            assert_eq!(ret, Err(ReturnValue::ThisIsImpossible));
+        }
     }
 
     #[test]

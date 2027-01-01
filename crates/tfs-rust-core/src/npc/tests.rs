@@ -142,7 +142,6 @@ fn eval_ctx<'a>(
         player_pz_block: false,
         burning: 0,
         poison: 0,
-        money: 0,
         inventory_count: inv,
         quest_value: quest,
         spell_known: sk,
@@ -1320,7 +1319,6 @@ fn custom_predicate_host_selects_rule() {
         player_pz_block: false,
         burning: 0,
         poison: 0,
-        money: 0,
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
@@ -1490,7 +1488,6 @@ fn custom_action_host_records_mutate() {
         player_pz_block: false,
         burning: 0,
         poison: 0,
-        money: 0,
         inventory_count: &inv,
         quest_value: &quest,
         spell_known: &spell_k,
@@ -2266,6 +2263,45 @@ fn vial_deposit_no_money_duplication() {
     );
 }
 
+/// A rule that takes coins and then asks for `CountMoney` sees what is left, not zero.
+#[test]
+fn count_money_is_live_after_a_payment_in_the_same_rule() {
+    let mut world = npc5_world();
+    let home = Position::new(100, 100, 7);
+    place_tiles(&mut world, home);
+    let sp = span();
+    let rule = DialogueRule {
+        predicates: vec![DialoguePredicate::Situation {
+            kind: DialogueSituation::Address,
+            span: sp.clone(),
+        }],
+        actions: vec![
+            DialogueAction::DeleteMoney {
+                amount: DialogueExpr::Lit(30),
+                span: sp.clone(),
+            },
+            DialogueAction::CreateMoney {
+                amount: DialogueExpr::CountMoney,
+                span: sp.clone(),
+            },
+            DialogueAction::Idle { span: sp.clone() },
+        ],
+        span: sp,
+    };
+    register_named_npc(&mut world, pending_with_rules("Doubler", vec![rule]));
+    let npc = insert_npc_from_db(&mut world, "Doubler", home);
+    let p1 = insert_player(
+        &mut world,
+        sim_hero_player("Hero", Position::new(101, 100, 7)),
+    );
+    equip_backpack(&mut world, p1);
+    world.player_create_money(p1, 250).expect("give money");
+
+    world.npc_talk_stimulus(npc, p1, "hi", &mut DialogueTrace::default());
+
+    assert_eq!(world.player_count_money(p1), 440, "220 left, then doubled");
+}
+
 #[test]
 fn format_time_pm() {
     let ctx = EvalContext {
@@ -2286,7 +2322,6 @@ fn format_time_pm() {
         player_pz_block: false,
         burning: 0,
         poison: 0,
-        money: 0,
         inventory_count: &|_| 0,
         quest_value: &|_| -1,
         spell_known: &|_| 0,

@@ -39,6 +39,8 @@ use tokio::task::JoinHandle;
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use crate::mail::append_gate::MailWrite;
+use crate::persistence::house_save_links::SaveNode;
 use tfs_rust_common::PlayerGuid;
 
 /// Seconds to wait before each retry of a failed job (audit H4). A database restart or
@@ -57,20 +59,35 @@ fn save_retry_delay(retries_done: u8) -> Option<std::time::Duration> {
         .map(|&s| std::time::Duration::from_secs(s))
 }
 
+/// Write one job in one transaction.
+async fn write_job(
+    db: &tfs_rust_db::DbPool,
+    players: &[Arc<PlayerSaveData>],
+    houses: &HouseTilesSave,
+    world_houses: Option<&HouseWorldSave>,
+    mail: Option<&MailWrite>,
+) -> Result<(), tfs_rust_db::DbError> {
+    let mail = match mail {
+        Some(mail) => Some(mail.rows(db).await?),
+        None => None,
+    };
+    PlayerStore::new(db)
+        .save_players_and_world(players, houses, world_houses, mail)
+        .await
+}
+
 /// Write one job, retrying a failure after each of `delays_secs`.
 async fn save_with_retry(
     db: &tfs_rust_db::DbPool,
     players: &[Arc<PlayerSaveData>],
     houses: &HouseTilesSave,
     world_houses: Option<&HouseWorldSave>,
+    mail: Option<&MailWrite>,
     delays_secs: &[u64],
 ) -> tfs_rust_common::error::Result<()> {
     let mut attempt = 0usize;
     loop {
-        match PlayerStore::new(db)
-            .save_players_and_world(players, houses, world_houses)
-            .await
-        {
+        match write_job(db, players, houses, world_houses, mail).await {
             Ok(()) => return Ok(()),
             Err(e) => {
                 let Some(&delay) = delays_secs.get(attempt) else {
@@ -95,7 +112,7 @@ pub(crate) async fn save_on_flush(
     players: &[Arc<PlayerSaveData>],
     houses: &HouseTilesSave,
 ) -> tfs_rust_common::error::Result<()> {
-    save_with_retry(db, players, houses, None, &FLUSH_RETRY_DELAYS_SECS).await
+    save_with_retry(db, players, houses, None, None, &FLUSH_RETRY_DELAYS_SECS).await
 }
 /// Config key for the optional timed save of online characters, in minutes; 0 is off.
 const ONLINE_SAVE_INTERVAL_KEY: &str = "onlinePlayerSaveInterval";
@@ -114,6 +131,8 @@ struct SaveJob {
     /// Every house of the world, for a server save that keeps the world running
     /// (`queue_world_save`): written in the same transaction, after the players.
     world_houses: Option<Arc<HouseWorldSave>>,
+    /// Mail these players sent to an offline character, written in the same transaction.
+    mail: Option<Arc<MailWrite>>,
     reason: &'static str,
     retries: u8,
     /// `push_seq` when this job last took a snapshot (set again when a solo job is replaced).
@@ -125,6 +144,7 @@ pub(crate) struct FlushJob {
     pub players: Vec<Arc<PlayerSaveData>>,
     pub houses: Arc<HouseTilesSave>,
     pub world_houses: Option<Arc<HouseWorldSave>>,
+    pub mail: Option<Arc<MailWrite>>,
 }
 
 /// The write a flush found running. Its task says whether it committed; `job` is written
@@ -158,6 +178,7 @@ impl SaveJob {
             players: self.players,
             houses: self.houses,
             world_houses: self.world_houses,
+            mail: self.mail,
         }
     }
 
@@ -342,6 +363,7 @@ impl PlayerSaveQueue {
         players: Vec<Arc<PlayerSaveData>>,
         houses: HouseTilesSave,
         world_houses: Option<HouseWorldSave>,
+        mail: Option<MailWrite>,
         reason: &'static str,
     ) {
         self.push_seq += 1;
@@ -359,6 +381,8 @@ impl PlayerSaveQueue {
                 && job.players.len() == 1
                 && job.world_houses.is_none()
                 && world_houses.is_none()
+                && job.mail.is_none()
+                && mail.is_none()
                 && job.seq > step_start
             {
                 job.players[0] = only.clone();
@@ -382,6 +406,7 @@ impl PlayerSaveQueue {
             players,
             houses: Arc::new(houses),
             world_houses: world_houses.map(Arc::new),
+            mail: mail.map(Arc::new),
             reason,
             retries: 0,
             seq,
@@ -421,8 +446,8 @@ impl GameWorld {
     }
 
     /// Queue several characters as one transaction, behind every save already queued.
-    /// Houses linked to these characters, and the online characters linked to those
-    /// houses, join the same transaction (`house_save_links`).
+    /// Houses and online characters that exchanged items with them join the same
+    /// transaction (`house_save_links`).
     pub(crate) fn queue_player_saves(
         &mut self,
         mut datas: Vec<PlayerSaveData>,
@@ -436,7 +461,14 @@ impl GameWorld {
             return;
         }
         let houses = self.take_linked_house_saves(&mut datas);
-        self.queue_save_job(datas, houses, None, reason);
+        self.queue_save_job(datas, houses, None, None, reason);
+    }
+
+    /// Mail to an offline character together with its `senders`, who no longer have it.
+    pub(crate) fn queue_mail_save(&mut self, senders: &[SaveNode], mail: MailWrite) {
+        let mut datas = Vec::new();
+        let houses = self.take_saves_of(senders, &mut datas);
+        self.queue_save_job(datas, houses, None, Some(mail), "mail");
     }
 
     /// The server save that keeps the world running (`/save`, `saveServer()`): every
@@ -464,7 +496,13 @@ impl GameWorld {
             reason,
             "world save queued"
         );
-        self.queue_save_job(datas, HouseTilesSave::default(), Some(world_houses), reason);
+        self.queue_save_job(
+            datas,
+            HouseTilesSave::default(),
+            Some(world_houses),
+            None,
+            reason,
+        );
     }
 
     fn queue_save_job(
@@ -472,6 +510,7 @@ impl GameWorld {
         datas: Vec<PlayerSaveData>,
         houses: HouseTilesSave,
         world_houses: Option<HouseWorldSave>,
+        mail: Option<MailWrite>,
         reason: &'static str,
     ) {
         let players: Vec<_> = datas.into_iter().map(Arc::new).collect();
@@ -479,9 +518,8 @@ impl GameWorld {
             // Unit tests without a scheduler: no ack lane, keep plain fire-and-forget.
             let db = self.save_db.clone();
             let _ = crate::io_runtime::spawn_io(async move {
-                if let Err(e) = PlayerStore::new(&db)
-                    .save_players_and_world(&players, &houses, world_houses.as_ref())
-                    .await
+                if let Err(e) =
+                    write_job(&db, &players, &houses, world_houses.as_ref(), mail.as_ref()).await
                 {
                     tracing::error!(?e, reason, "player save failed");
                 }
@@ -490,7 +528,7 @@ impl GameWorld {
         };
         let db = self.save_db.clone();
         self.player_saves
-            .push(players, houses, world_houses, reason);
+            .push(players, houses, world_houses, mail, reason);
         self.player_saves.start_next(&db, &tx);
     }
 
@@ -532,6 +570,7 @@ impl GameWorld {
                 reason = job.reason,
                 "player save failed after retries; releasing waiting logins"
             );
+            ack_mail(&tx, job.mail.as_deref(), false);
         }
         q.ack_epoch += 1;
         for guid in job.guids() {
@@ -611,6 +650,21 @@ impl GameWorld {
     }
 }
 
+/// Tell the outbox how the write of `mail` ended (`apply_mail_delivery_finished`).
+fn ack_mail(
+    tx: &tokio::sync::mpsc::UnboundedSender<GameCommand>,
+    mail: Option<&MailWrite>,
+    ok: bool,
+) {
+    if let Some(mail) = mail {
+        let _ = tx.send(GameCommand::MailDeliveryFinished {
+            guid: mail.guid,
+            write: mail.write,
+            ok,
+        });
+    }
+}
+
 fn spawn_save(
     db: tfs_rust_db::DbPool,
     tx: tokio::sync::mpsc::UnboundedSender<GameCommand>,
@@ -622,6 +676,7 @@ fn spawn_save(
     let players = job.players.clone();
     let houses = job.houses.clone();
     let world_houses = job.world_houses.clone();
+    let mail = job.mail.clone();
     crate::io_runtime::spawn_io(async move {
         // Reports a failure if this task ends without reporting, so a panic in the
         // write can never leave the queue waiting for an ack that will not come.
@@ -634,11 +689,17 @@ fn spawn_save(
             tokio::time::sleep(delay).await;
         }
         let started = std::time::Instant::now();
-        let ok = match PlayerStore::new(&db)
-            .save_players_and_world(&players, &houses, world_houses.as_deref())
-            .await
-        {
+        let written = write_job(
+            &db,
+            &players,
+            &houses,
+            world_houses.as_deref(),
+            mail.as_deref(),
+        )
+        .await;
+        let ok = match written {
             Ok(()) => {
+                ack_mail(&ack.tx, mail.as_deref(), true);
                 if players.len() > 2 {
                     tracing::info!(
                         job = job_id,
@@ -721,16 +782,21 @@ async fn write_flush(world: &mut GameWorld, flush: (Option<FlushInFlight>, Vec<F
     let (in_flight, queued) = flush;
     let failed = failed_in_flight(in_flight).await;
     let db = world.save_db.clone();
+    let tx = world.scheduler.as_ref().map(|s| s.ctrl_sender());
     for job in failed.into_iter().chain(queued) {
-        if let Err(e) = save_with_retry(
+        let written = save_with_retry(
             &db,
             &job.players,
             &job.houses,
             job.world_houses.as_deref(),
+            job.mail.as_deref(),
             &FLUSH_RETRY_DELAYS_SECS,
         )
-        .await
-        {
+        .await;
+        if let Some(tx) = &tx {
+            ack_mail(tx, job.mail.as_deref(), written.is_ok());
+        }
+        if let Err(e) = written {
             tracing::error!(
                 ?e,
                 players = job.players.len(),

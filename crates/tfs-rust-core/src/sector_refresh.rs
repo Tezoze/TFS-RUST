@@ -224,19 +224,27 @@ impl GameWorld {
     /// `RefreshMap` (`operate.c`): every sector of the box that `SectorRefreshable` allows.
     /// Reboot, shutdown and Lua `Game.refreshMap()`. It calls the `map.c` `RefreshSector`
     /// directly, so no creature is moved off a restored field.
+    ///
+    /// Only fields with a snapshot can change, so it goes to those, in the order of the
+    /// original's loops. The box itself can be far too large to walk: a few fields in opposite
+    /// corners of the 8.60 map make it 18 billion places.
     pub fn refresh_map(&mut self) -> u32 {
-        let Some((min, max)) = self.map.grid.sector_bounds() else {
-            return 0;
-        };
         let players = self.player_body_positions();
+        let sector = |p: &Position| {
+            let (x, y) = (i32::from(p.x), i32::from(p.y));
+            (x / SECTOR, y / SECTOR, i32::from(p.z))
+        };
+        let mut changed: Vec<Position> = self.map.refresh_snapshots.keys().copied().collect();
+        changed.sort_unstable_by_key(|p| (sector(p), p.x, p.y));
         let mut n = 0;
-        for sx in min.0..=max.0 {
-            for sy in min.1..=max.1 {
-                for z in min.2..=max.2 {
-                    if sector_refreshable(sx, sy, z, &players) {
-                        n += self.refresh_sector(sx, sy, z, false);
-                    }
-                }
+        for fields in changed.chunk_by(|a, b| sector(a) == sector(b)) {
+            let (sx, sy, z) = sector(&fields[0]);
+            if !sector_refreshable(sx, sy, z, &players) {
+                continue;
+            }
+            for &pos in fields {
+                self.refresh_one_tile(pos);
+                n += 1;
             }
         }
         n
@@ -272,7 +280,7 @@ impl GameWorld {
         let mut n = 0;
         for z in min.2..=max.2 {
             if sector_refreshable(sx, sy, z, &players) {
-                n += self.refresh_sector(sx, sy, z, true);
+                n += self.refresh_sector(sx, sy, z);
             }
         }
         n
@@ -287,11 +295,11 @@ impl GameWorld {
             .collect()
     }
 
-    /// `RefreshSector` for one sector floor: restore its changed refresh fields, then (the
-    /// `operate.c` overload, `displace`) move creatures off fields that now block them. The
+    /// `RefreshSector` (`operate.c`) for one sector floor: restore its changed refresh fields,
+    /// then move creatures off fields that now block them. The
     /// reader thread hands over only sectors that hold a refresh field, so a sector without
     /// one is left alone. Returns the fields restored.
-    fn refresh_sector(&mut self, sx: i32, sy: i32, z: i32, displace: bool) -> u32 {
+    fn refresh_sector(&mut self, sx: i32, sy: i32, z: i32) -> u32 {
         let Ok(z) = u8::try_from(z) else {
             return 0;
         };
@@ -313,7 +321,7 @@ impl GameWorld {
                 }
             }
         }
-        if displace && has_refresh_field {
+        if has_refresh_field {
             self.refresh_displace_creatures(sx, sy, z);
         }
         restored

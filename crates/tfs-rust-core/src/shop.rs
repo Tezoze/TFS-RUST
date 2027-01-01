@@ -1221,6 +1221,42 @@ pub(crate) mod tests {
         assert_eq!(world.player_count_money(player), 10);
     }
 
+    /// The bought bag did not know the shopping bag it came in, so the shopping bag could go into
+    /// it: a bag in itself, which overflowed the stack and ended the server.
+    #[test]
+    fn a_shopping_bag_does_not_go_into_the_bag_that_was_bought_with_it() {
+        let (mut world, player, npc) = shop_fixture();
+        let db = std::sync::Arc::make_mut(&mut world.items_db);
+        db.items
+            .insert(ItemTypeId(1988), bag_item_type(ItemTypeId(1988)));
+        db.client_to_server.insert(1988, 1988);
+        world.player_create_money(player, 20).expect("seed");
+        world.player_open_shop(player, npc, vec![bag_shop_item()]);
+        let p = world.creatures.player_mut(player).expect("player");
+        p.shop_bag_item_id = 1988;
+        p.shop_bag_price = 5;
+        world.player_purchase_item(player, 1987, 0, 1, false, true);
+
+        let mut items = world.items.iter();
+        let shopping_bag = items.find(|(_, i)| i.item_type == ItemTypeId(1988));
+        let outer = shopping_bag.expect("bought").0;
+        let inner = world.container_registry.get(outer).expect("a bag").items[0];
+        world.hydrate_container_if_needed(inner);
+        let known = world.container_registry.get(inner).expect("a bag");
+        assert_eq!(known.parent_container, Some(outer));
+        assert_eq!(
+            world.container_query_add(
+                inner,
+                crate::cylinder::INDEX_WHEREEVER,
+                outer,
+                1,
+                crate::cylinder::CylinderFlags::NONE,
+                Some(player),
+            ),
+            Err(crate::return_value::ReturnValue::ThisIsImpossible)
+        );
+    }
+
     #[test]
     fn find_shop_npc_matches_focus() {
         let (world, player, npc) = shop_fixture();

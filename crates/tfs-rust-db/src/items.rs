@@ -56,6 +56,34 @@ impl ItemTable {
     }
 }
 
+/// One item table of a character who is not online, replaced as a whole.
+#[derive(Debug, Clone)]
+pub struct OfflineItems {
+    pub player_id: i32,
+    pub table: ItemTable,
+    pub rows: Vec<ItemRecord>,
+}
+
+/// Replace one table of an offline character. A character deleted meanwhile is skipped:
+/// refusing it would fail the other saves of the transaction for ever.
+pub(crate) async fn replace_offline_items_tx(
+    tx: &mut Transaction<'_, MySql>,
+    items: &OfflineItems,
+) -> Result<()> {
+    let found = sqlx::query("SELECT id FROM players WHERE id = ? FOR UPDATE")
+        .bind(items.player_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    if found.is_none() {
+        tracing::warn!(
+            player_id = items.player_id,
+            "items for a deleted character dropped"
+        );
+        return Ok(());
+    }
+    ItemStore::save_items_tx(tx, items.player_id, items.table, &items.rows).await
+}
+
 pub struct ItemStore<'a> {
     pool: &'a DbPool,
 }

@@ -99,7 +99,11 @@ pub enum GameCommand {
         guid: Option<crate::PlayerGuid>,
     },
     /// Offline mail DB append finished (`mail/delivery.rs`).
-    MailDeliveryFinished { guid: crate::PlayerGuid, ok: bool },
+    MailDeliveryFinished {
+        guid: crate::PlayerGuid,
+        write: u64,
+        ok: bool,
+    },
     /// Bank transfer target looked up by name (`tfs-rust-core` `bank.rs`).
     BankTargetLookupFinished {
         /// The transfer waiting for this answer.

@@ -201,16 +201,17 @@ impl<'a> PlayerStore<'a> {
     where
         D: std::borrow::Borrow<PlayerSaveData> + Sync,
     {
-        self.save_players_and_world(datas, houses, None).await
+        self.save_players_and_world(datas, houses, None, None).await
     }
 
     /// `save_players_and_houses` plus, for a server save, every house of the world
-    /// (`HouseWorldSave`), all in one transaction.
+    /// (`HouseWorldSave`), and for mail the recipient's depot, all in one transaction.
     pub async fn save_players_and_world<D>(
         &self,
         datas: &[D],
         houses: &crate::house::HouseTilesSave,
         world_houses: Option<&crate::house::HouseWorldSave>,
+        offline_items: Option<&crate::items::OfflineItems>,
     ) -> Result<()>
     where
         D: std::borrow::Borrow<PlayerSaveData> + Sync,
@@ -232,6 +233,9 @@ impl<'a> PlayerStore<'a> {
         crate::house::replace_house_tiles_tx(&mut tx, houses).await?;
         if let Some(world_houses) = world_houses {
             crate::house::replace_world_houses_tx(&mut tx, world_houses).await?;
+        }
+        if let Some(items) = offline_items {
+            crate::items::replace_offline_items_tx(&mut tx, items).await?;
         }
         tx.commit().await?;
         Ok(())
