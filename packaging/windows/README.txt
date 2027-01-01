@@ -72,7 +72,8 @@ In a command prompt in this folder:
   tfs-rust.exe --backup           copies the database now (needs mariadb-dump on the PATH)
   tfs-rust.exe --restore <file>   puts a copy into an empty database
 
-Guides: https://github.com/Tezoze/TFS-RUST/tree/main/docs
+Accounts, characters, gamemasters, backups and more:
+https://github.com/Tezoze/TFS-RUST/blob/main/docs/SETUP.md
 
 
 Licence

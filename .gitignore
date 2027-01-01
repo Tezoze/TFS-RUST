@@ -84,6 +84,7 @@ tibia-ipchanger-master/build/
 /tests/fixtures/npc/
 /docs/*
 !/docs/COMPILING.md
+!/docs/SETUP.md
 !/docs/OWN_CONTENT.md
 !/docs/SPELLS.md
 !/docs/DOCKER.md

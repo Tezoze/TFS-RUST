@@ -132,7 +132,7 @@ serverSaveTime = "04:30:00"
 serverSaveNotifyDuration = 5
 -- true = nobody can log in from 5 minutes before (or from the first warning, when that is later).
 serverSaveClose = true
--- true = the server saves and exits, and does not start itself again (docs/COMPILING.md).
+-- true = the server saves and exits, and does not start itself again (docs/SETUP.md).
 -- false = it logs everyone out, saves, puts the map back and goes on.
 serverSaveShutdown = true
 
@@ -165,7 +165,7 @@ shutdownSaveTimeout = 120
 -- of the server changes the database. It needs mariadb-dump or mysqldump, which come with the
 -- client programs of the database. Characters online are copied as of their last save.
 -- `tfs-rust --backup` makes a copy now, `tfs-rust --restore <file>` puts one back into an
--- empty database (docs/COMPILING.md).
+-- empty database (docs/SETUP.md).
 backupEveryHours = 6 -- 0 = the server makes none by itself
 -- They hold the password hashes of all accounts. For a broken disk, keep copies on another
 -- one too.
