@@ -5,7 +5,7 @@ use crate::combat::{CombatDamage, CombatParams, disc_offsets};
 use crate::condition::{ActiveCondition, ConditionData};
 use crate::creature::{
     CreatureBase, CreatureKind, MonsterFieldType, MonsterSpell, SpellImpact, SpellShape,
-    creature_immune_paralyze, drunk_power_from_xml, duration_ms_to_rounds, speed_mdact,
+    creature_immune_paralyze, drunk_power_from_xml, duration_ms_to_rounds,
 };
 use crate::cylinder::CylinderFlags;
 use crate::game_world::GameWorld;
@@ -326,11 +326,7 @@ impl GameWorld {
                 if rolled_pct < 0 && caster_id == target_id {
                     return;
                 }
-                let go_act = self
-                    .creatures
-                    .get(target_id)
-                    .map_or(0, |k| k.base().base_speed);
-                let flat_delta = speed_mdact(go_act, rolled_pct);
+                let flat_delta = self.speed_change(target_id, rolled_pct);
                 let ctype = if flat_delta >= 0 {
                     ConditionType::Haste
                 } else {

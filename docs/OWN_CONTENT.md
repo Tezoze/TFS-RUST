@@ -14,10 +14,11 @@ path. The server takes the first one it finds:
 
 | Your version | Looks in |
 |--------------|----------|
-| 7.72, 10.98 | `data/` |
+| 7.72 | `data/` |
 | 7.4 | `data/versions/740/`, then `data/` |
 | 8.0 | `data/versions/800/`, then `data/` |
 | 8.60 | `data/versions/860/`, `data/versions/800/`, then `data/` |
+| 10.98 | `data/versions/1098/`, `data/versions/860/`, `data/versions/800/`, then `data/` |
 
 So on 8.60 the dragon is `data/versions/860/monster/dragon.lua`; changing `data/monster/dragon.lua` does
 nothing there. A new file can go in `data/` or in the folder of your version.

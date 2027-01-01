@@ -61,7 +61,7 @@ impl GameWorld {
         let failed = || "This could not be delivered.".to_string();
         let done = match *goods {
             StoreGoods::Premium(days) => {
-                let now = u32::try_from(super::unix_now()).unwrap_or(u32::MAX);
+                let now = u32::try_from(self.clock.unix_seconds()).unwrap_or(u32::MAX);
                 let ends = self
                     .creatures
                     .player(cid)

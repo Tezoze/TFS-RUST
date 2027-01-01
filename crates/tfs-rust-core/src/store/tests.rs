@@ -90,7 +90,7 @@ fn a_mount_is_handed_out_once_it_is_paid_and_then_refused() {
 #[test]
 fn what_was_not_paid_is_not_handed_out() {
     let (mut w, cid, guid) = store_world();
-    let result = Err(TOO_FEW.to_string());
+    let result = Err(requests::TOO_FEW.to_string());
     w.apply_store_reply(
         guid,
         StoreReply::Paid {

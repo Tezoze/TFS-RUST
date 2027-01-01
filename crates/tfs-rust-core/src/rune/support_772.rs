@@ -10,7 +10,7 @@ use tfs_rust_content::spell_rule::ParalyzeRule;
 use tfs_rust_content::spells::RuneSpellDef;
 
 use crate::condition::{ActiveCondition, ConditionData};
-use crate::creature::{CreatureKind, creature_immune_paralyze, speed_mdact};
+use crate::creature::{CreatureKind, creature_immune_paralyze};
 use crate::game_world::GameWorld;
 use crate::ids::{CreatureId, ItemId};
 use crate::refused::LogRefused;
@@ -79,16 +79,12 @@ impl GameWorld {
 
         // `SetMDAct(-Act - 20)` then `SetTimer(SKILL_GO_STRENGTH, 1, 10, 10, -1)`.
         let timer = crate::skill_timer::speed_timer(rule.seconds);
-        let go_act = self
-            .creatures
-            .get(target)
-            .map_or(0, |k| k.base().base_speed);
         let cond = ActiveCondition {
             id: 0,
             sub_id: 0,
             ctype: ConditionType::Paralyze,
             data: ConditionData::Speed {
-                flat_delta: speed_mdact(go_act, -rule.speed),
+                flat_delta: self.speed_change(target, -rule.speed),
             },
             timer_rounds_left: Some(timer.cycle),
             skill_count: timer.count,

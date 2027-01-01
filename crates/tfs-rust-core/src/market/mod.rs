@@ -51,12 +51,6 @@ fn fee(total: u64) -> u64 {
     total.div_ceil(100).clamp(20, 1000)
 }
 
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
 impl GameWorld {
     /// Reads the offers when the server starts.
     pub(crate) async fn load_market(
@@ -68,7 +62,7 @@ impl GameWorld {
             return Ok(());
         }
         let store = MarketStore::new(db);
-        let since = unix_now().saturating_sub(HISTORY_DAYS * DAY);
+        let since = self.clock.unix_seconds().saturating_sub(HISTORY_DAYS * DAY);
         self.market.book = Book::load(
             self.config.market_offer_duration()?,
             store.offers().await?,
@@ -367,7 +361,7 @@ impl GameWorld {
             ware,
             amount,
             price,
-            created: unix_now(),
+            created: self.clock.unix_seconds(),
             anonymous,
         };
         let limit = self.config.market_offer_limit().unwrap_or(MAX_ACTIVE);
@@ -501,7 +495,7 @@ impl GameWorld {
         if self.market.wares.is_empty() {
             return;
         }
-        let now = unix_now();
+        let now = self.clock.unix_seconds();
         for offer in self.market.book.expired(now) {
             self.end_market_offer(&offer, MarketOfferState::Expired);
             if let Some(&owner) = self.player_by_guid.get(&offer.owner) {
@@ -532,7 +526,7 @@ impl GameWorld {
         let rows: Vec<MarketHistoryRow> =
             self.market
                 .book
-                .ended(offer, amount, state, taker, unix_now());
+                .ended(offer, amount, state, taker, self.clock.unix_seconds());
         for row in rows.clone() {
             self.market.book.remember(row);
         }

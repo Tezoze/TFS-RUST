@@ -1200,6 +1200,7 @@ pub(crate) mod tests {
     #[test]
     fn backpack_buy_wraps_the_order() {
         let (mut world, player, npc) = shop_fixture();
+        world.mechanics.profile.shop.backpack = None;
         {
             let db = std::sync::Arc::make_mut(&mut world.items_db);
             db.items
@@ -1226,6 +1227,7 @@ pub(crate) mod tests {
     #[test]
     fn a_shopping_bag_does_not_go_into_the_bag_that_was_bought_with_it() {
         let (mut world, player, npc) = shop_fixture();
+        world.mechanics.profile.shop.backpack = None;
         let db = std::sync::Arc::make_mut(&mut world.items_db);
         db.items
             .insert(ItemTypeId(1988), bag_item_type(ItemTypeId(1988)));

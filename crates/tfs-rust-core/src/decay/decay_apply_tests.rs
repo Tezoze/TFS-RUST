@@ -681,7 +681,7 @@ fn equipped_decay_strips_abilities_via_parent() {
             Some(CreatureKind::Player(p)) => p.base.var_speed,
             _ => panic!("player"),
         },
-        15
+        30
     );
 
     world.start_decay(iid);

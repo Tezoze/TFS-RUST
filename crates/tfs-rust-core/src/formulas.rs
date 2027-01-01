@@ -680,7 +680,7 @@ pub struct MechanicsProfile {
     pub buff_spells: bool,
     /// 8.0 timed skill and magic-level conditions from scripts:
     /// the Ice Islands skill potions ("Updates/8.00", "Berserk Potion" rev 122775). Off
-    /// before 8.0 and on 10.98; [`Self::buff_spells`] turns them on as well.
+    /// before 8.0; [`Self::buff_spells`] turns them on as well.
     pub skill_conditions: bool,
     /// 8.60 haste speed `BaseSpeed * 1.3 - a` and `BaseSpeed * 1.7 - b`
     /// (`formulas.hasteOffsets`, TibiaWiki "Formulae" rev 322095, 2010-08-22: 24 and 56).
@@ -876,18 +876,18 @@ impl BankRules {
 pub struct ShopRules {
     /// The NPC also takes gold from the bank account. Not 8.60: the window shows and
     /// spends "the money you have in your inventory" (TibiaWiki "NPC Trade" rev 289772).
-    /// The 10.98 shard keeps the TFS behaviour.
+    /// 10.98 does.
     pub pays_from_bank: bool,
     /// The container and price of each bag when buying "in backpacks": 8.3, "If you buy
     /// with backpacks each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944).
-    /// `None` keeps the TFS shopping bag of the shop definition (10.98).
+    /// `None` keeps the shopping bag of the shop definition.
     pub backpack: Option<(u16, u32)>,
 }
 
 impl ShopRules {
     pub const TFS_1098: Self = Self {
         pays_from_bank: true,
-        backpack: None,
+        backpack: Self::CLASSIC.backpack,
     };
     /// 8.2-8.60 (and 7.72 / 8.0, which have no window): inventory gold, backpacks at 20 gp.
     pub const CLASSIC: Self = Self {
@@ -899,7 +899,7 @@ impl ShopRules {
 /// PvP, death and protection-zone rules added between 7.8 and 8.60 (`data/formulas/<era>.lua`
 /// `pvp`). Each field names the update TibiaWiki dates it to; see `docs/860/README.md`.
 ///
-/// The 7.72 and 10.98 shards keep [`PvpRules::CLASSIC`]; the 8.0 shard gets the 7.8 rules.
+/// The 7.72 shard keeps [`PvpRules::CLASSIC`]; the 8.0 shard gets the 7.8 rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PvpRules {
     /// 7.8 (tibia.com news 394 and 399; TibiaWiki `Updates/7.8` has no revision before
@@ -1323,21 +1323,21 @@ impl MechanicsProfile {
                 white_item_light: false,
                 hide_last_editor: false,
                 monster_element_modifiers: true,
-                buff_spells: false,
-                skill_conditions: false,
-                haste_speed_offsets: None,
-                attack_spells_delay_swing: false,
-                unified_spell_text: false,
-                spell_rules_2007: false,
-                changed_items_restack: false,
-                // 1098 drops monster loot through the TFS path, not the 7.72 spawn bag.
-                corpse_loot_loose: false,
-                // The 10.98 path keeps its earlier behaviour for these.
-                elemental_conditions: false,
-                weapon_under_level_percent: 0,
-                thrown_weapons_stay: false,
-                equipment_requirements: false,
-                one_shield_only: false,
+                // 10.98 loads the spells, monsters and NPCs of 8.60, so it has the rules they
+                // were written for.
+                buff_spells: true,
+                skill_conditions: true,
+                haste_speed_offsets: Some((24, 56)),
+                attack_spells_delay_swing: true,
+                unified_spell_text: true,
+                spell_rules_2007: true,
+                changed_items_restack: true,
+                corpse_loot_loose: true,
+                elemental_conditions: true,
+                weapon_under_level_percent: 50,
+                thrown_weapons_stay: true,
+                equipment_requirements: true,
+                one_shield_only: true,
                 container_window_alloc: ContainerWindowAlloc::ClientChooses,
                 // Same classic stimulus/timeout numbers until a TFS-specific audit lands (NPC-6).
                 npc: NpcTuning::classic_772(),
@@ -1357,12 +1357,12 @@ impl MechanicsProfile {
                 stamina_regen_seconds: 180,
                 stamina_drain_seconds: 60,
                 stamina_rules: StaminaRules::for_version(version.raw()),
-                house_items_need_invite: false,
-                shared_exp: SharedExpRules::OFF,
-                bank: BankRules::CLASSIC,
+                house_items_need_invite: true,
+                shared_exp: SharedExpRules::for_version(version.raw()),
+                bank: BankRules::for_version(version.raw()),
                 shop: ShopRules::TFS_1098,
-                loot_message: false,
-                pvp_rules: PvpRules::CLASSIC,
+                loot_message: true,
+                pvp_rules: PvpRules::for_version(version.raw()),
                 monster_spells: MonsterSpellTuning::classic_772(),
             },
             other => unreachable!("unsupported protocol version {other}"),

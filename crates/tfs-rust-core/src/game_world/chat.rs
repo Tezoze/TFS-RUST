@@ -1511,8 +1511,7 @@ impl GameWorld {
             return Ok(());
         }
         let mut cond = active_condition_from_apply_spec(&spec, &self.mechanics.profile);
-        let go_act = self.creatures.get(cid).map_or(0, |k| k.base().base_speed);
-        crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
+        self.set_condition_speed(cid, &mut cond, spec.speed);
         apply_condition(&mut self.creatures, cid, cond);
         if spec.owner_guid > 0
             && let Some(&origin) = self
@@ -1912,7 +1911,7 @@ pub(crate) fn active_condition_from_apply_spec(
             (
                 ConditionData::Speed {
                     // Raw percent so the skill timer still sees 70 vs 30. Apply sites
-                    // rewrite this to MDAct via `apply_spell_speed_mdact`.
+                    // rewrite this to MDAct via `set_condition_speed`.
                     flat_delta: spec.speed,
                 },
                 Some(timer.cycle),

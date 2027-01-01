@@ -492,11 +492,11 @@ impl ItemDatabase {
         Self::load_paths(&DataPaths::for_version(data_dir, version))
     }
 
-    /// The catalog of `paths`: the base plus the `item_changes.ron` of every item overlay.
+    /// The catalog of `paths`: the base plus the `item_changes.ron` of every overlay.
     pub fn load_paths(paths: &DataPaths) -> Result<Self> {
         let base = Self::base_path(paths.root());
         let mut items = catalog_rows(&read(&base)?, &base)?;
-        for overlay in paths.item_overlays() {
+        for overlay in paths.overlays() {
             let path = overlay.join(ITEM_CHANGES_FILE);
             if path.is_file() {
                 apply_changes(&mut items, &read(&path)?, &path)?;
@@ -1346,8 +1346,8 @@ mod tests {
             })
             .collect();
         wrong.sort_unstable();
-        // The catalog has something else under these four, so the Market does without them.
-        assert_eq!(wrong, [102, 133, 3101, 7936]);
+        // The catalog has something else under these, so the Market does without them.
+        assert_eq!(wrong, [102, 127, 130, 133, 402, 648, 3101, 7936]);
         assert_eq!(db.server_for_wire(266), ItemTypeId(20266));
 
         let store = crate::store::StoreCatalogue::load(&folder.join("store.ron")).expect("store");

@@ -124,6 +124,7 @@ fn pvp_kill_exp_open_pvp_is_zero() {
 #[test]
 fn pvp_kill_exp_enforced_scales_by_max_level() {
     let mut world = minimal_world();
+    world.mechanics.profile.pvp_rules = crate::formulas::PvpRules::CLASSIC;
     let victim = insert_player(&mut world, {
         let mut p = test_player("Vic", Position::new(100, 100, 7));
         // Pool = 20_000 / 20 = 1000; sole damager takes all before scale.

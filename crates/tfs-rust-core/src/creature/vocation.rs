@@ -168,7 +168,8 @@ use crate::formulas::StepSpeedModel;
 
 /// Stored `Creature::baseSpeed` (GoStrength) before `GetSpeed = 2*base+80`.
 ///
-/// - **1098** — TFS `vocation->getBaseSpeed() + 2*(level-1)` (`src/player.h` `updateBaseSpeed`).
+/// - **1098** — the finished speed: TFS `vocation->getBaseSpeed() + 2*(level-1)` (`src/player.h`
+///   `updateBaseSpeed`), whose 220 is `2*70+80` of the GoStrength in `vocations.lua`.
 /// - **772** — decompile `TSkillAdd::Advance` with `AddLevel=1` (`crskill.cc:667`,
 ///   `human.mon:27` GoStrength `AddLevel=1`): level 1 starts at `Act=base_speed`,
 ///   each of the `level-1` level-ups adds `AddLevel` → `base_speed + (level-1)`.
@@ -195,7 +196,7 @@ pub fn base_walk_speed(
     match model {
         // 772 decompile: `Act + (level-1)*AddLevel` with AddLevel=1 (`crskill.cc:667`).
         StepSpeedModel::LinearGo => voc_base + (l - 1),
-        StepSpeedModel::TfsLog => (voc_base + 2 * (l - 1)).clamp(10, 1500),
+        StepSpeedModel::TfsLog => (2 * (voc_base + l - 1) + 80).clamp(10, 1500),
     }
 }
 
@@ -239,7 +240,7 @@ mod tests {
         );
         // TFS 1098: 220 + 2*7 = 234
         assert_eq!(
-            base_walk_speed(StepSpeedModel::TfsLog, &profile, 8, false),
+            base_walk_speed(StepSpeedModel::TfsLog, &shipped, 8, false),
             234
         );
         // GM max speed flag pins to 1500 regardless of vocation/level.

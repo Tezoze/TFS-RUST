@@ -5,16 +5,14 @@
 //! be handed out any more is paid back.
 
 mod goods;
+mod requests;
 
 use std::collections::HashSet;
-use std::future::Future;
 use std::sync::Arc;
 
-use tfs_rust_common::store::{CoinBalance, CoinEntryKind, StoreReply};
+use tfs_rust_common::store::{CoinBalance, StoreReply};
 use tfs_rust_common::{GameCommand, PlayerGuid};
 use tfs_rust_content::store::{StoreCatalogue, StoreGoods};
-use tfs_rust_db::DbPool;
-use tfs_rust_db::store::{CoinOutcome, CoinStore};
 use tfs_rust_net::message::NetworkMessage;
 use tfs_rust_net::outgoing_store::{
     StoreCategoryWire, StoreError, StoreOfferWire, send_coin_balance, send_store_error,
@@ -24,8 +22,8 @@ use tfs_rust_net::outgoing_store::{
 
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
+use requests::StoreRequest;
 
-const TOO_FEW: &str = "You do not have enough Tibia Coins.";
 const NOT_OFFERED: &str = "The Store does not offer this.";
 
 #[derive(Default)]
@@ -36,12 +34,6 @@ pub(crate) struct Store {
     paying: HashSet<PlayerGuid>,
 }
 
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
 impl GameWorld {
     fn send_store(&mut self, cid: CreatureId, message: NetworkMessage) {
         if let Some(conn) = self.conn_for_creature(cid) {
@@ -49,21 +41,16 @@ impl GameWorld {
         }
     }
 
-    /// Asks the database; `kind` goes back to the player when it fails.
-    fn ask_store<F>(
-        &self,
-        guid: PlayerGuid,
-        kind: StoreError,
-        ask: impl FnOnce(DbPool) -> F + Send + 'static,
-    ) where
-        F: Future<Output = Result<StoreReply, tfs_rust_db::DbError>> + Send + 'static,
-    {
+    /// Asks the database. The answer comes as [`GameCommand::Store`].
+    fn ask_store(&mut self, guid: PlayerGuid, request: StoreRequest) {
         let Some(tx) = self.scheduler.as_ref().map(|s| s.ctrl_sender()) else {
             return;
         };
+        let now = self.clock.unix_seconds();
         let db = self.db.clone();
         crate::persistence::db_writer::submit(async move {
-            let reply = ask(db).await.unwrap_or_else(|e| {
+            let kind = request.kind();
+            let reply = request.ask(&db, guid, now).await.unwrap_or_else(|e| {
                 tracing::error!(error = %e, %guid, "the Store's database request failed");
                 StoreReply::Failed { kind: kind as u8 }
             });
@@ -87,10 +74,7 @@ impl GameWorld {
             self.send_store(cid, send_store_error(StoreError::Purchase, text));
             return;
         };
-        self.ask_store(guid, StoreError::Purchase, move |db| async move {
-            let balance = CoinStore::new(&db).balance(account).await?;
-            Ok(StoreReply::Opened { category, balance })
-        });
+        self.ask_store(guid, StoreRequest::Open { account, category });
     }
 
     /// 0xFB: the offers of a category.
@@ -149,23 +133,16 @@ impl GameWorld {
         };
         self.start_paying(guid)?;
         let (price, what) = (offer.price, offer.name.clone());
-        self.ask_store(guid, StoreError::Purchase, move |db| async move {
-            let rename = new_name.as_deref().map(|name| (guid.get(), name));
-            let outcome = CoinStore::new(&db)
-                .pay(account, price, &what, rename, unix_now())
-                .await?;
-            let result = match outcome {
-                CoinOutcome::Done(balance) => Ok(balance),
-                CoinOutcome::NameTaken => Err("This name is already in use.".to_string()),
-                CoinOutcome::TooFew | CoinOutcome::NoReceiver => Err(TOO_FEW.to_string()),
-            };
-            Ok(StoreReply::Paid {
+        self.ask_store(
+            guid,
+            StoreRequest::Pay {
+                account,
                 offer: id,
                 price,
+                what,
                 new_name,
-                result,
-            })
-        });
+            },
+        );
         Ok(())
     }
 
@@ -196,31 +173,15 @@ impl GameWorld {
             .creatures
             .player(cid)
             .map_or_else(String::new, |p| p.base.name.clone());
-        self.ask_store(guid, StoreError::Transfer, move |db| async move {
-            let name = name.trim().to_string();
-            let (outcome, receiver) = CoinStore::new(&db)
-                .gift(account, &from, &name, amount, unix_now())
-                .await?;
-            let result = match outcome {
-                CoinOutcome::Done(balance) => Ok(balance),
-                CoinOutcome::TooFew => {
-                    Err("You do not have enough transferable Tibia Coins.".to_string())
-                }
-                CoinOutcome::NoReceiver | CoinOutcome::NameTaken => {
-                    Err("There is no character with this name on another account.".to_string())
-                }
-            };
-            let (to, name) = match receiver {
-                Some((to, name)) => (Some(PlayerGuid::new(to)), name),
-                None => (None, name),
-            };
-            Ok(StoreReply::Gifted {
-                to,
-                name,
+        self.ask_store(
+            guid,
+            StoreRequest::Gift {
+                account,
+                from,
+                to: name.trim().to_string(),
                 amount,
-                result,
-            })
-        });
+            },
+        );
     }
 
     /// 0xFD and 0xFE: a page of the history, from 0.
@@ -228,14 +189,14 @@ impl GameWorld {
         let Some((guid, account)) = self.store_customer(cid) else {
             return;
         };
-        self.ask_store(guid, StoreError::History, move |db| async move {
-            let (pages, entries) = CoinStore::new(&db).history(account, page, per_page).await?;
-            Ok(StoreReply::History {
+        self.ask_store(
+            guid,
+            StoreRequest::History {
+                account,
                 page,
-                pages,
-                entries,
-            })
-        });
+                per_page,
+            },
+        );
     }
 
     /// Lua `player:addTibiaCoins`.
@@ -252,13 +213,15 @@ impl GameWorld {
         else {
             return false;
         };
-        self.ask_store(guid, StoreError::Purchase, move |db| async move {
-            let kind = CoinEntryKind::None;
-            CoinStore::new(&db)
-                .add(account, amount, transferable, kind, &why, unix_now())
-                .await
-                .map(StoreReply::Balance)
-        });
+        self.ask_store(
+            guid,
+            StoreRequest::Add {
+                account,
+                amount,
+                transferable,
+                why,
+            },
+        );
         true
     }
 
@@ -362,12 +325,7 @@ impl GameWorld {
         let Some((guid, account)) = online.and_then(|cid| self.store_customer(cid)) else {
             return;
         };
-        self.ask_store(guid, StoreError::History, move |db| async move {
-            CoinStore::new(&db)
-                .balance(account)
-                .await
-                .map(StoreReply::Balance)
-        });
+        self.ask_store(guid, StoreRequest::Balance { account });
     }
 
     fn hand_out_store_goods(
@@ -411,15 +369,9 @@ impl GameWorld {
         self.pay_store_back(guid, price, &offer.name);
     }
 
-    fn pay_store_back(&self, guid: PlayerGuid, price: u64, what: &str) {
+    fn pay_store_back(&mut self, guid: PlayerGuid, price: u64, what: &str) {
         let what = what.to_string();
-        self.ask_store(guid, StoreError::Purchase, move |db| async move {
-            let coins = CoinStore::new(&db);
-            coins
-                .refund(guid.get(), price, &what, unix_now())
-                .await
-                .map(StoreReply::Balance)
-        });
+        self.ask_store(guid, StoreRequest::Refund { price, what });
     }
 }
 

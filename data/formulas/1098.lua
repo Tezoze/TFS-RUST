@@ -94,6 +94,9 @@ formulas = {
     --   "balanced": classic up to level 251, then flattening so very high levels gain little.
     --   "retail":   the 10.x logarithmic curve.
     player = "retail",
+
+    -- Haste is speed * 1.3 less the first number, strong haste speed * 1.7 less the second.
+    hasteOffsets = { haste = 24, strongHaste = 56 },
   },
 
   ----------------------------------------------------------------------------------------------
@@ -115,6 +118,10 @@ formulas = {
   -- Experience and stamina
   ----------------------------------------------------------------------------------------------
   experience = {
+    -- Shared party experience: everyone gets this much more, for monsters worth more than
+    -- bonusAboveExp.
+    shared = { bonusPercent = 5, bonusAboveExp = 20 },
+
     -- The 8.41 stamina pool with the 8.55 happy hours.
     stamina = {
       hours = 42, -- size of the pool
@@ -131,9 +138,21 @@ formulas = {
 
 -- Rule numbers that are not formulas. 772.lua explains them.
 rules = {
+  -- Most gold a character without a vocation may keep in the bank.
+  bank = { juniorLimit = 1000 },
+
+  -- What buying "in backpacks" packs the goods in, and what each one costs.
+  shop = { backpack = 2854, backpackPrice = 20 },
+
+  pvp = {
+    moveAttackDelayMs = 2000, -- no attacking for this long after a floor change or teleport
+    blackSkullDays = 45, -- how long a black skull lasts; 0 = no black skulls
+    optionalPvpWalkThroughMs = 1000, -- a second step within this time walks through a character
+  },
+
   -- Spell groups; with data/versions/1098/spell_cooldowns.ron every spell has its own cooldown
   -- too, and the client shows both.
-  game = { spellGroups = true },
+  game = { spellGroups = true, equipmentRequirements = true, lootMessage = true },
 }
 
 -- To replace a whole formula, define a global function with one of these names. The server

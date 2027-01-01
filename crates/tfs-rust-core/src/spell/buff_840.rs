@@ -31,7 +31,7 @@ use crate::condition::{
     BUFF_NO_ATTACK, BUFF_NO_SPELLS, BUFF_NO_SUPPORT_SPELLS, BUFF_STRENGTHENED, ConditionData,
     SpellBuff,
 };
-use crate::creature::{CreatureKind, speed_mdact};
+use crate::creature::CreatureKind;
 use crate::game_world::GameWorld;
 use crate::ids::CreatureId;
 use crate::player::combat::SkillNr;
@@ -125,11 +125,7 @@ impl GameWorld {
     /// A buff on the caster: percentages of the caster's own skills and speed.
     pub(crate) fn cast_stance(&mut self, cid: CreatureId, stance: &StanceRule) -> bool {
         let now = self.clock.server_ms;
-        let Some((pos, go_act)) = self
-            .creatures
-            .get(cid)
-            .map(|k| (k.position(), k.base().base_speed))
-        else {
+        let Some(pos) = self.creatures.get(cid).map(|k| k.position()) else {
             return false;
         };
         let weapon = match SkillNr::from_weapon_type(self.player_get_weapon_type(cid)) {
@@ -157,7 +153,7 @@ impl GameWorld {
             b.skills[SkillNr::Shielding.try_index()] = -(p.skill_level(SkillNr::Shielding) - own);
         }
         if stance.speed < 0 {
-            b.speed = -speed_mdact(go_act, -stance.speed);
+            b.speed = -self.speed_change(cid, -stance.speed);
         }
         let strengthens = stance.weapon_skill > 0 || stance.shielding > 0 || stance.distance > 0;
         for (on, flag) in [
@@ -191,7 +187,7 @@ impl GameWorld {
             let timer = crate::skill_timer::speed_timer(stance.seconds);
             self.apply_go_strength(
                 cid,
-                speed_mdact(go_act, stance.speed),
+                self.speed_change(cid, stance.speed),
                 timer.cycle,
                 timer.count,
             );

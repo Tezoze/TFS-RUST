@@ -229,6 +229,7 @@ impl GameWorld {
 
     /// `Skills[SKILL_GO_STRENGTH]->SetMDAct(MD)` with no timer.
     fn gm_set_go_strength_md(&mut self, cid: CreatureId, md: i32) {
+        let md = md * self.speed_points(cid);
         let Some(kind) = self.creatures.get_mut(cid) else {
             return;
         };

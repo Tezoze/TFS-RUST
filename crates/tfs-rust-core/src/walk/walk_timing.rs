@@ -160,7 +160,9 @@ pub(crate) fn walk_timing_speed_kind(
 
 /// Protocol `AddCreature` speed byte(s).
 ///
-/// - **1098** — clamped GoStrength; codec halves on wire (`getStepSpeed()/2`, `protocolgame.cpp`).
+/// - **1098** — players: their speed; codec halves on wire (`getStepSpeed()/2`,
+///   `protocolgame.cpp`). Monsters and NPCs walk at `2*GoStrength+80` here too, so they get the
+///   number whose step in the client's logarithmic law takes as long.
 /// - **772** — `GetSpeed()` = `2*GoStrength+80` for ALL creatures (`sending.cc:265` AddCreature,
 ///   `sending.cc:1041` SendCreatureSpeed). No player-vs-monster distinction in the decompile.
 ///   e.g. player GoStrength 369 → wire **818**; wolf GoStrength 42 → wire **164**.
@@ -173,9 +175,23 @@ pub(crate) fn wire_step_speed(
 ) -> u16 {
     let wire = match mech.profile.step_speed {
         crate::formulas::StepSpeedModel::LinearGo => walk_timing_speed(role, base, mech),
-        crate::formulas::StepSpeedModel::TfsLog => go_strength_for_walk(role, base, mech),
+        crate::formulas::StepSpeedModel::TfsLog => {
+            let go = go_strength_for_walk(role, base, mech);
+            match role {
+                WalkSpeedRole::Player => go,
+                WalkSpeedRole::MonsterOrNpc => {
+                    log_law_speed(crate::formulas::linear_go_effective_speed(go))
+                }
+            }
+        }
     };
     wire.max(0).min(i32::from(u16::MAX)) as u16
+}
+
+/// The speed whose [`calculated_step_speed_tfs`] is at least `step_speed`.
+fn log_law_speed(step_speed: i32) -> i32 {
+    let half = ((f64::from(step_speed) - SPEED_C) / SPEED_A).exp() - SPEED_B;
+    2 * (half.ceil() as i32)
 }
 
 /// TFS `Creature::getStepDuration()` — `creature.cpp` (uses `floor((A*log(...) + C) + 0.5)` and integer `stepSpeed/2`).

@@ -36,8 +36,6 @@ pub struct DataPaths {
     version: MechanicsVersion,
     /// Least specific first (the order they are applied in).
     overlays: Vec<PathBuf>,
-    /// The same for the items.
-    item_overlays: Vec<PathBuf>,
 }
 
 /// One line of a `removed.txt`.
@@ -97,17 +95,8 @@ impl DataPaths {
             740 => &[740],
             800 => &[800],
             860 => &[860, 800],
-            1098 => &[1098],
-            _ => &[],
-        }
-    }
-
-    /// Overlay versions whose items `version` has, most specific first.
-    pub fn item_chain(version: impl Into<MechanicsVersion>) -> &'static [u16] {
-        let version = version.into();
-        match version.raw() {
             1098 => &[1098, 860, 800],
-            _ => Self::overlay_chain(version),
+            _ => &[],
         }
     }
 
@@ -117,7 +106,6 @@ impl DataPaths {
             root: root.into(),
             version: version.into(),
             overlays: Vec::new(),
-            item_overlays: Vec::new(),
         }
     }
 
@@ -135,7 +123,6 @@ impl DataPaths {
         };
         Self {
             overlays: folders(Self::overlay_chain(version)),
-            item_overlays: folders(Self::item_chain(version)),
             root,
             version,
         }
@@ -152,11 +139,6 @@ impl DataPaths {
     /// Overlay folders in use, least specific first.
     pub fn overlays(&self) -> &[PathBuf] {
         &self.overlays
-    }
-
-    /// Overlay folders whose items are in use, least specific first.
-    pub fn item_overlays(&self) -> &[PathBuf] {
-        &self.item_overlays
     }
 
     /// Files under `rel_dir` (relative to `data/`), merged over the overlays and sorted by
@@ -413,19 +395,19 @@ mod tests {
     }
 
     #[test]
-    fn version_1098_has_only_the_items_of_860() {
+    fn version_1098_builds_on_860() {
         let dir = tree();
-        let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V1098);
-        assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "base"]);
-        assert_eq!(dp.item_overlays().len(), 2);
+        let read_1098 = || {
+            let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V1098);
+            read(&dp.files("scripts/weapons", false))
+        };
+        assert_eq!(read_1098(), ["800", "860"]); // rods.lua, wands.lua
         write(
             dir.path(),
             "versions/1098/scripts/weapons/wands.lua",
             "1098",
         );
-        let dp = DataPaths::for_version(dir.path(), ProtocolVersion::V1098);
-        assert_eq!(read(&dp.files("scripts/weapons", false)), ["base", "1098"]);
-        assert_eq!(dp.item_overlays().len(), 3);
+        assert_eq!(read_1098(), ["800", "1098"]);
     }
 
     #[test]

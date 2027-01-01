@@ -2,7 +2,7 @@
 
 8.2 added the NPC trade window: say `trade` and the NPC opens a Buy/Sell list. On the
 8.60 shard every existing NPC that trades on its 8.60 TibiaWiki page gets that window
-with its 8.60 goods and prices. 7.72, 8.0 and 10.98 are unchanged: the files live in the
+with its 8.60 goods and prices. 10.98 has them too, 7.72 and 8.0 do not: the files live in the
 8.60 overlay (`data/versions/860/npc/`, see [DATA_OVERLAYS.md](DATA_OVERLAYS.md)).
 
 ## Source
@@ -66,8 +66,8 @@ The window spends the gold the player carries, never the bank account: it shows 
 money you have in your inventory" and fails "if you do not have enough money, space or
 capacity" (TibiaWiki "NPC Trade" rev 289772). Bought "in backpacks", goods come in
 backpacks (2854) and "each backpack costs 20 gp" (TibiaWiki "Updates/8.30" rev 267944),
-whatever the NPC sells a backpack for. Both are `rules.shop` (`ShopRules`); 10.98 keeps
-the TFS rules (bank gold, the shop's own shopping bag). Scenarios: `crates/tfs-rust-parity/
+whatever the NPC sells a backpack for. Both are `rules.shop` (`ShopRules`); on 10.98 the
+NPC takes gold from the bank account too. Scenarios: `crates/tfs-rust-parity/
 sim/860/trade`.
 
 ## Mapping rules

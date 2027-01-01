@@ -135,6 +135,8 @@ Each change cites the decompile and has a lab scenario that went from different 
 
 ### 10.98
 
+- 2027-01-01 — 10.98 builds on 8.60: it loads the spells, runes, monsters and NPCs of `data/versions/860/` and `800/` below its own folder, and has the rules they were written for (buff spells, skill potions, freezing and cursing, haste, loot without bags and its message, shared experience, bank, skulls and blessings). `data/versions/1098/` holds only what 10.98 changes. NPCs open the trade window. The cooldowns and its own rules stay.
+- 2027-01-01 — On 10.98 creatures and NPCs walk smoothly: the client got a number that made each of their steps take several times too long on the screen. Haste, paralysis and items such as the boots of haste change a player's speed by the right amount; paralysed players hardly moved at all.
 - 2026-12-31 — 10.98 has the Market. Depot lockers hold it; offers, buying, history and prices are in the database, and gold comes from the bank. `data/versions/1098/market.ron` holds what may be traded.
 - 2026-12-31 — 10.98 has the Store and Tibia Coins: products and prices in `data/versions/1098/store.ron`, coins per account, gifts, a history and the Store inbox. `/coins name, amount` and `player:addTibiaCoins` give coins. A migration adds the tables.
 - 2026-12-31 — 10.98 has mounts, Browse Field, spell cooldowns, 42 hours of stamina, dialogs that scripts open and the window of unjustified kills. Its scripts and data are in `data/versions/1098/`.

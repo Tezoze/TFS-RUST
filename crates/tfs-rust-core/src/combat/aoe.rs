@@ -666,11 +666,7 @@ impl GameWorld {
                 // Apply `combat:addCondition` list — C++ `conditionList` post-effects.
                 for spec in condition_specs {
                     let mut cond = active_condition_from_apply_spec(spec, &self.mechanics.profile);
-                    let go_act = self
-                        .creatures
-                        .get(target_id)
-                        .map_or(0, |k| k.base().base_speed);
-                    crate::creature::apply_spell_speed_mdact(&mut cond, go_act, spec.speed);
+                    self.set_condition_speed(target_id, &mut cond, spec.speed);
                     let ctype = cond.ctype;
                     // 7.72 `Shielding` re-arms a running `SKILL_MANASHIELD` with `SetTimer`,
                     // whose `DelTimer` first sends the state without it (`crskill.c`).

@@ -4,7 +4,7 @@ Two sets of files. The 160 creatures of 7.72 in `data/monster` need their 8.60 s
 sections up to "Corpses" are about them. The 222 creatures that came from 7.8 to 8.60 are
 in [New creatures](#new-creatures-78-to-860). Of the 160, each one whose 8.60 values differ
 from 7.72 has an overlay file, `data/versions/860/monster/<same file>.lua`
-([DATA_OVERLAYS.md](DATA_OVERLAYS.md)); 7.72, 8.0 and 10.98 still load `data/monster`
+([DATA_OVERLAYS.md](DATA_OVERLAYS.md)); 7.72 and 8.0 still load `data/monster`
 alone.
 
 **146 overlays.** Fields changed: element modifiers (130 creatures), immunities (60),

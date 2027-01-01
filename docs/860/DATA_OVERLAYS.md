@@ -24,7 +24,7 @@ unique and storage ids 50000-59999 are the operator's; do not use them in shippe
 | 772 | none |
 | 800 | `800` |
 | 860 | `860`, `800` |
-| 1098 | `1098`; for the items also `860`, `800` (`DataPaths::item_chain`) |
+| 1098 | `1098`, `860`, `800` |
 
 The version is `mechanicsVersion` from `config.lua`, which defaults to `clientVersion`. 740
 is the only one that differs from its client (772); any other mix is refused at start.

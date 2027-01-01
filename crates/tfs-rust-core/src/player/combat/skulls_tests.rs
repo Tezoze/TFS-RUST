@@ -315,6 +315,7 @@ fn white_skull_block_logout_uses_config_rounds() {
 /// monster optionally out-damages both. Returns `(world, victim, assist)`.
 fn death_marks_world(top_is_monster: bool) -> (GameWorld, CreatureId, CreatureId) {
     let mut world = make_pvp_world(WorldType::Pvp);
+    world.mechanics.profile.pvp_rules = crate::formulas::PvpRules::CLASSIC;
     world.clock.round_nr = 100;
     let victim = insert_player(&mut world, "victim");
     let killer = insert_player(&mut world, "killer");
